@@ -12,10 +12,12 @@ function createDefaultState() {
     playerName: 'Vaani',
     unicornName: 'Starlight',
     onboardingComplete: false,
+    tutorialComplete: false,
     gradeMode: 2,
     skyMode: 'day', // 'day' | 'sunset' | 'aurora'
     muted: false,
     gems: 20,
+    bondLevel: 1,
     bondXp: 0,
     streak: 0,
     bestStreak: 0,
@@ -66,9 +68,22 @@ function mergeWithDefaults(parsed) {
     ...(Array.isArray(parsed.unlockedBiomes) ? parsed.unlockedBiomes : []),
   ]);
 
+  const rawBondLvl = Number(parsed.bondLevel);
+  const safeBondLevel =
+    Number.isFinite(rawBondLvl) && rawBondLvl >= 1
+      ? Math.max(1, Math.min(BOND_LEVELS.length, Math.round(rawBondLvl)))
+      : 1;
+
+  const hasExplicitTutorial = typeof parsed.tutorialComplete === 'boolean';
+  const safeTutorialComplete = hasExplicitTutorial
+    ? parsed.tutorialComplete
+    : Boolean(parsed.questsCompleted && parsed.questsCompleted > 0);
+
   return {
     ...def,
     ...parsed,
+    bondLevel: safeBondLevel,
+    tutorialComplete: safeTutorialComplete,
     stats: { ...def.stats, ...(parsed.stats || {}) },
     care: {
       hunger: clamp100(parsed.care?.hunger ?? def.care.hunger),
@@ -132,24 +147,27 @@ export function subscribe(fn) {
   return () => _listeners.delete(fn);
 }
 
-export function getBondLevel(xp = _state.bondXp) {
-  let current = BOND_LEVELS[0];
-  let next = BOND_LEVELS[1] || null;
-  for (let i = 0; i < BOND_LEVELS.length; i++) {
-    if (xp >= BOND_LEVELS[i].minXp) {
-      current = BOND_LEVELS[i];
-      next = BOND_LEVELS[i + 1] || null;
-    }
-  }
-  const span = next ? Math.max(1, next.minXp - current.minXp) : 1;
-  const progress = next ? Math.min(1, Math.max(0, (xp - current.minXp) / span)) : 1;
+export function getBondLevel() {
+  const lvl = Math.max(1, Math.min(BOND_LEVELS.length, Number(_state.bondLevel) || 1));
+  const current = BOND_LEVELS[lvl - 1] || BOND_LEVELS[0];
+  const next = BOND_LEVELS[lvl] || null;
+  const progress = (lvl - 1) / Math.max(1, BOND_LEVELS.length - 1);
+
+  const missingCare = [];
+  if (_state.care.hunger < 60) missingCare.push('Feed 🍎');
+  if (_state.care.sparkle < 60) missingCare.push('Brush 🪮');
+  if (_state.care.happiness < 60) missingCare.push('Pet 💖');
+  const careReady = missingCare.length === 0;
+
   return {
     ...current,
-    xp,
+    xp: _state.bondXp,
     nextLevel: next,
     progress,
-    xpIntoLevel: xp - current.minXp,
-    xpForNext: next ? next.minXp : current.minXp,
+    xpIntoLevel: lvl - 1,
+    xpForNext: BOND_LEVELS.length - 1,
+    careReady,
+    missingCare,
   };
 }
 
@@ -186,33 +204,68 @@ function autoUnlockEligibleBiomes() {
 }
 
 export function careAction(type) {
-  const prevBond = getBondLevel().level;
+  // Caring keeps Starlight energized for BC Curriculum Bond Missions —
+  // it NEVER raises Bond Level or Bond XP on its own (prevents pet-spam!).
   if (type === 'feed') {
     _state.care.hunger = clamp100(_state.care.hunger + 22);
     _state.care.happiness = clamp100(_state.care.happiness + 8);
-    _state.bondXp += 10;
   } else if (type === 'brush') {
     _state.care.sparkle = clamp100(_state.care.sparkle + 24);
     _state.care.happiness = clamp100(_state.care.happiness + 10);
-    _state.bondXp += 10;
   } else if (type === 'pet') {
     _state.care.happiness = clamp100(_state.care.happiness + 20);
     _state.care.sparkle = clamp100(_state.care.sparkle + 6);
-    _state.bondXp += 8;
   } else {
     return { ok: false };
   }
-  const newlyUnlockedBiomes = autoUnlockEligibleBiomes();
-  const nextBond = getBondLevel().level;
-  const leveledUp = nextBond > prevBond;
-  notify(leveledUp ? 'levelup' : 'care');
-  return { ok: true, leveledUp, newBondLevel: nextBond, newlyUnlockedBiomes };
+  const bond = getBondLevel();
+  notify('care');
+  return {
+    ok: true,
+    leveledUp: false,
+    newBondLevel: bond.level,
+    newlyUnlockedBiomes: [],
+    careReady: bond.careReady,
+  };
 }
 
-export function awardQuestWin(subject, gems = 10, bondXp = 18, unlockTargetId = null) {
-  const prevBond = getBondLevel().level;
+export function completeBondMission(subjectsSolved = [], gems = 20) {
+  const prevLvl = Math.max(1, Math.min(BOND_LEVELS.length, Number(_state.bondLevel) || 1));
+  const nextLvl = Math.min(BOND_LEVELS.length, prevLvl + 1);
+  _state.bondLevel = nextLvl;
+  _state.bondXp = nextLvl - 1;
   _state.gems += Math.max(0, Math.round(gems));
-  _state.bondXp += Math.max(0, Math.round(bondXp));
+  const count = Math.max(1, subjectsSolved.length);
+  _state.questsCompleted += count;
+  _state.streak += count;
+  if (_state.streak > _state.bestStreak) _state.bestStreak = _state.streak;
+  for (const subj of subjectsSolved) {
+    if (subj && Object.prototype.hasOwnProperty.call(_state.stats, subj)) {
+      _state.stats[subj] += 1;
+    }
+  }
+  _state.care.happiness = clamp100(_state.care.happiness + 12);
+
+  const newlyUnlockedBiomes = autoUnlockEligibleBiomes();
+  notify('levelup');
+  return {
+    leveledUp: nextLvl > prevLvl,
+    newBondLevel: nextLvl,
+    gems: _state.gems,
+    newlyUnlockedBiomes,
+  };
+}
+
+export function collectGem(value = 2) {
+  _state.gems += Math.max(0, Math.round(value));
+  notify('gem');
+  return { gems: _state.gems };
+}
+
+export function awardQuestWin(subject, gems = 12, _bondXp = 0, unlockTargetId = null) {
+  // Single BC quests reward Gems, progress & unlocks; Bond Leveling is
+  // exclusively earned via dedicated BC Curriculum Bond Missions.
+  _state.gems += Math.max(0, Math.round(gems));
   _state.questsCompleted += 1;
   _state.streak += 1;
   if (_state.streak > _state.bestStreak) _state.bestStreak = _state.streak;
@@ -228,14 +281,13 @@ export function awardQuestWin(subject, gems = 10, bondXp = 18, unlockTargetId = 
   }
 
   const newlyUnlockedBiomes = autoUnlockEligibleBiomes();
-  const nextBond = getBondLevel().level;
-  const leveledUp = nextBond > prevBond;
-  notify(leveledUp ? 'levelup' : 'quest-win');
+  const currBond = getBondLevel().level;
+  notify('quest-win');
   return {
     gems: _state.gems,
     bondXp: _state.bondXp,
-    leveledUp,
-    newBondLevel: nextBond,
+    leveledUp: false,
+    newBondLevel: currBond,
     unlockedItem,
     newlyUnlockedBiomes,
   };
@@ -280,6 +332,7 @@ export function setOption(key, val) {
     'playerName',
     'unicornName',
     'onboardingComplete',
+    'tutorialComplete',
     'gradeMode',
     'skyMode',
     'muted',

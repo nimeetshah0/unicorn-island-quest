@@ -5,7 +5,7 @@
 
 import { BIOMES } from '../data/catalog.js';
 import { getRandomQuest } from '../data/curriculum.js';
-import { getState, awardQuestWin, unlockBiome } from '../state/gameState.js';
+import { getState, awardQuestWin, completeBondMission, unlockBiome, getBondLevel } from '../state/gameState.js';
 import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -39,6 +39,9 @@ export function initQuestModal(dialogEl, callbacks = {}) {
   let hintShown = false;
   let retryMsg = '';
   let rewardInfo = null;
+  let stepFeedback = null; // Intermediate Bond Mission step win message
+  let missionSubjects = [];
+  let missionStepIdx = 0;
 
   dialogEl?.addEventListener('close', () => {
     dialogEl.returnValue = '';
@@ -54,7 +57,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
   }
 
   function handleAnswer(chosen) {
-    if (!currentQuest || rewardInfo) return;
+    if (!currentQuest || rewardInfo || stepFeedback) return;
     const isRight = String(chosen).trim().toLowerCase() === String(currentQuest.answer).trim().toLowerCase();
 
     if (!isRight) {
@@ -65,12 +68,52 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       return;
     }
 
+    // ── Bond Mission multi-step mode ──────────────────────────────────
+    if (context.mode === 'bondMission') {
+      const isLast = missionStepIdx >= missionSubjects.length - 1;
+      if (!isLast) {
+        playSound('success');
+        stepFeedback = {
+          why: currentQuest.why || 'Awesome BC thinking!',
+          stepDone: missionStepIdx + 1,
+          totalSteps: missionSubjects.length,
+        };
+        render();
+        return;
+      }
+
+      playSound('levelup');
+      const gemsEarned = 20;
+      const win = completeBondMission(missionSubjects, gemsEarned);
+      const unlockedBiomeNames = (win.newlyUnlockedBiomes || []).map((bid) => {
+        const b = BIOMES.find((item) => item.id === bid);
+        return b ? `${b.emoji} ${b.name}` : bid;
+      });
+
+      rewardInfo = {
+        isBondMission: true,
+        gemsEarned,
+        xpEarned: 0,
+        why: currentQuest.why || 'You passed the BC Bond Mission!',
+        perk: context.perk || '',
+        unlockedItem: null,
+        unlockedBiomeNames,
+        leveledUp: win.leveledUp,
+        newBondLevel: win.newBondLevel,
+        subject: currentQuest.subject,
+      };
+
+      render();
+      callbacks.onQuestComplete?.(rewardInfo);
+      return;
+    }
+
+    // ── Regular single BC Curriculum quest ─────────────────────────────
     playSound('success');
     const gemsEarned = context.unlockItem ? 8 : 12;
-    const xpEarned = 20;
     const targetItemId = context.unlockItem?.id || null;
 
-    const win = awardQuestWin(currentQuest.subject, gemsEarned, xpEarned, targetItemId);
+    const win = awardQuestWin(currentQuest.subject, gemsEarned, 0, targetItemId);
 
     const unlockedBiomeNames = [];
     if (context.biomeId) {
@@ -88,23 +131,57 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       }
     }
 
-    if (win.leveledUp || win.unlockedItem || unlockedBiomeNames.length > 0) {
+    if (win.unlockedItem || unlockedBiomeNames.length > 0) {
       playSound('levelup');
     }
 
     rewardInfo = {
+      isBondMission: false,
       gemsEarned,
-      xpEarned,
+      xpEarned: 0,
       why: currentQuest.why || 'Awesome thinking!',
       unlockedItem: win.unlockedItem ? context.unlockItem : null,
       unlockedBiomeNames,
-      leveledUp: win.leveledUp,
+      leveledUp: false,
       newBondLevel: win.newBondLevel,
       subject: currentQuest.subject,
     };
 
     render();
     callbacks.onQuestComplete?.(rewardInfo);
+  }
+
+  function renderStepFeedback() {
+    const header = el('div', { className: 'dialog-header' }, [
+      el('h2', { id: 'quest-dialog-title', text: `✅ Step ${stepFeedback.stepDone} of ${stepFeedback.totalSteps} Complete!` }),
+    ]);
+
+    const nextBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-primary',
+      style: { width: '100%', minHeight: '54px' },
+      text: `Next Question (${stepFeedback.stepDone + 1} of ${stepFeedback.totalSteps}) →`,
+    });
+    nextBtn.addEventListener('click', () => {
+      playSound('tap');
+      missionStepIdx += 1;
+      const state = getState();
+      currentQuest = getRandomQuest(missionSubjects[missionStepIdx], state.gradeMode);
+      stepFeedback = null;
+      hintShown = false;
+      retryMsg = '';
+      render();
+    });
+
+    return [
+      header,
+      el('div', {
+        className: 'quest-story',
+        style: { textAlign: 'center', fontWeight: '800', fontSize: '1.08rem' },
+        text: stepFeedback.why,
+      }),
+      nextBtn,
+    ];
   }
 
   function renderReward() {
@@ -120,13 +197,19 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     });
 
     const header = el('div', { className: 'dialog-header' }, [
-      el('h2', { id: 'quest-dialog-title', text: '🎉 Quest Complete!' }),
+      el('h2', {
+        id: 'quest-dialog-title',
+        text: rewardInfo.isBondMission ? `🌈 Bond Lv ${rewardInfo.newBondLevel} Unlocked!` : '🎉 Quest Complete!',
+      }),
       closeBtn,
     ]);
 
+    const bondNow = getBondLevel();
     const rewardBadges = el('div', { className: 'hud-pill-row', style: { justifyContent: 'center' } }, [
       el('span', { className: 'hud-badge', text: `+${rewardInfo.gemsEarned} Gems ✨` }),
-      el('span', { className: 'hud-badge', text: `+${rewardInfo.xpEarned} Bond XP 🌈` }),
+      rewardInfo.isBondMission
+        ? el('span', { className: 'hud-badge', text: `🌈 Bond Lv ${rewardInfo.newBondLevel}` })
+        : el('span', { className: 'hud-badge', text: '✅ BC Quest Solved' }),
     ]);
 
     const children = [
@@ -138,6 +221,24 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       }),
       rewardBadges,
     ];
+
+    if (rewardInfo.isBondMission && rewardInfo.perk) {
+      children.push(
+        el('div', {
+          className: 'quest-feedback',
+          style: { borderColor: 'var(--accent)', textAlign: 'center' },
+          text: `🎁 New Superpower: ${rewardInfo.perk}`,
+        })
+      );
+    } else if (!rewardInfo.isBondMission && bondNow.nextLevel && bondNow.careReady) {
+      children.push(
+        el('div', {
+          className: 'quest-feedback',
+          style: { borderColor: 'var(--accent)', textAlign: 'center' },
+          text: `🌈 Ready to level up? Tap "Bond Up!" to try your ${bondNow.nextLevel.missionTitle}!`,
+        })
+      );
+    }
 
     if (rewardInfo.unlockedItem) {
       children.push(
@@ -211,9 +312,12 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     });
 
     const headingTitle = context.title || currentQuest.title || 'Crystal Quest';
+    const badgeLabel = context.mode === 'bondMission'
+      ? `🌈 Bond Mission · Q${missionStepIdx + 1}/${missionSubjects.length} · ${currentQuest.badge} Gr ${currentQuest.grade}`
+      : `${currentQuest.badge} · Grade ${currentQuest.grade}`;
     const header = el('div', { className: 'dialog-header' }, [
       el('div', { style: { display: 'grid', gap: '4px' } }, [
-        el('span', { className: 'hud-badge', style: { width: 'fit-content', fontSize: '0.8rem' }, text: `${currentQuest.badge} · Grade ${currentQuest.grade}` }),
+        el('span', { className: 'hud-badge', style: { width: 'fit-content', fontSize: '0.8rem' }, text: badgeLabel }),
         el('h2', { id: 'quest-dialog-title', text: headingTitle }),
       ]),
       closeBtn,
@@ -221,7 +325,11 @@ export function initQuestModal(dialogEl, callbacks = {}) {
 
     const children = [header];
 
-    if (context.unlockItem) {
+    if (context.mode === 'bondMission' && context.perk) {
+      children.push(
+        el('div', { className: 'hud-badge', style: { width: 'fit-content' }, text: `🎯 Unlocks Lv ${context.targetLevel}: ${context.perk}` })
+      );
+    } else if (context.unlockItem) {
       children.push(
         el('div', { className: 'hud-badge', style: { width: 'fit-content' }, text: `🎯 Unlocks: ${context.unlockItem.emoji} ${context.unlockItem.name}` })
       );
@@ -288,18 +396,35 @@ export function initQuestModal(dialogEl, callbacks = {}) {
   function render() {
     if (!bodyEl || !currentQuest) return;
     bodyEl.textContent = '';
-    const inner = el('div', { className: 'dialog-inner' }, rewardInfo ? renderReward() : renderPuzzle());
+    const inner = el(
+      'div',
+      { className: 'dialog-inner' },
+      rewardInfo ? renderReward() : stepFeedback ? renderStepFeedback() : renderPuzzle()
+    );
     bodyEl.appendChild(inner);
   }
 
   function open(opts = {}) {
     const state = getState();
     context = opts || {};
-    const subject = context.subject || context.unlockItem?.questSubject || 'math';
-    currentQuest = getRandomQuest(subject, state.gradeMode);
+    stepFeedback = null;
     hintShown = false;
     retryMsg = '';
     rewardInfo = null;
+
+    if (context.mode === 'bondMission') {
+      missionSubjects = Array.isArray(context.subjects) && context.subjects.length
+        ? [...context.subjects]
+        : ['math', 'word'];
+      missionStepIdx = 0;
+      currentQuest = getRandomQuest(missionSubjects[0], state.gradeMode);
+    } else {
+      missionSubjects = [];
+      missionStepIdx = 0;
+      const subject = context.subject || context.unlockItem?.questSubject || 'math';
+      currentQuest = getRandomQuest(subject, state.gradeMode);
+    }
+
     render();
     if (dialogEl && !dialogEl.open) {
       dialogEl.showModal();

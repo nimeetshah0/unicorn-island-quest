@@ -592,6 +592,21 @@ function buildQuestShrine(biome, stoneMat) {
   ring.position.y = 0.06;
   group.add(ring);
 
+  // Tall translucent sky-beam so BC Quest shrines are visible across the island
+  const beam = createSkyBeam(biome.hex);
+  group.add(beam);
+
+  // Floating pill sign showing the BC subject name
+  const signLabelMap = {
+    math: '🌻 Math Quest',
+    word: '🌲 Reading Quest',
+    science: '🧊 Science Quest',
+    world: '🌌 BC & World',
+  };
+  const signSprite = createFloatingSignSprite(signLabelMap[biome.subject] || `${biome.emoji} Quest`, biome.color || '#7c3aed');
+  signSprite.position.y = 3.75;
+  group.add(signSprite);
+
   return {
     id: `shrine-${biome.id}`,
     biomeId: biome.id,
@@ -599,6 +614,100 @@ function buildQuestShrine(biome, stoneMat) {
     name: `${biome.name} Shrine`,
     position: new THREE.Vector3(biome.x, baseY, biome.z),
     group,
+    crystal,
+    ringMesh: ring,
+  };
+}
+
+function createFloatingSignSprite(text, accentHex = '#7c3aed') {
+  const w = 320;
+  const h = 76;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, w, h);
+  // Soft frosted pill
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, w - 20, h - 20, 28);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#1e1b4b';
+  ctx.font = '800 30px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2 + 1);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.8, 0.66, 1);
+  return sprite;
+}
+
+function createSkyBeam(colorHex) {
+  const beamGeo = new THREE.CylinderGeometry(0.14, 0.48, 16, 10, 1, true);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.y = 8.4;
+  return beam;
+}
+
+function buildAcademyQuestCrystal(stoneMat) {
+  const g = new THREE.Group();
+  const ax = 3.8;
+  const az = 1.4;
+  const ay = getTerrainHeight(ax, az);
+  g.position.set(ax, ay, az);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 1.02, 0.5, 8), stoneMat);
+  base.position.y = 0.25;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  g.add(base);
+
+  const crystal = createQuartzCluster(0xfbbf24, 0.92, 0.62);
+  crystal.position.y = 0.72;
+  g.add(crystal);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.48, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  g.add(ring);
+
+  g.add(createSkyBeam(0xfbbf24));
+
+  const sign = createFloatingSignSprite('✨ BC Quest!', '#f59e0b');
+  sign.position.y = 3.45;
+  g.add(sign);
+
+  return {
+    id: 'academy-quest-crystal',
+    kind: 'shrine',
+    biomeId: 'sanctuary',
+    subject: 'next',
+    name: 'Academy Quest Crystal',
+    position: new THREE.Vector3(ax, ay, az),
+    group: g,
     crystal,
     ringMesh: ring,
   };
@@ -1370,8 +1479,8 @@ function buildCrystalFountain(stoneMat) {
  */
 function buildWardrobeCrystal(stoneMat) {
   const g = new THREE.Group();
-  const wx = 5.2;
-  const wz = 2.6;
+  const wx = 6.6;
+  const wz = 2.4;
   const wy = getTerrainHeight(wx, wz);
   g.position.set(wx, wy, wz);
 
@@ -1392,6 +1501,10 @@ function buildWardrobeCrystal(stoneMat) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.05;
   g.add(ring);
+
+  const sign = createFloatingSignSprite('🎨 Style Mirror', '#db2777');
+  sign.position.y = 3.0;
+  g.add(sign);
 
   return {
     id: 'wardrobe-crystal',
@@ -1434,21 +1547,73 @@ export function createBiomes(scene) {
 
   const interactables = [];
   const interactableMeshes = [];
+  const colliders = [];
   const shrines = [];
   const gates = {};
   const collectables = [];
   const droppedApples = new Map();
   let appleSeq = 1;
 
+  function addCircleCollider(x, z, r) {
+    colliders.push({ type: 'circle', x, z, r });
+  }
+  function addBoxCollider(x, z, hx, hz, rotY = 0) {
+    colliders.push({ type: 'box', x, z, hx, hz, rotY });
+  }
+  function addLocalBox(baseX, baseZ, rotY, localX, localZ, hx, hz) {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    const wx = baseX + localX * cos + localZ * sin;
+    const wz = baseZ - localX * sin + localZ * cos;
+    addBoxCollider(wx, wz, hx, hz, rotY);
+  }
+  function addLocalCircle(baseX, baseZ, rotY, localX, localZ, r) {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    const wx = baseX + localX * cos + localZ * sin;
+    const wz = baseZ - localX * sin + localZ * cos;
+    addCircleCollider(wx, wz, r);
+  }
+
   // --- 1. SANCTUARY (0,0) ---
   const cabin = buildCedarCabin(woodMat, stoneMat);
   group.add(cabin.group);
+  // Cabin solid walls + porch zone
+  addBoxCollider(-5.4, -6.0, 3.05, 2.55, 0.52);
+  addLocalBox(-5.4, -6.0, 0.52, 0, 2.86, 2.85, 0.92);
 
   const stable = buildUnicornStable(woodMat);
   group.add(stable.group);
+  // Stable back wall, hay bales, water trough, apple barrel & 4 corner posts
+  addLocalBox(6.2, -4.6, -0.45, 0, -1.7, 2.45, 0.24);
+  addLocalBox(6.2, -4.6, -0.45, -1.5, -0.98, 0.72, 0.48);
+  addLocalBox(6.2, -4.6, -0.45, 1.25, -1.05, 0.82, 0.38);
+  addLocalCircle(6.2, -4.6, -0.45, 2.05, 1.05, 0.52);
+  for (const px of [-2.4, 2.4]) {
+    for (const pz of [-1.7, 1.7]) {
+      addLocalCircle(6.2, -4.6, -0.45, px, pz, 0.22);
+    }
+  }
 
   const fountain = buildCrystalFountain(stoneMat);
+  const bondSign = createFloatingSignSprite('🌈 Bond Mission', '#9333ea');
+  bondSign.position.y = 3.2;
+  fountain.group.add(bondSign);
+  fountain.group.traverse((c) => {
+    c.userData.kind = 'bondMission';
+    c.userData.biomeId = 'sanctuary';
+  });
   group.add(fountain.group);
+  interactableMeshes.push(fountain.group);
+  interactables.push({
+    id: 'bond-fountain',
+    kind: 'bondMission',
+    biomeId: 'sanctuary',
+    name: 'Rainbow Bond Fountain',
+    position: new THREE.Vector3(0, getTerrainHeight(0, -2.2), -2.2),
+    radius: 3.9,
+  });
+  addCircleCollider(0, -2.2, 2.38);
 
   // Shared granite boulder materials (used by Sanctuary Pond & island boulders)
   const graniteTex = createGraniteTexture();
@@ -1467,6 +1632,30 @@ export function createBiomes(scene) {
   });
   const sanctuaryPond = buildSanctuaryPond(stoneMat, boulderRockMat, boulderSnowMat);
   group.add(sanctuaryPond.group);
+  // Keep players out of deep pond basin so they walk along the snowy shore
+  addCircleCollider(SANCTUARY_POND.x - 0.9, SANCTUARY_POND.z, 1.72);
+  addCircleCollider(SANCTUARY_POND.x + 0.9, SANCTUARY_POND.z, 1.72);
+
+  // Sanctuary Academy Quest Crystal — front-and-center BC Curriculum starter beacon!
+  const academyCrystal = buildAcademyQuestCrystal(stoneMat);
+  academyCrystal.group.traverse((c) => {
+    c.userData.kind = 'shrine';
+    c.userData.biomeId = 'sanctuary';
+    c.userData.subject = 'next';
+  });
+  group.add(academyCrystal.group);
+  shrines.push(academyCrystal);
+  interactableMeshes.push(academyCrystal.group);
+  interactables.push({
+    id: academyCrystal.id,
+    kind: 'shrine',
+    biomeId: 'sanctuary',
+    subject: 'next',
+    name: academyCrystal.name,
+    position: academyCrystal.position,
+    radius: 3.6,
+  });
+  addCircleCollider(academyCrystal.position.x, academyCrystal.position.z, 1.12);
 
   const wardrobe = buildWardrobeCrystal(stoneMat);
   wardrobe.group.traverse((c) => {
@@ -1483,6 +1672,7 @@ export function createBiomes(scene) {
     position: wardrobe.position,
     radius: 2.8,
   });
+  addCircleCollider(wardrobe.position.x, wardrobe.position.z, 1.05);
 
   // --- 2. MATH MEADOW (-26, 12) ---
   const meadowBiome = BIOMES.find((b) => b.id === 'meadow');
@@ -1504,6 +1694,7 @@ export function createBiomes(scene) {
     position: mathShrine.position,
     radius: 3.1,
   });
+  addCircleCollider(meadowBiome.x, meadowBiome.z, 1.42);
 
   // Glowing golden number monoliths
   const monolithLabels = ['1', '2', '3', '5', '10'];
@@ -1540,6 +1731,7 @@ export function createBiomes(scene) {
     face.position.set(0, 1.55, 0.22);
     mono.add(face);
     group.add(mono);
+    addBoxCollider(mx, mz, 0.65, 0.35, Math.atan2(meadowBiome.x - mx, meadowBiome.z - mz));
   });
 
   // Cozy Canadian Cocoa Stand with red/white striped awning
@@ -1548,6 +1740,7 @@ export function createBiomes(scene) {
   const csz = meadowBiome.z + 3.6;
   cocoaStand.position.set(csx, getTerrainHeight(csx, csz), csz);
   cocoaStand.rotation.y = -0.6;
+  addBoxCollider(csx, csz, 1.45, 0.65, -0.6);
   const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 1.15), woodMat);
   counter.position.y = 0.525;
   counter.castShadow = true;
@@ -1588,12 +1781,14 @@ export function createBiomes(scene) {
     position: storyShrine.position,
     radius: 3.1,
   });
+  addCircleCollider(woodsBiome.x, woodsBiome.z, 1.42);
 
   // Giant luminous Storybook Cedar Tree with hanging lanterns
   const treeGroup = new THREE.Group();
   const tx = woodsBiome.x + 3.4;
   const tz = woodsBiome.z - 4.2;
   treeGroup.position.set(tx, getTerrainHeight(tx, tz), tz);
+  addCircleCollider(tx, tz, 1.55);
 
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.45, 5.2, 10), woodMat);
   trunk.position.y = 2.6;
@@ -1671,6 +1866,7 @@ export function createBiomes(scene) {
     position: scienceShrine.position,
     radius: 3.1,
   });
+  addCircleCollider(glacierBiome.x, glacierBiome.z, 1.42);
 
   // Translucent glacial blue ice crystal clusters
   const iceMat = new THREE.MeshStandardMaterial({
@@ -1708,6 +1904,7 @@ export function createBiomes(scene) {
   cliff.castShadow = true;
   cliff.receiveShadow = true;
   group.add(cliff);
+  addBoxCollider(wfX, wfZ - 1.1, 2.85, 1.45, 0);
 
   const wfRibbon = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.8), waterfallMat);
   wfRibbon.position.set(wfX, wfY + 2.35, wfZ + 0.36);
@@ -1733,6 +1930,7 @@ export function createBiomes(scene) {
   springRim.rotation.x = Math.PI / 2;
   springRim.position.set(spX, spY + 0.12, spZ);
   group.add(springRim);
+  addCircleCollider(spX, spZ, 1.75);
   const springWaterMat = createClearPoolWaterMaterial({
     shallowColor: 0x2dd4bf,
     deepColor: 0x0d5c63,
@@ -1776,6 +1974,7 @@ export function createBiomes(scene) {
     position: worldShrine.position,
     radius: 3.1,
   });
+  addCircleCollider(summitBiome.x, summitBiome.z, 1.42);
 
   // Crystal Pavilion
   const pavGroup = new THREE.Group();
@@ -1796,6 +1995,7 @@ export function createBiomes(scene) {
     col.position.set(Math.cos(a) * 4.4, 2.1, Math.sin(a) * 4.4);
     col.castShadow = true;
     pavGroup.add(col);
+    addCircleCollider(pvX + Math.cos(a) * 4.4, pvZ + Math.sin(a) * 4.4, 0.34);
   }
   const pavRing = new THREE.Mesh(
     new THREE.TorusGeometry(4.4, 0.24, 10, 32),
@@ -1831,6 +2031,7 @@ export function createBiomes(scene) {
   const inukshuk = new THREE.Group();
   inukshuk.position.set(ikX, ikY, ikZ);
   inukshuk.rotation.y = 0.5;
+  addCircleCollider(ikX, ikZ, 1.05);
   const legL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, 0.38), stoneMat);
   legL.position.set(-0.34, 0.42, 0);
   const legR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, 0.38), stoneMat);
@@ -1972,6 +2173,7 @@ export function createBiomes(scene) {
     dummy.scale.setScalar(p.scale);
     dummy.updateMatrix();
     shadowInst.setMatrixAt(idx, dummy.matrix);
+    addCircleCollider(p.x, p.z, 0.44 * p.scale);
 
     dummy.position.set(p.x, p.y + 1.05 * p.scale, p.z);
     dummy.updateMatrix();
@@ -2022,6 +2224,7 @@ export function createBiomes(scene) {
     boulder.position.set(bx, by + br * 0.28, bz);
     boulder.rotation.y = seed * 0.9;
     group.add(boulder);
+    addCircleCollider(bx, bz, br * 1.08);
   });
 
   // --- 7. REALISTIC 3D ALPINE CLOVER & WINTER-HERB TUFTS ---
@@ -2100,6 +2303,7 @@ export function createBiomes(scene) {
       pil.position.set(px, 2.2, 0);
       pil.castShadow = true;
       g.add(pil);
+      addLocalCircle(gatePos.x, gatePos.z, g.rotation.y, px, 0, 0.52);
     }
 
     // Translucent barrier wall
@@ -2374,6 +2578,8 @@ export function createBiomes(scene) {
     group,
     interactables,
     interactableMeshes,
+    colliders,
+    academyCrystalPos: { x: academyCrystal.position.x, z: academyCrystal.position.z },
     shrines,
     gates,
     collectables,

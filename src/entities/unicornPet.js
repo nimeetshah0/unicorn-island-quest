@@ -1058,6 +1058,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       getTerrainHeight = () => 0,
       activeApple = null,
       onEatApple = null,
+      colliders = null,
+      resolveCollisions = null,
     } = ctx;
 
     // Blink animation
@@ -1202,6 +1204,11 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
 
     lastSpeed = speed;
+    if (colliders && typeof resolveCollisions === 'function' && speed > 0) {
+      const safeU = resolveCollisions(group.position.x, group.position.z, 0.58, colliders);
+      group.position.x = safeU.x;
+      group.position.z = safeU.z;
+    }
     const terrainY = getTerrainHeight(group.position.x, group.position.z);
     group.position.y = terrainY;
 

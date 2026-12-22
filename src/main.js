@@ -13,6 +13,7 @@ import { createWorldController } from './entities/controller.js';
 import { initOnboardingStudio } from './ui/onboardingStudio.js';
 import { initHud } from './ui/hud.js';
 import { initTouchControls } from './ui/touchControls.js';
+import { initTutorialOverlay } from './ui/tutorialOverlay.js';
 import { initCustomizerModal } from './ui/customizerModal.js';
 import { initQuestModal } from './ui/questModal.js';
 import { initParentCorner, initMapModal } from './ui/parentCorner.js';
@@ -56,6 +57,8 @@ function bootstrap() {
   const canvasHost = document.getElementById('game-canvas-host');
   const hudRoot = document.getElementById('hud-root');
   const touchControlsRoot = document.getElementById('touch-controls-root');
+  const proximityRoot = document.getElementById('proximity-root');
+  const tutorialRoot = document.getElementById('tutorial-root');
   const onboardingRoot = document.getElementById('onboarding-root');
   const customizerDialog = document.getElementById('customizer-dialog');
   const questDialog = document.getElementById('quest-dialog');
@@ -132,11 +135,127 @@ function bootstrap() {
   // Forward-declared modal handles
   let hud;
   let touchControls;
+  let tutorial;
   let onboarding;
   let customizer;
   let quest;
   let map;
   let parent;
+  let lastNearbyId = null;
+
+  function getNextRecommendedSubject() {
+    const s = gameState.getState();
+    const candidates = [
+      { id: 'math', biomeId: 'meadow' },
+      { id: 'word', biomeId: 'woods' },
+      { id: 'science', biomeId: 'glacier' },
+      { id: 'world', biomeId: 'summit' },
+    ].filter((c) => gameState.isBiomeUnlocked(c.biomeId));
+    if (!candidates.length) return 'math';
+    candidates.sort((a, b) => (s.stats?.[a.id] || 0) - (s.stats?.[b.id] || 0));
+    return candidates[0].id;
+  }
+
+  function startRecommendedQuest() {
+    const subj = getNextRecommendedSubject();
+    const b = BIOMES.find((item) => item.subject === subj) || BIOMES.find((item) => item.id === 'meadow');
+    const s = gameState.getState();
+    quest.open({
+      subject: subj,
+      biomeId: b?.id === 'sanctuary' ? null : b?.id,
+      title: `Grade ${s.gradeMode} ${subj === 'word' ? 'Reading' : subj.charAt(0).toUpperCase() + subj.slice(1)} Quest`,
+    });
+  }
+
+  function startBondMission() {
+    const bond = gameState.getBondLevel();
+    if (!bond.nextLevel) {
+      hud.showToast('👑 You reached max Royal Bond Lv 5!');
+      return;
+    }
+    if (!bond.careReady) {
+      playSound('retry');
+      hud.showToast(`First care for Starlight: ${bond.missingCare.join(' · ')} (60%+ each)!`);
+      return;
+    }
+    quest.open({
+      mode: 'bondMission',
+      subjects: bond.nextLevel.missionSubjects,
+      targetLevel: bond.nextLevel.level,
+      perk: bond.nextLevel.perk,
+      title: bond.nextLevel.missionTitle,
+    });
+  }
+
+  function updateGuideTarget() {
+    const s = gameState.getState();
+    const bond = gameState.getBondLevel();
+    if (tutorial?.getStep() === 'quest' || s.questsCompleted === 0) {
+      controller.setGuideTarget(sceneManager.biomes.academyCrystalPos);
+      return;
+    }
+    if (bond.nextLevel && bond.careReady) {
+      controller.setGuideTarget({ x: 0, z: -2.2 }); // Rainbow Bond Fountain
+      return;
+    }
+    const nextSubj = getNextRecommendedSubject();
+    const targetBiome = BIOMES.find((b) => b.subject === nextSubj);
+    controller.setGuideTarget(targetBiome ? { x: targetBiome.x, z: targetBiome.z } : null);
+  }
+
+  function activateInteractable(it) {
+    if (!it) return;
+    if (it.kind === 'bondMission') {
+      startBondMission();
+    } else if (it.kind === 'customizer') {
+      customizer.open('avatar');
+    } else if (it.kind === 'shrine') {
+      if (it.subject === 'next') {
+        startRecommendedQuest();
+      } else {
+        const b = BIOMES.find((item) => item.id === it.biomeId);
+        quest.open({
+          biomeId: it.biomeId,
+          subject: it.subject || b?.subject || 'math',
+          title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
+        });
+      }
+    } else if (it.kind === 'gate' && it.biomeId && !gameState.isBiomeUnlocked(it.biomeId)) {
+      const b = BIOMES.find((item) => item.id === it.biomeId);
+      quest.open({
+        biomeId: it.biomeId,
+        subject: b?.subject || 'math',
+        title: `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
+      });
+    }
+  }
+
+  function renderProximityPrompt(it) {
+    if (!proximityRoot) return;
+    const nextId = it ? it.id : null;
+    if (nextId === lastNearbyId) return;
+    lastNearbyId = nextId;
+    proximityRoot.textContent = '';
+    if (!it) {
+      proximityRoot.hidden = true;
+      return;
+    }
+    let label = '✨ Interact';
+    if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
+    else if (it.kind === 'customizer') label = '🎨 Open Style Mirror!';
+    else if (it.kind === 'shrine') label = it.subject === 'next' ? '✨ Start BC Quest!' : `✨ ${it.name}!`;
+    else if (it.kind === 'gate') label = '🔓 Unlock New Land!';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'proximity-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      playSound('tap');
+      activateInteractable(it);
+    });
+    proximityRoot.appendChild(btn);
+    proximityRoot.hidden = false;
+  }
 
   function toggleRide() {
     isRiding = !isRiding;
@@ -147,6 +266,7 @@ function bootstrap() {
     playSound('hop');
     const uName = gameState.getState().unicornName || 'Starlight';
     hud?.showBubble(isRiding ? `🦄 Wheee! Riding ${uName}!` : `✨ Safely dismounted beside ${uName}.`);
+    if (isRiding) tutorial?.notifyRide();
     return isRiding;
   }
 
@@ -183,22 +303,10 @@ function bootstrap() {
       hud.showBubble(`💖 ${uName} nuzzles you happily!`);
     }
 
-    if (res.leveledUp) {
-      playSound('levelup');
-      syncEntitiesFromState();
-      controller.triggerMagicBurst();
-      hud.showToast(`🌈 Bond Level Up! You reached Bond Lv ${res.newBondLevel}!`);
-    }
-
-    if (res.newlyUnlockedBiomes?.length) {
-      for (const bid of res.newlyUnlockedBiomes) {
-        sceneManager.biomes.shatterGate(bid);
-        const b = BIOMES.find((item) => item.id === bid);
-        hud.showToast(`🗺️ ${b ? b.emoji + ' ' + b.name : bid} gate shattered open!`);
-      }
-    }
-
+    tutorial?.notifyCare();
     hud.render();
+    tutorial?.refreshHighlights();
+    updateGuideTarget();
   }
 
   // 4. World Controller
@@ -215,6 +323,10 @@ function bootstrap() {
         handleCare('pet');
       },
       onOpenShrine(biomeId, subject) {
+        if (subject === 'next') {
+          startRecommendedQuest();
+          return;
+        }
         if (!gameState.isBiomeUnlocked(biomeId)) {
           const b = BIOMES.find((item) => item.id === biomeId);
           quest.open({
@@ -231,6 +343,8 @@ function bootstrap() {
           title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
         });
       },
+      onStartBondMission: startBondMission,
+      onActivateNearby: activateInteractable,
       onBlockedGate(biomeId) {
         const b = BIOMES.find((item) => item.id === biomeId);
         playSound('retry');
@@ -251,16 +365,10 @@ function bootstrap() {
         if (item.mesh) item.mesh.visible = false;
         playSound('coin');
         const value = item.value || 2;
-        const win = gameState.awardQuestWin(null, value, 4, null);
-        // Keep questsCompleted accurate for crystals (awardQuestWin bumps questsCompleted)
-        // Use sparkle burst & toast
+        gameState.collectGem(value);
         const p = item.position || item.mesh?.position || controller.getPlayerPos();
         sceneManager.spawnBurst({ x: p.x, y: p.y + 0.3, z: p.z }, 0x38bdf8, 14);
         hud.showToast(`✨ +${value} Stardust Gems!`);
-        if (win.leveledUp) {
-          syncEntitiesFromState();
-          hud.showToast(`🌈 Bond Lv ${win.newBondLevel}!`);
-        }
         hud.render();
       },
       onToggleRideShortcut: toggleRide,
@@ -316,6 +424,8 @@ function bootstrap() {
       confirmResetDialog.close();
       parent?.close();
       hudRoot.hidden = true;
+      tutorial?.stop();
+      renderProximityPrompt(null);
       controller.setStudioCamera(true);
       onboarding.show();
       updateInputState();
@@ -334,6 +444,18 @@ function bootstrap() {
   }
 
   // 6. Initialize UI Modules
+  tutorial = initTutorialOverlay(tutorialRoot, {
+    onStartFirstQuest: startRecommendedQuest,
+    onStepChange() {
+      updateGuideTarget();
+    },
+    onComplete() {
+      controller.triggerMagicBurst();
+      hud?.showToast('🎉 Tutorial complete! Solve BC quests & Bond Missions to unlock everything!');
+      updateGuideTarget();
+    },
+  });
+
   touchControls = initTouchControls(touchControlsRoot, {
     onMove(nx, ny) {
       controller.setStickVector(nx, ny);
@@ -348,6 +470,25 @@ function bootstrap() {
   hud = initHud(hudRoot, {
     onCare: handleCare,
     onToggleRide: toggleRide,
+    onStartBondMission: startBondMission,
+    onStartRecommendedQuest: startRecommendedQuest,
+    onSelectSubject(subjectId, biomeId) {
+      const b = BIOMES.find((item) => item.id === biomeId);
+      if (b && !gameState.isBiomeUnlocked(b.id)) {
+        quest.open({
+          biomeId: b.id,
+          subject: subjectId,
+          title: `Unlock ${b.emoji} ${b.name}`,
+        });
+        return;
+      }
+      const s = gameState.getState();
+      quest.open({
+        biomeId: b?.id,
+        subject: subjectId,
+        title: `Grade ${s.gradeMode} ${subjectId === 'word' ? 'Reading' : subjectId.charAt(0).toUpperCase() + subjectId.slice(1)} Quest`,
+      });
+    },
     onJump() {
       controller.triggerJump();
     },
@@ -434,6 +575,8 @@ function bootstrap() {
         }
         hud.showToast(`🎁 Unlocked & Equipped ${item.emoji} ${item.name}!`);
       }
+      tutorial?.notifyQuestComplete();
+      updateGuideTarget();
       hud.render();
     },
     onClose() {
@@ -470,9 +613,23 @@ function bootstrap() {
     },
     onReplayOnboarding() {
       hudRoot.hidden = true;
+      tutorial?.stop();
+      renderProximityPrompt(null);
       controller.setStudioCamera(true);
       onboarding.show();
       updateInputState();
+    },
+    onReplayTutorial() {
+      if (!gameState.getState().onboardingComplete) {
+        gameState.setOption('onboardingComplete', true);
+        onboarding.hide();
+        controller.setStudioCamera(false);
+        hudRoot.hidden = false;
+        hud.render();
+      }
+      updateInputState();
+      tutorial.restart();
+      updateGuideTarget();
     },
     onOpenReset: openResetConfirm,
     onClose() {
@@ -498,6 +655,10 @@ function bootstrap() {
       const uName = gameState.getState().unicornName || 'Starlight';
       hud.showBubble(`🌈 Welcome to Unicorn Island, ${pName} & ${uName}!`);
       updateInputState();
+      if (!gameState.getState().tutorialComplete) {
+        tutorial.start();
+      }
+      updateGuideTarget();
     },
   });
 
@@ -517,6 +678,10 @@ function bootstrap() {
     hudRoot.hidden = false;
     onboardingRoot.hidden = true;
     hud.render();
+    if (!initialState.tutorialComplete) {
+      tutorial.start();
+    }
+    updateGuideTarget();
   } else {
     controller.setStudioCamera(true);
     hudRoot.hidden = true;
@@ -551,6 +716,10 @@ function bootstrap() {
     }
 
     const ctrl = controller.update(isPaused ? 0 : dt, elapsed);
+    if (ctrl.movedDelta > 0 && tutorial?.isActive()) {
+      tutorial.notifyMove(ctrl.movedDelta);
+    }
+    renderProximityPrompt(ctrl.nearbyInteractable);
 
     unicorn.update(isPaused ? 0 : dt, elapsed, {
       playerPos: ctrl.studioMode ? null : ctrl.playerPos,
@@ -558,6 +727,8 @@ function bootstrap() {
       isMoving: ctrl.studioMode ? false : ctrl.isMoving,
       isRiding: ctrl.isRiding,
       getTerrainHeight: sceneManager.getTerrainHeight,
+      colliders: sceneManager.biomes.colliders,
+      resolveCollisions: controller.resolveCollisions,
       activeApple: ctrl.studioMode ? null : activeApple,
       onEatApple(eatenId) {
         if (activeApple && activeApple.id === eatenId) {
@@ -606,6 +777,7 @@ function bootstrap() {
     state: gameState,
     hud,
     touchControls,
+    tutorial,
     customizer,
     quest,
     map,

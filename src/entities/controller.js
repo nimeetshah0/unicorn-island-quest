@@ -24,6 +24,76 @@ function getBiomeGateInfo(biomeId) {
   return BIOMES.find((b) => b.id === biomeId) || null;
 }
 
+/**
+ * Smooth sliding 2D collision resolution against circle & oriented-box colliders.
+ * Runs 3 quick relaxation passes so players & pets slide cleanly along walls/fountain/trees.
+ */
+export function resolveCollisions(x, z, actorRadius, colliders) {
+  if (!Array.isArray(colliders) || colliders.length === 0) return { x, z };
+  let rx = x;
+  let rz = z;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (c.type === 'circle') {
+        const dx = rx - c.x;
+        const dz = rz - c.z;
+        const minDist = c.r + actorRadius;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq);
+          if (dist < 0.0001) {
+            rx = c.x + minDist;
+          } else {
+            const push = (minDist - dist) / dist;
+            rx += dx * push;
+            rz += dz * push;
+          }
+        }
+      } else if (c.type === 'box') {
+        const dx = rx - c.x;
+        const dz = rz - c.z;
+        const cosN = Math.cos(-c.rotY);
+        const sinN = Math.sin(-c.rotY);
+        let lx = dx * cosN - dz * sinN;
+        let lz = dx * sinN + dz * cosN;
+        const cx = Math.max(-c.hx, Math.min(c.hx, lx));
+        const cz = Math.max(-c.hz, Math.min(c.hz, lz));
+
+        if (lx === cx && lz === cz) {
+          // Inside box: push out along nearest face
+          const penX = c.hx - Math.abs(lx) + actorRadius;
+          const penZ = c.hz - Math.abs(lz) + actorRadius;
+          if (penX < penZ) {
+            lx += lx >= 0 ? penX : -penX;
+          } else {
+            lz += lz >= 0 ? penZ : -penZ;
+          }
+          const cosP = Math.cos(c.rotY);
+          const sinP = Math.sin(c.rotY);
+          rx = c.x + lx * cosP - lz * sinP;
+          rz = c.z + lx * sinP + lz * cosP;
+        } else {
+          const odx = lx - cx;
+          const odz = lz - cz;
+          const distSq = odx * odx + odz * odz;
+          if (distSq < actorRadius * actorRadius) {
+            const dist = Math.sqrt(distSq) || 0.0001;
+            const push = (actorRadius - dist) / dist;
+            lx += odx * push;
+            lz += odz * push;
+            const cosP = Math.cos(c.rotY);
+            const sinP = Math.sin(c.rotY);
+            rx = c.x + lx * cosP - lz * sinP;
+            rz = c.z + lx * sinP + lz * cosP;
+          }
+        }
+      }
+    }
+  }
+  return { x: rx, z: rz };
+}
+
 export function createWorldController(opts = {}) {
   const {
     camera,
@@ -69,6 +139,27 @@ export function createWorldController(opts = {}) {
   // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
   let stickX = 0;
   let stickY = 0;
+  let guideTarget = null; // { x, z }
+  let lastNearby = null;
+
+  // Floating 3D golden guide arrow pointing toward current BC Quest objective
+  const guideArrowGroup = new THREE.Group();
+  const arrowMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.72,
+    roughness: 0.18,
+    metalness: 0.55,
+  });
+  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.44, 6), arrowMat);
+  arrowHead.rotation.x = Math.PI / 2;
+  arrowHead.position.z = 0.24;
+  const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.34, 8), arrowMat);
+  arrowShaft.rotation.x = Math.PI / 2;
+  arrowShaft.position.z = -0.10;
+  guideArrowGroup.add(arrowHead, arrowShaft);
+  guideArrowGroup.visible = false;
+  world?.scene?.add(guideArrowGroup);
 
   avatar?.group.position.copy(playerPos);
   if (avatar?.group) avatar.group.rotation.y = playerYaw;
@@ -106,6 +197,9 @@ export function createWorldController(opts = {}) {
       if (ud.entity === 'unicorn') return { kind: 'unicorn' };
       if (ud.type === 'shrine' || ud.kind === 'shrine') {
         return { kind: 'shrine', biomeId: ud.biomeId, subject: ud.subject };
+      }
+      if (ud.type === 'bondMission' || ud.kind === 'bondMission') {
+        return { kind: 'bondMission', biomeId: ud.biomeId };
       }
       if (ud.type === 'gate' || ud.kind === 'gate') {
         return { kind: 'gate', biomeId: ud.biomeId };
@@ -145,6 +239,10 @@ export function createWorldController(opts = {}) {
         if (!meta) continue;
         if (meta.kind === 'shrine') {
           callbacks.onOpenShrine?.(meta.biomeId, meta.subject);
+          return;
+        }
+        if (meta.kind === 'bondMission') {
+          callbacks.onStartBondMission?.();
           return;
         }
         if (meta.kind === 'gate') {
@@ -218,6 +316,9 @@ export function createWorldController(opts = {}) {
     } else if ((e.code === 'KeyR' || e.code === 'KeyE') && !e.repeat) {
       e.preventDefault();
       callbacks.onToggleRideShortcut?.();
+    } else if (e.code === 'KeyF' && !e.repeat && lastNearby) {
+      e.preventDefault();
+      callbacks.onActivateNearby?.(lastNearby);
     }
   }
 
@@ -347,6 +448,31 @@ export function createWorldController(opts = {}) {
     }
   }
 
+  function setGuideTarget(pos) {
+    if (!pos || typeof pos.x !== 'number' || typeof pos.z !== 'number') {
+      guideTarget = null;
+      return;
+    }
+    guideTarget = { x: pos.x, z: pos.z };
+  }
+
+  function findNearbyInteractable() {
+    const list = world?.biomes?.interactables || [];
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it?.position) continue;
+      const d = Math.hypot(playerPos.x - it.position.x, playerPos.z - it.position.z);
+      const reach = it.radius ? it.radius + 1.3 : 4.6;
+      if (d <= reach && d < bestDist) {
+        best = it;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
   function setStickVector(x, y) {
     const mag = Math.hypot(x, y);
     if (mag < 0.08) {
@@ -387,10 +513,11 @@ export function createWorldController(opts = {}) {
       velocityY = 0;
       isGrounded = true;
       avatar?.group.position.copy(playerPos);
-      // Place unicorn gently beside Vaani when dismounting
+      // Place unicorn gently beside Vaani when dismounting, outside solid objects
       const sideX = playerPos.x + Math.cos(playerYaw) * 1.55;
       const sideZ = playerPos.z - Math.sin(playerYaw) * 1.55;
-      unicorn?.group.position.set(sideX, getTerrainHeight(sideX, sideZ), sideZ);
+      const safeU = resolveCollisions(sideX, sideZ, 0.58, world?.biomes?.colliders);
+      unicorn?.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
       unicorn?.setState('follow');
     } else {
       if (unicorn?.group) {
@@ -404,18 +531,18 @@ export function createWorldController(opts = {}) {
 
   function teleportTo(x, z) {
     const clamped = clampToIsland(x, z);
-    const groundY = getTerrainHeight(clamped.x, clamped.z);
-    playerPos.set(clamped.x, groundY, clamped.z);
+    const safe = resolveCollisions(clamped.x, clamped.z, isRiding ? 0.68 : 0.45, world?.biomes?.colliders);
+    const groundY = getTerrainHeight(safe.x, safe.z);
+    playerPos.set(safe.x, groundY, safe.z);
     velocityY = 0;
     isGrounded = true;
     isGliding = false;
     avatar?.group.position.copy(playerPos);
     if (unicorn?.group) {
-      const ux = clamped.x + 1.55;
-      const uz = clamped.z - 0.5;
-      unicorn.group.position.set(ux, getTerrainHeight(ux, uz), uz);
+      const safeU = resolveCollisions(safe.x + 1.55, safe.z - 0.5, 0.58, world?.biomes?.colliders);
+      unicorn.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
     }
-    world?.spawnBurst?.(new THREE.Vector3(clamped.x, groundY + 1.0, clamped.z), 0xa855f7, 18);
+    world?.spawnBurst?.(new THREE.Vector3(safe.x, groundY + 1.0, safe.z), 0xa855f7, 18);
   }
 
   function getPlayerPos() {
@@ -471,19 +598,30 @@ export function createWorldController(opts = {}) {
     const isRunning = isMoving && (isRiding || keys.has('ShiftLeft') || keys.has('ShiftRight') || moveMag >= 0.65);
     const speed = isRunning && !isRiding ? 6.4 : baseSpeed;
 
+    const prevX = playerPos.x;
+    const prevZ = playerPos.z;
+
     if (isMoving) {
       const nextX = playerPos.x + moveX * speed * moveMag * clampedDt;
       const nextZ = playerPos.z + moveZ * speed * moveMag * clampedDt;
       const clamped = clampToIsland(nextX, nextZ);
       const checked = deflectFromLockedGates(clamped.x, clamped.z);
-      playerPos.x = checked.x;
-      playerPos.z = checked.z;
+      const resolved = resolveCollisions(
+        checked.x,
+        checked.z,
+        isRiding ? 0.68 : 0.45,
+        world?.biomes?.colliders
+      );
+      playerPos.x = resolved.x;
+      playerPos.z = resolved.z;
       const targetYaw = Math.atan2(moveX, moveZ);
       playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 12);
     } else if (studioMode) {
       // Rotate playerYaw directly toward +Z 3/4 portrait so we always see Vaani's smiling face
       playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, clampedDt * 8);
     }
+
+    const movedDelta = Math.hypot(playerPos.x - prevX, playerPos.z - prevZ);
 
     // Vertical physics + Bond Lv 3+ Wing Glide Jump
     const groundY = getTerrainHeight(playerPos.x, playerPos.z);
@@ -581,7 +719,32 @@ export function createWorldController(opts = {}) {
       camera.lookAt(camTarget);
     }
 
-    return { playerPos, playerYaw, isMoving, isRiding, studioMode };
+    // Update 3D floating golden guide arrow pointing toward current BC objective
+    if (!studioMode && guideTarget) {
+      const gx = guideTarget.x - playerPos.x;
+      const gz = guideTarget.z - playerPos.z;
+      const gd = Math.hypot(gx, gz);
+      if (gd > 3.2) {
+        guideArrowGroup.visible = true;
+        const dirX = gx / gd;
+        const dirZ = gz / gd;
+        const bob = Math.sin(elapsed * 4.5) * 0.14;
+        guideArrowGroup.position.set(
+          playerPos.x + dirX * 1.75,
+          playerPos.y + (isRiding ? 2.15 : 1.75) + bob,
+          playerPos.z + dirZ * 1.75
+        );
+        guideArrowGroup.rotation.y = Math.atan2(dirX, dirZ);
+      } else {
+        guideArrowGroup.visible = false;
+      }
+    } else {
+      guideArrowGroup.visible = false;
+    }
+
+    lastNearby = !studioMode && inputEnabled ? findNearbyInteractable() : null;
+
+    return { playerPos, playerYaw, isMoving, isRiding, studioMode, nearbyInteractable: lastNearby, movedDelta };
   }
 
   function dispose() {
@@ -595,6 +758,10 @@ export function createWorldController(opts = {}) {
     }
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
+    if (guideArrowGroup.parent) guideArrowGroup.parent.remove(guideArrowGroup);
+    arrowHead.geometry.dispose();
+    arrowShaft.geometry.dispose();
+    arrowMat.dispose();
   }
 
   // Expose biome helper safely
@@ -605,6 +772,8 @@ export function createWorldController(opts = {}) {
     setStudioCamera,
     setRiding,
     setStickVector,
+    setGuideTarget,
+    resolveCollisions,
     teleportTo,
     triggerJump,
     triggerMagicBurst,

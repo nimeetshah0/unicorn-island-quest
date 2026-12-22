@@ -157,10 +157,42 @@ export const BIOMES = [
 
 export const BOND_LEVELS = [
   { level: 1, minXp: 0, title: 'Sparkle Seeker', perk: 'Feed, Brush, Pet & Ride your unicorn!', unlockBiome: 'meadow' },
-  { level: 2, minXp: 40, title: 'Rainbow Rider', perk: 'Turbo Gallop + Whispering Woods opens!', unlockBiome: 'woods' },
-  { level: 3, minXp: 100, title: 'Sky Glider', perk: 'Sky Glide jump + Glacier Cove opens!', unlockBiome: 'glacier' },
-  { level: 4, minXp: 180, title: 'Aurora Guardian', perk: 'Rainbow Burst + Aurora Summit opens!', unlockBiome: 'summit' },
-  { level: 5, minXp: 280, title: 'Royal Unicorn Hero', perk: 'Golden Royal Halo!', unlockBiome: null },
+  {
+    level: 2,
+    minXp: 1,
+    title: 'Rainbow Rider',
+    perk: 'Turbo Gallop + Whispering Woods opens!',
+    unlockBiome: 'woods',
+    missionTitle: 'Bond Mission: Lv 1 → 2',
+    missionSubjects: ['math', 'word'],
+  },
+  {
+    level: 3,
+    minXp: 2,
+    title: 'Sky Glider',
+    perk: 'Sky Glide Wings + Glacier Cove opens!',
+    unlockBiome: 'glacier',
+    missionTitle: 'Bond Mission: Lv 2 → 3',
+    missionSubjects: ['math', 'word', 'science'],
+  },
+  {
+    level: 4,
+    minXp: 3,
+    title: 'Aurora Guardian',
+    perk: 'Rainbow Burst + Aurora Summit opens!',
+    unlockBiome: 'summit',
+    missionTitle: 'Bond Mission: Lv 3 → 4',
+    missionSubjects: ['math', 'science', 'world'],
+  },
+  {
+    level: 5,
+    minXp: 4,
+    title: 'Royal Unicorn Hero',
+    perk: 'Golden Royal Halo!',
+    unlockBiome: null,
+    missionTitle: 'Royal Bond Mission: Lv 4 → 5',
+    missionSubjects: ['math', 'word', 'science', 'world'],
+  },
 ];
 
 export function getAllCatalogItems() {

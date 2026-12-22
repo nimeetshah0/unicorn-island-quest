@@ -124,19 +124,38 @@ export function initHud(rootEl, callbacks = {}) {
       text: `✨ ${state.gems}`,
     });
 
-    const bondPill = el('div', { className: 'hud-badge', style: { gap: '8px' } }, [
+    const bondChildren = [
       el('span', { text: `🌈 Lv ${bond.level}` }),
       el('div', {
         className: 'bond-track',
         role: 'progressbar',
-        'aria-label': `Bond level ${bond.level} progress`,
+        'aria-label': `Bond level ${bond.level} of 5`,
         'aria-valuemin': '0',
         'aria-valuemax': '100',
         'aria-valuenow': String(bondPct),
       }, [
         el('div', { className: 'bond-fill', style: { width: `${bondPct}%` } }),
       ]),
-    ]);
+    ];
+
+    if (bond.nextLevel) {
+      const bondUpBtn = el('button', {
+        type: 'button',
+        className: `ui-btn ui-btn-sm bond-up-btn${bond.careReady ? ' ui-btn-primary' : ''}`,
+        style: { minHeight: '36px', padding: '0 10px', fontSize: '0.82rem' },
+        title: bond.careReady
+          ? `Start ${bond.nextLevel.missionTitle}`
+          : `First: ${bond.missingCare.join(', ')}`,
+        text: bond.careReady ? `⬆️ Bond Up!` : '🔒 Care First',
+      });
+      bondUpBtn.addEventListener('click', () => {
+        playSound('tap');
+        callbacks.onStartBondMission?.();
+      });
+      bondChildren.push(bondUpBtn);
+    }
+
+    const bondPill = el('div', { className: 'hud-badge', style: { gap: '8px', padding: '4px 10px' } }, bondChildren);
 
     const soundBtn = el('button', {
       type: 'button',
@@ -196,7 +215,7 @@ export function initHud(rootEl, callbacks = {}) {
     const readGoalBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-sm',
-      style: { minWidth: '48px', padding: '0 10px' },
+      style: { minWidth: '42px', minHeight: '42px', padding: '0 8px' },
       'aria-label': 'Read goal aloud',
       text: '🔊',
     });
@@ -205,12 +224,53 @@ export function initHud(rootEl, callbacks = {}) {
       speakText(compassMsg);
     });
 
+    const goGoalBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-primary ui-btn-sm',
+      style: { minHeight: '42px', padding: '0 12px', fontSize: '0.85rem' },
+      text: bond.nextLevel && bond.careReady && state.questsCompleted >= 1 ? '🌈 Bond!' : '✨ Go!',
+    });
+    goGoalBtn.addEventListener('click', () => {
+      playSound('tap');
+      if (bond.nextLevel && bond.careReady && state.questsCompleted >= 1) {
+        callbacks.onStartBondMission?.();
+      } else {
+        callbacks.onStartRecommendedQuest?.();
+      }
+    });
+
+    const subjectDefs = [
+      { id: 'math', emoji: '🔢', label: 'Math', biomeId: 'meadow' },
+      { id: 'word', emoji: '📖', label: 'Reading', biomeId: 'woods' },
+      { id: 'science', emoji: '🔬', label: 'Science', biomeId: 'glacier' },
+      { id: 'world', emoji: '🌎', label: 'World', biomeId: 'summit' },
+    ];
+    const subjectRow = el('div', { className: 'subject-chip-row', 'aria-label': 'BC curriculum subjects' });
+    for (const s of subjectDefs) {
+      const unlocked = isBiomeUnlocked(s.biomeId);
+      const count = state.stats?.[s.id] || 0;
+      const chip = el('button', {
+        type: 'button',
+        className: `subject-chip${unlocked ? '' : ' is-locked'}`,
+        title: unlocked ? `Open Grade ${state.gradeMode} ${s.label} Quest` : `Unlock ${s.label} Land`,
+        text: unlocked ? `${s.emoji} ${s.label} ${count}` : `🔒 ${s.label}`,
+      });
+      chip.addEventListener('click', () => {
+        playSound('tap');
+        callbacks.onSelectSubject?.(s.id, s.biomeId);
+      });
+      subjectRow.appendChild(chip);
+    }
+
     const compassPill = el('div', {
-      className: 'hud-panel hud-pill-row',
-      style: { maxWidth: '420px', padding: '6px 12px' },
+      className: 'hud-panel bc-mission-card',
     }, [
-      el('span', { style: { fontWeight: '800', fontSize: '0.88rem', flex: '1' }, text: `🧭 ${compassMsg}` }),
-      readGoalBtn,
+      el('div', { className: 'hud-pill-row', style: { flexWrap: 'nowrap', gap: '8px' } }, [
+        el('span', { style: { fontWeight: '800', fontSize: '0.86rem', flex: '1', lineHeight: '1.25' }, text: `🎯 ${compassMsg}` }),
+        readGoalBtn,
+        goGoalBtn,
+      ]),
+      subjectRow,
     ]);
 
     const midRow = el('div', {
@@ -247,19 +307,19 @@ export function initHud(rootEl, callbacks = {}) {
       : null;
 
     // ── Bottom Kid Action Dock ─────────────────────────────────────────
-    const feedBtn = el('button', { type: 'button', className: 'ui-btn', text: '🍎 Feed' });
+    const feedBtn = el('button', { type: 'button', className: 'ui-btn hud-care-btn', text: '🍎 Feed' });
     feedBtn.addEventListener('click', () => {
       playSound('munch');
       callbacks.onCare?.('feed');
     });
 
-    const brushBtn = el('button', { type: 'button', className: 'ui-btn', text: '🪮 Brush' });
+    const brushBtn = el('button', { type: 'button', className: 'ui-btn hud-care-btn', text: '🪮 Brush' });
     brushBtn.addEventListener('click', () => {
       playSound('shatter');
       callbacks.onCare?.('brush');
     });
 
-    const petBtn = el('button', { type: 'button', className: 'ui-btn', text: '💖 Pet' });
+    const petBtn = el('button', { type: 'button', className: 'ui-btn hud-care-btn', text: '💖 Pet' });
     petBtn.addEventListener('click', () => {
       playSound('pet');
       callbacks.onCare?.('pet');

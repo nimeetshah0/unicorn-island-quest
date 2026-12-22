@@ -124,6 +124,17 @@ export function initParentCorner(dialogEl, callbacks = {}) {
       callbacks.onReplayOnboarding?.();
     });
 
+    const replayTutBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm ui-btn-teal',
+      text: '🎓 Replay Tutorial',
+    });
+    replayTutBtn.addEventListener('click', () => {
+      playSound('tap');
+      close();
+      callbacks.onReplayTutorial?.();
+    });
+
     const resetBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-danger ui-btn-sm',
@@ -144,7 +155,7 @@ export function initParentCorner(dialogEl, callbacks = {}) {
         el('span', { style: { fontWeight: '700', fontSize: '0.88rem', color: 'var(--ink-muted)' }, text: 'Island Sky' }),
         skyRow,
       ]),
-      el('div', { className: 'hud-pill-row' }, [replayBtn, resetBtn]),
+      el('div', { className: 'hud-pill-row' }, [replayBtn, replayTutBtn, resetBtn]),
     ]);
 
     // ── Tonight's Dinner Spark ─────────────────────────────────────────
