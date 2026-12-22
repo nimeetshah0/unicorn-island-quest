@@ -18,6 +18,8 @@ import { initCurriculumAtlas } from './ui/curriculumAtlas.js';
 import { initCustomizerModal } from './ui/customizerModal.js';
 import { initQuestModal } from './ui/questModal.js';
 import { initParentCorner, initMapModal } from './ui/parentCorner.js';
+import { createMiniGameManager, MINI_GAME_CATALOG } from './world/miniGames.js';
+import { initMiniGamesModal, initMiniGameHud } from './ui/miniGameUi.js';
 
 function attachDialogFallback(dialogEl) {
   if (!dialogEl) return;
@@ -59,17 +61,20 @@ function bootstrap() {
   const hudRoot = document.getElementById('hud-root');
   const touchControlsRoot = document.getElementById('touch-controls-root');
   const proximityRoot = document.getElementById('proximity-root');
+  const fairyEdgeRoot = document.getElementById('fairy-edge-root');
+  const miniGameHudRoot = document.getElementById('minigame-hud-root');
   const tutorialRoot = document.getElementById('tutorial-root');
   const onboardingRoot = document.getElementById('onboarding-root');
   const customizerDialog = document.getElementById('customizer-dialog');
   const questDialog = document.getElementById('quest-dialog');
   const mapDialog = document.getElementById('map-dialog');
+  const minigamesDialog = document.getElementById('minigames-dialog');
   const atlasDialog = document.getElementById('atlas-dialog');
   const parentDialog = document.getElementById('parent-dialog');
   const confirmResetDialog = document.getElementById('confirm-reset-dialog');
 
   // Safari / older-browser closedby="any" backdrop fallback & returnValue reset
-  [customizerDialog, questDialog, mapDialog, atlasDialog, parentDialog, confirmResetDialog].forEach(
+  [customizerDialog, questDialog, mapDialog, minigamesDialog, atlasDialog, parentDialog, confirmResetDialog].forEach(
     attachDialogFallback
   );
 
@@ -118,6 +123,7 @@ function bootstrap() {
       customizerDialog?.open ||
         questDialog?.open ||
         mapDialog?.open ||
+        minigamesDialog?.open ||
         atlasDialog?.open ||
         parentDialog?.open ||
         confirmResetDialog?.open
@@ -143,9 +149,12 @@ function bootstrap() {
   let customizer;
   let quest;
   let map;
+  let minigamesModal;
+  let miniGameHud;
   let atlas;
   let parent;
   let lastNearbyId = null;
+  let lastFairyEdgeKey = '';
 
   function getNextRecommendedSubject() {
     const s = gameState.getState();
@@ -176,7 +185,7 @@ function bootstrap() {
   function startBondMission() {
     const bond = gameState.getBondLevel();
     if (!bond.nextLevel) {
-      hud.showToast('👑 You reached max Royal Bond Lv 5!');
+      hud.showToast('👑 You reached max BC Curriculum Champion Bond Lv 7!');
       return;
     }
     if (!bond.careReady) {
@@ -193,25 +202,106 @@ function bootstrap() {
     });
   }
 
+  const miniGames = createMiniGameManager({
+    scene: sceneManager.scene,
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    interactables: sceneManager.biomes.interactables,
+    interactableMeshes: sceneManager.biomes.interactableMeshes,
+  });
+
   function updateGuideTarget() {
+    if (miniGames.isActive()) return;
     const s = gameState.getState();
     const bond = gameState.getBondLevel();
     if (tutorial?.getStep() === 'quest' || s.questsCompleted === 0) {
-      controller.setGuideTarget(sceneManager.biomes.academyCrystalPos);
+      controller.setGuideTarget({
+        x: sceneManager.biomes.academyCrystalPos.x,
+        z: sceneManager.biomes.academyCrystalPos.z,
+        label: '✨ BC Quest Crystal',
+      });
       return;
     }
     if (bond.nextLevel && bond.careReady) {
-      controller.setGuideTarget({ x: 0, z: -2.2 }); // Rainbow Bond Fountain
+      controller.setGuideTarget({ x: 0, z: -2.2, label: '🌈 Bond Fountain' }); // Rainbow Bond Fountain
       return;
     }
     const nextSubj = getNextRecommendedSubject();
     const targetBiome = BIOMES.find((b) => b.subject === nextSubj);
-    controller.setGuideTarget(targetBiome ? { x: targetBiome.x, z: targetBiome.z } : null);
+    controller.setGuideTarget(
+      targetBiome ? { x: targetBiome.x, z: targetBiome.z, label: `${targetBiome.emoji} ${targetBiome.name}` } : null
+    );
+  }
+
+  function startMiniGame(gameId) {
+    const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
+    if (!meta) return;
+    if (customizerDialog?.open) customizerDialog.close();
+    if (questDialog?.open) questDialog.close();
+    if (mapDialog?.open) mapDialog.close();
+    if (minigamesDialog?.open) minigamesDialog.close();
+    if (atlasDialog?.open) atlasDialog.close();
+    if (parentDialog?.open) parentDialog.close();
+    if (tutorialRoot) tutorialRoot.hidden = true;
+    miniGameHud?.clear();
+    if (meta.requiresMount && !isRiding) {
+      isRiding = true;
+      controller.setRiding(true);
+      hud?.setRidingState(true);
+      touchControls?.setRiding(true);
+      touchControls?.setGlideHint(gameState.getBondLevel().level >= 3);
+    }
+    miniGames.startGame(gameId, {
+      controller,
+      onFlash(txt) {
+        miniGameHud?.showFlash(txt);
+      },
+    });
+    updateInputState();
+  }
+
+  function renderFairyEdgeHint(hint) {
+    if (!fairyEdgeRoot) return;
+    const show = Boolean(hint?.offscreen && gameState.getState().onboardingComplete && !anyModalOpen());
+    if (!show) {
+      if (lastFairyEdgeKey !== '') {
+        lastFairyEdgeKey = '';
+        fairyEdgeRoot.hidden = true;
+        fairyEdgeRoot.textContent = '';
+      }
+      return;
+    }
+    const key = `${hint.side}|${hint.behind}|${hint.label}|${hint.dist}`;
+    if (key === lastFairyEdgeKey) return;
+    lastFairyEdgeKey = key;
+    fairyEdgeRoot.hidden = false;
+    fairyEdgeRoot.textContent = '';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `fairy-edge-btn side-${hint.side}`;
+    const main = document.createElement('span');
+    main.className = 'fairy-edge-main';
+    main.textContent =
+      hint.side === 'left'
+        ? `◀ 🧚 ${hint.label} (${hint.dist}m)`
+        : `🧚 ${hint.label} (${hint.dist}m) ▶`;
+    const sub = document.createElement('span');
+    sub.className = 'fairy-edge-sub';
+    sub.textContent = hint.behind ? 'Behind you! Tap to turn' : 'Tap to turn camera';
+    btn.append(main, sub);
+    btn.addEventListener('click', () => {
+      playSound('tap');
+      controller.faceGuideTarget();
+    });
+    fairyEdgeRoot.appendChild(btn);
   }
 
   function activateInteractable(it) {
     if (!it) return;
-    if (it.kind === 'bondMission') {
+    if (it.kind === 'minigame') {
+      startMiniGame(it.gameId);
+    } else if (it.kind === 'bondMission') {
       startBondMission();
     } else if (it.kind === 'customizer') {
       customizer.open('avatar');
@@ -247,7 +337,8 @@ function bootstrap() {
       return;
     }
     let label = '✨ Interact';
-    if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
+    if (it.kind === 'minigame') label = `🎮 Play ${it.name}!`;
+    else if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
     else if (it.kind === 'customizer') label = '🎨 Open Style Mirror!';
     else if (it.kind === 'shrine') label = it.subject === 'next' ? '✨ Start BC Quest!' : `✨ ${it.name}!`;
     else if (it.kind === 'gate') label = '🔓 Unlock New Land!';
@@ -350,6 +441,7 @@ function bootstrap() {
         });
       },
       onStartBondMission: startBondMission,
+      onStartMiniGame: startMiniGame,
       onActivateNearby: activateInteractable,
       onBlockedGate(biomeId) {
         const b = BIOMES.find((item) => item.id === biomeId);
@@ -512,6 +604,10 @@ function bootstrap() {
     onOpenMap() {
       map.open();
     },
+    onOpenMiniGames() {
+      minigamesModal.open();
+      updateInputState();
+    },
     onOpenParent() {
       parent.open();
     },
@@ -612,8 +708,41 @@ function bootstrap() {
         title: `Unlock ${biome.emoji} ${biome.name}`,
       });
     },
+    onPlayMiniGame(gameId) {
+      startMiniGame(gameId);
+    },
     onClose() {
       updateInputState();
+    },
+  });
+
+  minigamesModal = initMiniGamesModal(minigamesDialog, {
+    onPlayGame(gameId) {
+      startMiniGame(gameId);
+    },
+    onClose() {
+      updateInputState();
+    },
+  });
+
+  miniGameHud = initMiniGameHud(miniGameHudRoot, {
+    onQuit() {
+      miniGames.stopGame();
+      miniGameHud.clear();
+      if (tutorial?.isActive() && tutorialRoot) tutorialRoot.hidden = false;
+      updateGuideTarget();
+      hud?.render();
+    },
+    onReplayMelody() {
+      miniGames.replayMelody();
+    },
+    onPlayAgain(gameId) {
+      startMiniGame(gameId);
+    },
+    onDone() {
+      if (tutorial?.isActive() && tutorialRoot) tutorialRoot.hidden = false;
+      updateGuideTarget();
+      hud?.render();
     },
   });
 
@@ -747,7 +876,29 @@ function bootstrap() {
     if (ctrl.movedDelta > 0 && tutorial?.isActive()) {
       tutorial.notifyMove(ctrl.movedDelta);
     }
-    renderProximityPrompt(ctrl.nearbyInteractable);
+    const mg = miniGames.update(isPaused ? 0 : dt, elapsed, ctrl.studioMode ? null : ctrl.playerPos, controller);
+    if (mg.finishedResult) {
+      const rec = gameState.recordMiniGameResult(mg.finishedResult.gameId, {
+        score: mg.finishedResult.score || 0,
+        timeSec: mg.finishedResult.timeSec ?? null,
+        won: Boolean(mg.finishedResult.won),
+        gems: mg.finishedResult.gems || 15,
+      });
+      playSound('levelup');
+      controller.triggerMagicBurst();
+      miniGameHud.showVictory({
+        ...mg.finishedResult,
+        gemsEarned: rec.gemsEarned,
+        isNewBest: rec.isNewBest,
+      });
+      updateGuideTarget();
+      hud?.render();
+    } else if (mg.active) {
+      if (mg.guideOverride) controller.setGuideTarget(mg.guideOverride);
+      miniGameHud.update(mg.hudSnapshot);
+    }
+    renderProximityPrompt(mg.active ? null : ctrl.nearbyInteractable);
+    renderFairyEdgeHint(ctrl.fairyScreenHint);
 
     unicorn.update(isPaused ? 0 : dt, elapsed, {
       playerPos: ctrl.studioMode ? null : ctrl.playerPos,
@@ -800,6 +951,8 @@ function bootstrap() {
     bootMetrics: { sceneBuildMs, firstFrameMs, totalBootMs },
     sceneManager,
     controller,
+    miniGames,
+    minigamesModal,
     avatar,
     unicorn,
     state: gameState,

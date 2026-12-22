@@ -4,13 +4,27 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Unicorn Island 3D | Unicorn Academy BC Quest</title>
-  <script type="module" crossorigin src="./assets/index-Bbqm9EFS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CWGjUyP8.css">
+  <script type="module" crossorigin src="./assets/index-CzdgnZ0l.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-vendor-BbhACZHo.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BoUVxWhW.css">
 </head>
 <body>
   <div id="game-canvas-host" aria-label="Unicorn Island 3D world"></div>
+  <div id="boot-splash" role="status" aria-live="polite">
+    <div class="boot-splash-card">
+      <div class="boot-splash-icon" aria-hidden="true">🦄</div>
+      <div class="boot-splash-title">Unicorn Island 3D</div>
+      <p class="boot-splash-sub">Waking up Starlight &amp; the winter cabin…</p>
+      <div class="boot-splash-bar" aria-hidden="true"><span></span></div>
+    </div>
+  </div>
 
   <div id="hud-root" hidden></div>
+  <div id="touch-controls-root" hidden></div>
+  <div id="proximity-root" hidden></div>
+  <div id="fairy-edge-root" hidden></div>
+  <div id="minigame-hud-root" hidden></div>
+  <div id="tutorial-root" hidden></div>
   <div id="onboarding-root" hidden></div>
   <div id="toast-stack" aria-live="polite" aria-atomic="false"></div>
   <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -25,6 +39,14 @@
 
   <dialog id="map-dialog" closedby="any" aria-labelledby="map-dialog-title">
     <div id="map-dialog-body"></div>
+  </dialog>
+
+  <dialog id="minigames-dialog" closedby="any" aria-labelledby="minigames-dialog-title">
+    <div id="minigames-dialog-body"></div>
+  </dialog>
+
+  <dialog id="atlas-dialog" closedby="any" aria-labelledby="atlas-dialog-title">
+    <div id="atlas-dialog-body"></div>
   </dialog>
 
   <dialog id="parent-dialog" closedby="any" aria-labelledby="parent-dialog-title">

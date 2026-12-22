@@ -15,9 +15,15 @@ const DEFAULT_CAM_YAW = 0.0;
 const DEFAULT_CAM_PITCH = 0.28;
 const DEFAULT_CAM_DIST = 7.4;
 
+function angleDiff(a, b) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 function lerpAngle(a, b, t) {
-  const diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-  return a + diff * Math.min(1, t);
+  return a + angleDiff(a, b) * Math.min(1, t);
 }
 
 function getBiomeGateInfo(biomeId) {
@@ -203,7 +209,7 @@ export function createWorldController(opts = {}) {
 
   const guideFairyGroup = new THREE.Group();
   const fairyScaleWrap = new THREE.Group();
-  fairyScaleWrap.scale.setScalar(1.32);
+  fairyScaleWrap.scale.setScalar(1.58);
   guideFairyGroup.add(fairyScaleWrap);
 
   const fairyGlowTex = createFairyGlowTexture();
@@ -325,6 +331,189 @@ export function createWorldController(opts = {}) {
   guideFairyGroup.visible = false;
   world?.scene?.add(guideFairyGroup);
 
+  // Floating frosted-pill label sprite right above Pip the Guide Fairy
+  function createFairyLabel() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 112;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 12;
+    sprite.position.set(0, 0.90, 0);
+    sprite.scale.set(2.55, 0.56, 1);
+
+    let lastText = '';
+    function setText(text) {
+      if (!text || text === lastText) return;
+      lastText = text;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const padX = 12;
+      const padY = 12;
+      const w = canvas.width - padX * 2;
+      const h = canvas.height - padY * 2;
+      const r = h / 2;
+
+      // Deep violet -> berry magenta pill for high contrast over snow
+      const grad = ctx.createLinearGradient(padX, padY, padX + w, padY + h);
+      grad.addColorStop(0, 'rgba(76, 29, 149, 0.94)');
+      grad.addColorStop(1, 'rgba(157, 23, 77, 0.94)');
+
+      ctx.beginPath();
+      ctx.moveTo(padX + r, padY);
+      ctx.lineTo(padX + w - r, padY);
+      ctx.arc(padX + w - r, padY + r, r, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(padX + r, padY + h);
+      ctx.arc(padX + r, padY + r, r, Math.PI / 2, -Math.PI / 2);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#fde047';
+      ctx.stroke();
+
+      ctx.font = 'bold 26px "Nunito", "Quicksand", system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.65)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = '#ffffff';
+
+      let drawText = text;
+      if (ctx.measureText(drawText).width > w - 34) {
+        while (drawText.length > 8 && ctx.measureText(`${drawText}…`).width > w - 34) {
+          drawText = drawText.slice(0, -1);
+        }
+        drawText = `${drawText.trim()}…`;
+      }
+      ctx.fillText(drawText, canvas.width / 2, canvas.height / 2 + 1);
+      ctx.shadowColor = 'transparent';
+      tex.needsUpdate = true;
+    }
+
+    return { sprite, tex, mat, setText };
+  }
+
+  const fairyLabel = createFairyLabel();
+  guideFairyGroup.add(fairyLabel.sprite);
+
+  // Continuous terrain-conforming glowing fairy-dust path ribbon with animated chevrons
+  const RIBBON_SEGMENTS = 24;
+  const RIBBON_VERTS = (RIBBON_SEGMENTS + 1) * 2;
+  const ribbonPositions = new Float32Array(RIBBON_VERTS * 3);
+  const ribbonUvs = new Float32Array(RIBBON_VERTS * 2);
+  const ribbonIndices = [];
+  for (let i = 0; i < RIBBON_SEGMENTS; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    ribbonIndices.push(a, b, c, b, d, c);
+  }
+  const guideRibbonGeo = new THREE.BufferGeometry();
+  guideRibbonGeo.setAttribute('position', new THREE.BufferAttribute(ribbonPositions, 3));
+  guideRibbonGeo.setAttribute('uv', new THREE.BufferAttribute(ribbonUvs, 2));
+  guideRibbonGeo.setIndex(ribbonIndices);
+
+  const guideRibbonMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uRibbonLen: { value: 10 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uRibbonLen;
+      varying vec2 vUv;
+      void main() {
+        float centerDist = abs(vUv.x - 0.5) * 2.0;
+        float edgeMask = 1.0 - smoothstep(0.55, 1.0, centerDist);
+
+        // Forward-pointing flowing chevrons (~1.5m spacing)
+        float chevronCoord = fract((vUv.y + centerDist * 0.85) * 0.65 - uTime * 1.35);
+        float chevron = smoothstep(0.0, 0.14, chevronCoord) * (1.0 - smoothstep(0.18, 0.42, chevronCoord));
+
+        // Subtle fairy-dust sparkle glints
+        float sparkA = sin(vUv.y * 5.0 - uTime * 6.0 + vUv.x * 11.0);
+        float sparkB = sin(vUv.y * 9.0 - uTime * 4.2 - vUv.x * 15.0);
+        float sparkle = smoothstep(0.84, 0.99, sparkA * sparkB);
+
+        vec3 baseViolet = vec3(0.30, 0.10, 0.62);
+        vec3 innerMagenta = vec3(0.95, 0.28, 0.65);
+        vec3 goldChevron = vec3(1.0, 0.93, 0.52);
+
+        vec3 col = mix(baseViolet, innerMagenta, (1.0 - centerDist) * 0.85);
+        col = mix(col, goldChevron, chevron * 0.92 + sparkle * 0.75);
+
+        float vNorm = clamp(vUv.y / max(uRibbonLen, 0.5), 0.0, 1.0);
+        float endFade = smoothstep(0.0, 0.08, vNorm) * smoothstep(1.0, 0.88, vNorm);
+        float alpha = edgeMask * endFade * (0.46 + chevron * 0.48 + sparkle * 0.28);
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const guideRibbonMesh = new THREE.Mesh(guideRibbonGeo, guideRibbonMat);
+  guideRibbonMesh.frustumCulled = false;
+  guideRibbonMesh.renderOrder = 5;
+  guideRibbonMesh.visible = false;
+  world?.scene?.add(guideRibbonMesh);
+
+  // Pulsing ground destination halo ring under the active BC target
+  const guideBeaconGroup = new THREE.Group();
+  const beaconOuterGeo = new THREE.RingGeometry(1.25, 1.75, 32);
+  const beaconOuterMat = new THREE.MeshBasicMaterial({
+    color: 0xf472b6,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beaconOuterRing = new THREE.Mesh(beaconOuterGeo, beaconOuterMat);
+  beaconOuterRing.rotation.x = -Math.PI / 2;
+  beaconOuterRing.renderOrder = 5;
+
+  const beaconInnerGeo = new THREE.RingGeometry(0.92, 1.12, 32);
+  const beaconInnerMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beaconInnerRing = new THREE.Mesh(beaconInnerGeo, beaconInnerMat);
+  beaconInnerRing.rotation.x = -Math.PI / 2;
+  beaconInnerRing.position.y = 0.02;
+  beaconInnerRing.renderOrder = 5;
+
+  guideBeaconGroup.add(beaconOuterRing, beaconInnerRing);
+  guideBeaconGroup.renderOrder = 5;
+  guideBeaconGroup.visible = false;
+  world?.scene?.add(guideBeaconGroup);
+
+  const fairyProjVec = new THREE.Vector3();
+  const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
   // 6 Shimmering fairy-dust sparkle stars rippling toward the BC objective
   const sparkleTex = createSparkleStarTexture();
   const fairyTrail = [];
@@ -351,6 +540,7 @@ export function createWorldController(opts = {}) {
   let camYaw = DEFAULT_CAM_YAW;
   let camPitch = DEFAULT_CAM_PITCH;
   let camDist = DEFAULT_CAM_DIST;
+  let autoCamYaw = null;
   const camTarget = new THREE.Vector3();
   const desiredCamPos = new THREE.Vector3();
   const desiredLookAt = new THREE.Vector3();
@@ -364,6 +554,8 @@ export function createWorldController(opts = {}) {
   const pointerNDC = new THREE.Vector2();
   let collectCheckCooldown = 0;
   let celebrationTimer = 0;
+  let speedBoostMult = 1;
+  let speedBoostTimer = 0;
 
   function setPointerNDC(clientX, clientY) {
     const rect = domElement.getBoundingClientRect();
@@ -378,6 +570,9 @@ export function createWorldController(opts = {}) {
       if (ud.entity === 'unicorn') return { kind: 'unicorn' };
       if (ud.type === 'shrine' || ud.kind === 'shrine') {
         return { kind: 'shrine', biomeId: ud.biomeId, subject: ud.subject };
+      }
+      if (ud.type === 'minigame' || ud.kind === 'minigame') {
+        return { kind: 'minigame', gameId: ud.gameId };
       }
       if (ud.type === 'bondMission' || ud.kind === 'bondMission') {
         return { kind: 'bondMission', biomeId: ud.biomeId };
@@ -420,6 +615,10 @@ export function createWorldController(opts = {}) {
         if (!meta) continue;
         if (meta.kind === 'shrine') {
           callbacks.onOpenShrine?.(meta.biomeId, meta.subject);
+          return;
+        }
+        if (meta.kind === 'minigame') {
+          callbacks.onStartMiniGame?.(meta.gameId);
           return;
         }
         if (meta.kind === 'bondMission') {
@@ -550,6 +749,7 @@ export function createWorldController(opts = {}) {
 
     // Single-finger drag anywhere on the canvas orbits the 3rd-person camera (Roblox-style)
     if (entry.button === 2 || entry.button === 1 || entry.moved > 4) {
+      autoCamYaw = null;
       camYaw -= dx * 0.0072;
       camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0052, 0.08, 1.05);
     }
@@ -634,7 +834,57 @@ export function createWorldController(opts = {}) {
       guideTarget = null;
       return;
     }
-    guideTarget = { x: pos.x, z: pos.z };
+    guideTarget = { x: pos.x, z: pos.z, label: pos.label || 'BC Quest' };
+  }
+
+  function faceGuideTarget() {
+    if (!guideTarget) return false;
+    const gx = guideTarget.x - playerPos.x;
+    const gz = guideTarget.z - playerPos.z;
+    const gd = Math.hypot(gx, gz);
+    if (gd < 0.1) return false;
+    autoCamYaw = Math.atan2(-gx / gd, -gz / gd);
+    return true;
+  }
+
+  function facePoint(x, z, instant = false) {
+    const gx = x - playerPos.x;
+    const gz = z - playerPos.z;
+    const gd = Math.hypot(gx, gz);
+    if (gd < 0.05) return false;
+    const targetPlayerYaw = Math.atan2(gx, gz);
+    const targetCamYaw = Math.atan2(-gx / gd, -gz / gd);
+    playerYaw = targetPlayerYaw;
+    if (avatar?.group) avatar.group.rotation.y = targetPlayerYaw;
+    if (isRiding && unicorn?.group) unicorn.group.rotation.y = targetPlayerYaw;
+    if (instant) {
+      camYaw = targetCamYaw;
+      autoCamYaw = null;
+    } else {
+      autoCamYaw = targetCamYaw;
+    }
+    return true;
+  }
+
+  function setSpeedBoost(mult = 1.45, durationSec = 2.2) {
+    speedBoostMult = Math.max(speedBoostMult, Number(mult) || 1.45);
+    speedBoostTimer = Math.max(speedBoostTimer, Number(durationSec) || 2.2);
+    const center = new THREE.Vector3(playerPos.x, playerPos.y + 0.9, playerPos.z);
+    if (world?.spawnBurst) {
+      world.spawnBurst(center, 0xfde047, 10);
+      world.spawnBurst(center, 0x38bdf8, 10);
+    }
+  }
+
+  function triggerSuperJump(velY = 12.2) {
+    isGrounded = false;
+    velocityY = Math.max(velocityY, Number(velY) || 12.2);
+    isGliding = getBondLevelNum() >= 3;
+    const center = new THREE.Vector3(playerPos.x, playerPos.y + 0.6, playerPos.z);
+    if (world?.spawnBurst) {
+      world.spawnBurst(center, 0xf472b6, 12);
+      world.spawnBurst(center, 0xfde047, 10);
+    }
   }
 
   function findNearbyInteractable() {
@@ -670,6 +920,7 @@ export function createWorldController(opts = {}) {
     const wasStudio = studioMode;
     studioMode = Boolean(enabled);
     if (studioMode) {
+      autoCamYaw = null;
       stickX = 0;
       stickY = 0;
       // Face Vaani warmly toward the +Z portrait camera immediately on entering studio mode
@@ -744,6 +995,13 @@ export function createWorldController(opts = {}) {
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     if (blockedCooldown > 0) blockedCooldown -= clampedDt;
     if (celebrationTimer > 0) celebrationTimer -= clampedDt;
+    if (speedBoostTimer > 0) {
+      speedBoostTimer -= clampedDt;
+      if (speedBoostTimer <= 0) {
+        speedBoostTimer = 0;
+        speedBoostMult = 1;
+      }
+    }
 
     let moveX = 0;
     let moveZ = 0;
@@ -777,7 +1035,7 @@ export function createWorldController(opts = {}) {
 
     const baseSpeed = isRiding ? (getBondLevelNum() >= 2 ? 9.8 : 8.6) : 5.2;
     const isRunning = isMoving && (isRiding || keys.has('ShiftLeft') || keys.has('ShiftRight') || moveMag >= 0.65);
-    const speed = isRunning && !isRiding ? 6.4 : baseSpeed;
+    const speed = (isRunning && !isRiding ? 6.4 : baseSpeed) * speedBoostMult;
 
     const prevX = playerPos.x;
     const prevZ = playerPos.z;
@@ -884,6 +1142,15 @@ export function createWorldController(opts = {}) {
           unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 6);
         }
       } else {
+        if (autoCamYaw !== null) {
+          const diff = angleDiff(camYaw, autoCamYaw);
+          if (Math.abs(diff) < 0.025) {
+            camYaw = autoCamYaw;
+            autoCamYaw = null;
+          } else {
+            camYaw += diff * Math.min(1, clampedDt * 8.0);
+          }
+        }
         const activeDist = isRiding ? Math.max(camDist, 8.2) : camDist;
         const horizDist = Math.cos(camPitch) * activeDist;
         const vertDist = Math.sin(camPitch) * activeDist + (isRiding ? 1.15 : 0.75);
@@ -900,69 +1167,191 @@ export function createWorldController(opts = {}) {
       camera.lookAt(camTarget);
     }
 
-    // Update magical animated 3D Guide Fairy & shimmering sparkle-dust trail
+    // Update magical animated 3D Guide Fairy, flowing snow ribbon, beacon ring & screen hint
+    let fairyScreenHint = null;
     if (!studioMode && guideTarget) {
       const gx = guideTarget.x - playerPos.x;
       const gz = guideTarget.z - playerPos.z;
       const gd = Math.hypot(gx, gz);
-      const wingFlap = Math.sin(elapsed * 26.0) * 0.65;
+      const reducedMotion = Boolean(reducedMotionQuery?.matches);
+      const wingFlap = reducedMotion ? 0.15 : Math.sin(elapsed * 26.0) * 0.65;
       fairyWingL.rotation.y = 0.28 + wingFlap;
       fairyWingR.rotation.y = -0.28 - wingFlap;
       guideFairyGroup.visible = true;
 
-      if (gd > 3.2) {
-        const dirX = gx / gd;
-        const dirZ = gz / gd;
-        const perpX = -dirZ;
-        const perpZ = dirX;
-        const yawToTarget = Math.atan2(dirX, dirZ);
-        const leadDist = Math.min(2.6, gd * 0.55);
-        const weave = Math.cos(elapsed * 2.4) * 0.35;
+      // Pulsing destination halo ring under the active BC objective
+      guideBeaconGroup.visible = true;
+      guideBeaconGroup.position.set(
+        guideTarget.x,
+        getTerrainHeight(guideTarget.x, guideTarget.z) + 0.22,
+        guideTarget.z
+      );
+      const beaconPulse = reducedMotion ? 1.0 : 1.0 + Math.sin(elapsed * 4.2) * 0.1;
+      guideBeaconGroup.scale.set(beaconPulse, 1, beaconPulse);
+
+      const dirX = gd > 0.001 ? gx / gd : 0;
+      const dirZ = gd > 0.001 ? gz / gd : -1;
+      const perpX = -dirZ;
+      const perpZ = dirX;
+      const yawToTarget = Math.atan2(dirX, dirZ);
+
+      if (gd > 3.4) {
+        // Update continuous terrain-conforming glowing fairy-dust path ribbon
+        const startDist = 1.25;
+        const endDist = Math.min(gd - 0.85, 28);
+        const ribbonLen = Math.max(0.5, endDist - startDist);
+        const halfW = 0.475;
+        const posAttr = guideRibbonGeo.getAttribute('position');
+        const uvAttr = guideRibbonGeo.getAttribute('uv');
+        for (let i = 0; i <= RIBBON_SEGMENTS; i++) {
+          const t = i / RIBBON_SEGMENTS;
+          const distAlong = startDist + t * ribbonLen;
+          const curve = Math.sin(t * Math.PI) * 0.12;
+          const cx = playerPos.x + dirX * distAlong + perpX * curve;
+          const cz = playerPos.z + dirZ * distAlong + perpZ * curve;
+          const lx = cx - perpX * halfW;
+          const lz = cz - perpZ * halfW;
+          const rx = cx + perpX * halfW;
+          const rz = cz + perpZ * halfW;
+          const ly = getTerrainHeight(lx, lz) + 0.24;
+          const ry = getTerrainHeight(rx, rz) + 0.24;
+          const vi = i * 2;
+          posAttr.setXYZ(vi, lx, ly, lz);
+          posAttr.setXYZ(vi + 1, rx, ry, rz);
+          uvAttr.setXY(vi, 0, distAlong - startDist);
+          uvAttr.setXY(vi + 1, 1, distAlong - startDist);
+        }
+        posAttr.needsUpdate = true;
+        uvAttr.needsUpdate = true;
+        guideRibbonMat.uniforms.uTime.value = reducedMotion ? 0 : elapsed;
+        guideRibbonMat.uniforms.uRibbonLen.value = ribbonLen;
+        guideRibbonMesh.visible = true;
+
+        // "Lead-and-beckon" fairy flight along the glowing path
+        const minLead = Math.min(2.2, gd * 0.35);
+        const maxLead = Math.min(6.4, gd - 0.95);
+        let leadDist = Math.min(3.4, gd * 0.5);
+        let fairyYaw = yawToTarget;
+        let bobBonus = 0;
+        if (!reducedMotion) {
+          const cycle = (elapsed * 0.45) % 1.0;
+          if (cycle < 0.55) {
+            const p = cycle / 0.55;
+            const eased = p * p * (3 - 2 * p);
+            leadDist = minLead + (maxLead - minLead) * eased;
+            fairyYaw = yawToTarget;
+          } else if (cycle < 0.85) {
+            leadDist = maxLead;
+            fairyYaw = yawToTarget + Math.PI; // Turn back to beckon Vaani
+            bobBonus = Math.abs(Math.sin(elapsed * 9.0)) * 0.22;
+          } else {
+            const p = (cycle - 0.85) / 0.15;
+            const eased = p * p * (3 - 2 * p);
+            leadDist = maxLead + (minLead - maxLead) * eased;
+            fairyYaw = yawToTarget;
+          }
+        }
+
+        const weave = reducedMotion ? 0 : Math.cos(elapsed * 2.4) * 0.28;
         const fx = playerPos.x + dirX * leadDist + perpX * weave;
         const fz = playerPos.z + dirZ * leadDist + perpZ * weave;
-        const fy = getTerrainHeight(fx, fz) + (isRiding ? 2.25 : 1.75) + Math.sin(elapsed * 4.2) * 0.24;
+        const fy =
+          getTerrainHeight(fx, fz) +
+          (isRiding ? 2.25 : 1.78) +
+          (reducedMotion ? 0 : Math.sin(elapsed * 4.2) * 0.2) +
+          bobBonus;
 
         guideFairyGroup.position.set(fx, fy, fz);
-        guideFairyGroup.rotation.set(0.18, yawToTarget, Math.sin(elapsed * 2.4) * 0.14);
+        guideFairyGroup.rotation.set(0.16, fairyYaw, reducedMotion ? 0 : Math.sin(elapsed * 2.4) * 0.12);
 
-        const glowPulse = 1.42 + Math.sin(elapsed * 6.0) * 0.18;
+        const glowPulse = 1.48 + (reducedMotion ? 0 : Math.sin(elapsed * 6.0) * 0.18);
         fairyGlowSprite.scale.set(glowPulse, glowPulse, 1);
 
+        fairyLabel.setText(`🧚 Follow me → ${guideTarget.label} (${Math.round(gd)}m)`);
+
+        const span = Math.min(endDist - startDist, 20);
         for (let i = 0; i < fairyTrail.length; i++) {
           const mote = fairyTrail[i];
-          if (mote.dist < gd - 0.8) {
-            const sway = Math.sin(elapsed * 3.0 + i * 1.1) * 0.32;
-            const mx = playerPos.x + dirX * mote.dist + perpX * sway;
-            const mz = playerPos.z + dirZ * mote.dist + perpZ * sway;
-            const my = getTerrainHeight(mx, mz) + 0.72 + (i % 3) * 0.22 + Math.sin(elapsed * 4.5 + i) * 0.18;
-            const wave = 0.5 + 0.5 * Math.sin(elapsed * 5.2 - i * 0.9);
+          const moteDist = startDist + ((i + 0.5) / fairyTrail.length) * span;
+          if (span > 1.2 && moteDist < gd - 0.8) {
+            const sway = reducedMotion ? 0 : Math.sin(elapsed * 3.0 + i * 1.1) * 0.28;
+            const mx = playerPos.x + dirX * moteDist + perpX * sway;
+            const mz = playerPos.z + dirZ * moteDist + perpZ * sway;
+            const my =
+              getTerrainHeight(mx, mz) +
+              0.68 +
+              (i % 3) * 0.18 +
+              (reducedMotion ? 0 : Math.sin(elapsed * 4.5 + i) * 0.16);
+            const wave = reducedMotion ? 0.8 : 0.5 + 0.5 * Math.sin(elapsed * 5.2 - i * 0.9);
             mote.sprite.visible = true;
             mote.sprite.position.set(mx, my, mz);
-            const s = 0.42 + wave * 0.36;
+            const s = 0.42 + wave * 0.34;
             mote.sprite.scale.set(s, s, 1);
-            mote.mat.opacity = 0.38 + wave * 0.62;
+            mote.mat.opacity = 0.42 + wave * 0.58;
           } else {
             mote.sprite.visible = false;
           }
         }
       } else {
-        // Arrived! Fairy orbits joyfully around the target BC Quest Crystal
-        const orbitAng = elapsed * 2.4;
+        // Arrived! Hide path ribbon and orbit joyfully around the target BC objective
+        guideRibbonMesh.visible = false;
+        const orbitAng = reducedMotion ? 0 : elapsed * 2.4;
         const ox = guideTarget.x + Math.cos(orbitAng) * 1.15;
         const oz = guideTarget.z + Math.sin(orbitAng) * 1.15;
-        const oy = getTerrainHeight(guideTarget.x, guideTarget.z) + 2.1 + Math.sin(elapsed * 4.5) * 0.22;
+        const oy =
+          getTerrainHeight(guideTarget.x, guideTarget.z) +
+          2.1 +
+          (reducedMotion ? 0 : Math.sin(elapsed * 4.5) * 0.2);
         guideFairyGroup.position.set(ox, oy, oz);
         guideFairyGroup.rotation.set(0.1, -orbitAng, 0.12);
+        fairyLabel.setText(`🧚 Right here! Tap ${guideTarget.label}`);
         fairyTrail.forEach((m) => { m.sprite.visible = false; });
+      }
+
+      // Project Pip into screen space for clickable off-screen edge hint
+      if (camera) {
+        fairyProjVec.set(
+          guideFairyGroup.position.x,
+          guideFairyGroup.position.y + 0.3,
+          guideFairyGroup.position.z
+        );
+        fairyProjVec.project(camera);
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+        const dotFwd = dirX * fwdX + dirZ * fwdZ;
+        const dotRight = dirX * rightX + dirZ * rightZ;
+        const inFront = fairyProjVec.z >= -1 && fairyProjVec.z <= 1;
+        const onScreen = inFront && Math.abs(fairyProjVec.x) <= 0.78 && Math.abs(fairyProjVec.y) <= 0.78;
+        const offscreen = !onScreen || (gd > 4.2 && dotFwd < 0.32);
+        fairyScreenHint = {
+          offscreen,
+          side: dotRight < 0 ? 'left' : 'right',
+          behind: dotFwd < -0.5,
+          label: guideTarget.label,
+          dist: Math.round(gd),
+        };
       }
     } else {
       guideFairyGroup.visible = false;
+      guideRibbonMesh.visible = false;
+      guideBeaconGroup.visible = false;
       fairyTrail.forEach((m) => { m.sprite.visible = false; });
     }
 
     lastNearby = !studioMode && inputEnabled ? findNearbyInteractable() : null;
 
-    return { playerPos, playerYaw, isMoving, isRiding, studioMode, nearbyInteractable: lastNearby, movedDelta };
+    return {
+      playerPos,
+      playerYaw,
+      isMoving,
+      isRiding,
+      studioMode,
+      nearbyInteractable: lastNearby,
+      movedDelta,
+      fairyScreenHint,
+    };
   }
 
   function dispose() {
@@ -977,6 +1366,16 @@ export function createWorldController(opts = {}) {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     if (guideFairyGroup.parent) guideFairyGroup.parent.remove(guideFairyGroup);
+    if (guideRibbonMesh.parent) guideRibbonMesh.parent.remove(guideRibbonMesh);
+    if (guideBeaconGroup.parent) guideBeaconGroup.parent.remove(guideBeaconGroup);
+    guideRibbonGeo.dispose();
+    guideRibbonMat.dispose();
+    beaconOuterGeo.dispose();
+    beaconOuterMat.dispose();
+    beaconInnerGeo.dispose();
+    beaconInnerMat.dispose();
+    fairyLabel.mat.dispose();
+    fairyLabel.tex.dispose();
     fairyDressGeo.dispose();
     fairyDressMat.dispose();
     fairySashGeo.dispose();
@@ -1008,6 +1407,10 @@ export function createWorldController(opts = {}) {
     setRiding,
     setStickVector,
     setGuideTarget,
+    faceGuideTarget,
+    facePoint,
+    setSpeedBoost,
+    triggerSuperJump,
     resolveCollisions,
     teleportTo,
     triggerJump,

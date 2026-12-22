@@ -4,6 +4,7 @@
    ===================================================================== */
 
 import { BIOMES } from '../data/catalog.js';
+import { MINI_GAME_CATALOG } from '../world/miniGames.js';
 import { PARENT_DATA, CURRICULUM_PILLARS, CURRICULUM_TOPICS } from '../data/curriculum.js';
 import { getState, isBiomeUnlocked, setOption, getCurriculumProgress } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
@@ -427,7 +428,34 @@ export function initMapModal(dialogEl, callbacks = {}) {
       );
     }
 
-    bodyEl.appendChild(el('div', { className: 'dialog-inner' }, [header, grid]));
+    const gamesHeading = el('h3', {
+      style: { margin: '10px 0 0', fontSize: '1.08rem', fontWeight: '900', color: '#6d28d9' },
+      text: '🎮 Island Mini-Games',
+    });
+    const gamesGrid = el('div', { className: 'biome-grid' });
+    for (const game of MINI_GAME_CATALOG) {
+      const playGameBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-primary',
+        style: { width: '100%' },
+        text: '▶ Play Now!',
+      });
+      playGameBtn.addEventListener('click', () => {
+        playSound('tap');
+        close();
+        callbacks.onPlayMiniGame?.(game.id);
+      });
+      gamesGrid.appendChild(
+        el('div', { className: 'biome-card', style: { borderColor: game.color } }, [
+          el('div', { style: { fontWeight: '800', fontSize: '1.05rem' }, text: `${game.emoji} ${game.name}` }),
+          el('span', { className: 'hud-badge', style: { width: 'fit-content', fontSize: '0.78rem', borderColor: game.color }, text: `✨ ${game.rewardLabel}` }),
+          el('p', { style: { margin: '0', fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: '1.4' }, text: game.desc }),
+          playGameBtn,
+        ])
+      );
+    }
+
+    bodyEl.appendChild(el('div', { className: 'dialog-inner' }, [header, grid, gamesHeading, gamesGrid]));
   }
 
   function open() {

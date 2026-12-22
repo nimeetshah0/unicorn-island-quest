@@ -78,6 +78,9 @@ const BIOME_CLEARINGS = [
   { id: 'summit', x: 24, z: -30, targetH: 3.1, innerR: 8.6, outerR: 16.0 },
   { id: 'tinker', x: -36, z: -10, targetH: 1.85, innerR: 8.2, outerR: 14.5 },
   { id: 'glade', x: 34, z: -12, targetH: 1.9, innerR: 8.2, outerR: 14.5 },
+  { id: 'mg_race', x: 0, z: 28, targetH: 1.4, innerR: 12.0, outerR: 20.5 },
+  { id: 'mg_stars', x: 0, z: -21, targetH: 1.85, innerR: 9.0, outerR: 15.0 },
+  { id: 'mg_melody', x: 16.5, z: -2.5, targetH: 1.35, innerR: 5.0, outerR: 9.5 },
 ];
 
 // Distance from point (px, pz) to line segment AB
@@ -115,6 +118,7 @@ export function getTerrainHeight(x, z) {
   // Smoothly carve radiating trails from Sanctuary to each biome
   for (let i = 1; i < BIOME_CLEARINGS.length; i++) {
     const b = BIOME_CLEARINGS[i];
+    if (b.id.startsWith('mg_')) continue;
     const seg = distToSegment(x, z, 0, 0, b.x, b.z);
     if (seg.dist < 5.2) {
       const pathH = BIOME_CLEARINGS[0].targetH + (b.targetH - BIOME_CLEARINGS[0].targetH) * seg.t;

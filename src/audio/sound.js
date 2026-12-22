@@ -79,11 +79,46 @@ export function playSound(kind = 'tap') {
       tone(ctx, 330, 0.0, 0.14, 'sine', 0.1);
       tone(ctx, 293.66, 0.12, 0.18, 'sine', 0.1);
       break;
+    case 'countdown':
+      tone(ctx, 520, 0.0, 0.14, 'triangle', 0.14);
+      break;
+    case 'go':
+      tone(ctx, 523.25, 0.0, 0.16, 'triangle', 0.16);
+      tone(ctx, 659.25, 0.08, 0.16, 'triangle', 0.16);
+      tone(ctx, 783.99, 0.16, 0.18, 'triangle', 0.16);
+      tone(ctx, 1046.5, 0.24, 0.36, 'sine', 0.18);
+      break;
+    case 'boost':
+      tone(ctx, 440, 0.0, 0.09, 'triangle', 0.14);
+      tone(ctx, 659.25, 0.06, 0.11, 'triangle', 0.14);
+      tone(ctx, 987.77, 0.12, 0.18, 'sine', 0.16);
+      break;
+    case 'hoop':
+      tone(ctx, 587.33, 0.0, 0.12, 'triangle', 0.14);
+      tone(ctx, 739.99, 0.06, 0.14, 'sine', 0.14);
+      tone(ctx, 880.0, 0.12, 0.24, 'sine', 0.15);
+      break;
+    case 'star':
+      tone(ctx, 1174.66, 0.0, 0.1, 'sine', 0.12);
+      tone(ctx, 1567.98, 0.06, 0.2, 'triangle', 0.11);
+      break;
     case 'tap':
     default:
       tone(ctx, 620, 0.0, 0.06, 'sine', 0.07);
       break;
   }
+}
+
+export function playNote(freq = 440, duration = 0.34) {
+  if (getState()?.muted) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  const f = Math.max(120, Math.min(2400, Number(freq) || 440));
+  tone(ctx, f, 0.0, duration, 'triangle', 0.15);
+  tone(ctx, f * 2, 0.01, duration * 0.72, 'sine', 0.05);
 }
 
 export function canSpeak() {

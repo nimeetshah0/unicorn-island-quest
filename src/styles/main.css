@@ -962,7 +962,15 @@ dialog[open] {
 
 /* Keep dialogs completely uncluttered while open */
 body:has(dialog[open]) #tutorial-root,
-body:has(dialog[open]) #proximity-root {
+body:has(dialog[open]) #proximity-root,
+body:has(dialog[open]) #fairy-edge-root,
+body:has(dialog[open]) #minigame-hud-root {
+  display: none;
+}
+
+/* Clear the BC Mission Card & care bars during active mini-games for an unobstructed view */
+body:has(#minigame-hud-root:not([hidden])) .bc-mission-card,
+body:has(#minigame-hud-root:not([hidden])) .care-bar-group {
   display: none;
 }
 
@@ -1054,4 +1062,221 @@ body:has(dialog[open]) #proximity-root {
 
 .bc-mission-card {
   max-width: 470px;
+}
+
+/* =====================================================================
+   Clickable Off-Screen Guide Fairy Edge Indicator
+   ===================================================================== */
+#fairy-edge-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 21;
+}
+
+.fairy-edge-btn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 2.5px solid #fde047;
+  background: linear-gradient(135deg, #6d28d9, #db2777);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.92rem;
+  line-height: 1.15;
+  box-shadow: 0 12px 28px rgba(30, 27, 75, 0.36);
+  cursor: pointer;
+  animation: fairy-edge-bob 1.5s ease-in-out infinite;
+}
+
+.fairy-edge-btn.side-left {
+  left: max(12px, env(safe-area-inset-left));
+}
+
+.fairy-edge-btn.side-right {
+  right: max(12px, env(safe-area-inset-right));
+}
+
+.fairy-edge-main {
+  font-size: 0.94rem;
+  white-space: nowrap;
+}
+
+.fairy-edge-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+@keyframes fairy-edge-bob {
+  0%, 100% { transform: translateY(-50%) scale(1); }
+  50% { transform: translateY(-54%) scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fairy-edge-btn {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .fairy-edge-btn {
+    border: 3px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* =====================================================================
+   Live 3D Mini-Games HUD, Flash Banner, Victory Card & Arcade Dialog
+   ===================================================================== */
+#minigame-hud-root {
+  position: fixed;
+  top: max(76px, calc(env(safe-area-inset-top) + 72px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  width: min(560px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mg-bar {
+  pointer-events: auto;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2.5px solid #8b5cf6;
+  box-shadow: 0 12px 30px rgba(30, 27, 75, 0.24);
+  color: #1e1b4b;
+}
+
+.mg-title {
+  font-weight: 900;
+  font-size: 0.95rem;
+  color: #6d28d9;
+}
+
+.mg-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mg-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f5f3ff;
+  border: 1.5px solid #c4b5fd;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #312e81;
+}
+
+.mg-flash {
+  pointer-events: none;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  color: #ffffff;
+  border: 2.5px solid #fde047;
+  font-weight: 900;
+  font-size: 1.15rem;
+  box-shadow: 0 10px 26px rgba(109, 40, 217, 0.35);
+}
+
+.mg-victory-card {
+  pointer-events: auto;
+  width: min(440px, calc(100% - 16px));
+  display: grid;
+  gap: 10px;
+  text-align: center;
+  padding: 18px 20px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 3px solid #fbbf24;
+  box-shadow: 0 18px 44px rgba(30, 27, 75, 0.32);
+  color: #1e1b4b;
+}
+
+.mg-victory-title {
+  margin: 0;
+  font-size: 1.28rem;
+  font-weight: 900;
+  color: #6d28d9;
+}
+
+.mg-victory-sub {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.mg-victory-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#minigames-dialog {
+  width: min(760px, calc(100% - 24px));
+}
+
+.minigame-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.minigame-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--surface-tint);
+  border: 2.5px solid var(--border);
+}
+
+.minigame-card-title {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #1e1b4b;
+}
+
+.minigame-card-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+.minigame-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
 }

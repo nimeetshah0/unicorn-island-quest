@@ -129,7 +129,7 @@ export function initHud(rootEl, callbacks = {}) {
       el('div', {
         className: 'bond-track',
         role: 'progressbar',
-        'aria-label': `Bond level ${bond.level} of 5`,
+        'aria-label': `Bond level ${bond.level} of 7`,
         'aria-valuemin': '0',
         'aria-valuemax': '100',
         'aria-valuenow': String(bondPct),
@@ -348,6 +348,12 @@ export function initHud(rootEl, callbacks = {}) {
       dockButtons.push(magicBtn);
     }
 
+    const gamesBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-teal', text: '🎮 Games' });
+    gamesBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenMiniGames?.();
+    });
+
     const styleBtn = el('button', { type: 'button', className: 'ui-btn', text: '🎨 Style' });
     styleBtn.addEventListener('click', () => {
       playSound('tap');
@@ -360,7 +366,7 @@ export function initHud(rootEl, callbacks = {}) {
       callbacks.onOpenMap?.();
     });
 
-    dockButtons.push(styleBtn, mapBtn);
+    dockButtons.push(gamesBtn, styleBtn, mapBtn);
 
     const dock = el('nav', {
       className: 'hud-panel hud-pill-row',

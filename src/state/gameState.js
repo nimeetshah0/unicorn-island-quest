@@ -31,6 +31,14 @@ function createDefaultState() {
       artsPhe: 0,
     },
     topicStats: {},
+    miniGames: {
+      raceBestSec: null,
+      raceWins: 0,
+      hoopsBest: 0,
+      starsBest: 0,
+      melodyBestRound: 0,
+      totalPlayed: 0,
+    },
     care: {
       hunger: 85,
       happiness: 85,
@@ -89,6 +97,17 @@ function mergeWithDefaults(parsed) {
     tutorialComplete: safeTutorialComplete,
     stats: { ...def.stats, ...(parsed.stats || {}) },
     topicStats: { ...(parsed.topicStats || {}) },
+    miniGames: {
+      raceBestSec:
+        typeof parsed.miniGames?.raceBestSec === 'number' && Number.isFinite(parsed.miniGames.raceBestSec)
+          ? parsed.miniGames.raceBestSec
+          : null,
+      raceWins: Math.max(0, Math.round(Number(parsed.miniGames?.raceWins) || 0)),
+      hoopsBest: Math.max(0, Math.round(Number(parsed.miniGames?.hoopsBest) || 0)),
+      starsBest: Math.max(0, Math.round(Number(parsed.miniGames?.starsBest) || 0)),
+      melodyBestRound: Math.max(0, Math.round(Number(parsed.miniGames?.melodyBestRound) || 0)),
+      totalPlayed: Math.max(0, Math.round(Number(parsed.miniGames?.totalPlayed) || 0)),
+    },
     care: {
       hunger: clamp100(parsed.care?.hunger ?? def.care.hunger),
       happiness: clamp100(parsed.care?.happiness ?? def.care.happiness),
@@ -417,4 +436,49 @@ export function tickCareDecay() {
   _state.care.sparkle = nextSparkle;
   notify('care-decay');
   return true;
+}
+
+export function recordMiniGameResult(gameId, { score = 0, timeSec = null, won = false, gems = 15 } = {}) {
+  if (!_state.miniGames) {
+    _state.miniGames = createDefaultState().miniGames;
+  }
+  const mg = _state.miniGames;
+  mg.totalPlayed = (mg.totalPlayed || 0) + 1;
+  let isNewBest = false;
+
+  if (gameId === 'race') {
+    if (won) mg.raceWins = (mg.raceWins || 0) + 1;
+    if (typeof timeSec === 'number' && Number.isFinite(timeSec) && timeSec > 0) {
+      const rounded = Math.round(timeSec * 10) / 10;
+      if (mg.raceBestSec === null || rounded < mg.raceBestSec) {
+        mg.raceBestSec = rounded;
+        isNewBest = true;
+      }
+    }
+  } else if (gameId === 'hoops') {
+    const sc = Math.max(0, Math.round(score));
+    if (sc > (mg.hoopsBest || 0)) {
+      mg.hoopsBest = sc;
+      isNewBest = true;
+    }
+  } else if (gameId === 'stars') {
+    const sc = Math.max(0, Math.round(score));
+    if (sc > (mg.starsBest || 0)) {
+      mg.starsBest = sc;
+      isNewBest = true;
+    }
+  } else if (gameId === 'melody') {
+    const rnd = Math.max(0, Math.round(score));
+    if (rnd > (mg.melodyBestRound || 0)) {
+      mg.melodyBestRound = rnd;
+      isNewBest = true;
+    }
+  }
+
+  const gemsEarned = Math.max(0, Math.round(gems));
+  _state.gems += gemsEarned;
+  _state.care.happiness = clamp100(_state.care.happiness + 10);
+  _state.care.sparkle = clamp100(_state.care.sparkle + 4);
+  notify('minigame-win');
+  return { isNewBest, gemsEarned, miniGames: { ...mg } };
 }

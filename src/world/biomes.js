@@ -2181,6 +2181,41 @@ export function createBiomes(scene) {
   addLocalCircle(chX, chZ, -0.35, 1.75, 0, 0.25);
 
   // --- 6. REALISTIC BC SPRUCE/FIR TREES (Instanced, 6 drooping tiers + snow pillows + grounded shadows) ---
+  const MINI_GAME_CLEAR_SPOTS = [
+    // South Oval Race course checkpoints
+    { x: 0, z: 17.5, r: 5.8 },
+    { x: 12, z: 19, r: 5.8 },
+    { x: 18, z: 28, r: 5.8 },
+    { x: 11, z: 37, r: 5.8 },
+    { x: 0, z: 40, r: 5.8 },
+    { x: -11, z: 37, r: 5.8 },
+    { x: -18, z: 28, r: 5.8 },
+    { x: -12, z: 19, r: 5.8 },
+    // Rainbow Sky-Hoops SW course
+    { x: -14, z: 15, r: 5.2 },
+    { x: -20, z: 21, r: 5.2 },
+    { x: -28, z: 26, r: 5.2 },
+    { x: -35, z: 22, r: 5.2 },
+    { x: -38, z: 13, r: 5.2 },
+    { x: -35, z: 4, r: 5.2 },
+    { x: -25, z: 2, r: 5.2 },
+    { x: -16, z: 6, r: 5.2 },
+    // Falling Starlight Catch Bowl
+    { x: 0, z: -21, r: 10.5 },
+    { x: 0, z: -13, r: 4.5 },
+    // Rainbow Melody Steps Meadow
+    { x: 16.5, z: -2.5, r: 6.2 },
+    { x: 12.2, z: -1.5, r: 4.0 },
+  ];
+
+  function isInsideMiniGameZone(x, z, pad = 0) {
+    for (let i = 0; i < MINI_GAME_CLEAR_SPOTS.length; i++) {
+      const s = MINI_GAME_CLEAR_SPOTS[i];
+      if (Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
+    }
+    return false;
+  }
+
   const pinePositions = [];
   const goldenAngle = 2.3999632;
   for (let i = 0; i < 92; i++) {
@@ -2189,12 +2224,14 @@ export function createBiomes(scene) {
     const px = Math.cos(ang) * rad;
     const pz = Math.sin(ang) * rad;
 
-    // Keep clear of all 5 biome clearings
-    let tooClose = false;
-    for (const b of BIOMES) {
-      if (Math.hypot(px - b.x, pz - b.z) < 9.2) {
-        tooClose = true;
-        break;
+    // Keep clear of all 7 biome clearings & all 4 mini-game courses
+    let tooClose = isInsideMiniGameZone(px, pz, 0.5);
+    if (!tooClose) {
+      for (const b of BIOMES) {
+        if (Math.hypot(px - b.x, pz - b.z) < 9.2) {
+          tooClose = true;
+          break;
+        }
       }
     }
     if (tooClose) continue;
@@ -2322,6 +2359,7 @@ export function createBiomes(scene) {
     [30.5, -24.5, 1.16, 12.8],
   ];
   boulderPlacements.forEach(([bx, bz, br, seed]) => {
+    if (isInsideMiniGameZone(bx, bz, br * 0.6)) return;
     const by = getTerrainHeight(bx, bz);
     if (by < 0.3) return;
     const boulder = buildGraniteBoulder(br, seed, boulderRockMat, snowPillowMat, boulderMossMat);
