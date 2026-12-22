@@ -457,7 +457,7 @@ function bootstrap() {
     const nextChapter = getActiveChapter(gameState.getState());
     const bundle = { chapter: ch, rewardInfo, nextChapter, isGrandFinale: allRecovered };
     pendingStoryCelebration = bundle;
-    updateGuideTarget({ advance: true });
+    updateGuideTarget({ resetToStory: true });
     hud?.render();
 
     if (!fromMiniGame) {
@@ -473,12 +473,12 @@ function bootstrap() {
     const s = gameState.getState();
     if (bundle.isGrandFinale && cutsceneDirector) {
       cutsceneDirector.playFinale(bundle.chapter, bundle.rewardInfo, s, () => {
-        updateGuideTarget({ advance: true });
+        updateGuideTarget({ resetToStory: true });
         hud?.render();
       });
     } else if (cutsceneDirector) {
       cutsceneDirector.playChapterTransition(bundle.chapter, bundle.rewardInfo, bundle.nextChapter, s, () => {
-        updateGuideTarget({ advance: true });
+        updateGuideTarget({ resetToStory: true });
         controller.summonGuide(10.0, { face: true });
         hud?.render();
       });
@@ -493,18 +493,18 @@ function bootstrap() {
     const s = gameState.getState();
     const bond = gameState.getBondLevel();
     if (tutorial?.getStep() === 'quest' || s.questsCompleted === 0) {
-      const ch1Pending = !s.story?.completedChapters?.includes('ch1_sunbeam');
+      const activeStory = getActiveChapter(s);
+      const storyGoal = activeStory ? getStoryGuideGoal(activeStory) : null;
+      if (storyGoal) return [storyGoal];
       return [
         {
-          id: ch1Pending ? 'story_ch1_sunbeam' : 'academy',
-          storyChapterId: ch1Pending ? 'ch1_sunbeam' : null,
+          id: 'academy',
+          storyChapterId: null,
           kind: 'academy',
           x: sceneManager.biomes.academyCrystalPos.x,
           z: sceneManager.biomes.academyCrystalPos.z,
-          label: ch1Pending ? '💛 Ch 1: BC Quest' : '✨ BC Quest Crystal',
-          cardText: ch1Pending
-            ? 'Ch 1: The Sunbeam Spark — Solve your first BC Quest!'
-            : 'Tap the ✨ BC Quest Crystal for a BC quest!',
+          label: '✨ BC Quest Crystal',
+          cardText: 'Tap the ✨ BC Quest Crystal for a BC quest!',
           subject: getNextRecommendedSubject(),
           biomeId: null,
         },
@@ -544,9 +544,10 @@ function bootstrap() {
       return a.order - b.order;
     });
 
+    // ALWAYS keep the next uncompleted Story Mission at priority #1
     const activeStory = getActiveChapter(s);
     const storyGoal = activeStory ? getStoryGuideGoal(activeStory) : null;
-    if (storyGoal && lastCompletedGuideId !== storyGoal.id) {
+    if (storyGoal) {
       const dupIdx = candidates.findIndex((c) => c.id === storyGoal.id);
       if (dupIdx !== -1) candidates.splice(dupIdx, 1);
       candidates.unshift(storyGoal);
@@ -568,7 +569,9 @@ function bootstrap() {
 
     if (bondCandidate) {
       const isBondMilestone =
-        s.questsCompleted >= bond.level * 3 && lastCompletedGuideId !== 'bondMission';
+        !storyGoal &&
+        s.questsCompleted >= bond.level * 3 &&
+        lastCompletedGuideId !== 'bondMission';
       if (isBondMilestone && !candidates.some((c) => c.kind === 'bondMission')) {
         candidates.unshift(bondCandidate);
       } else if (!candidates.some((c) => c.kind === 'bondMission')) {
@@ -579,10 +582,15 @@ function bootstrap() {
     return candidates;
   }
 
-  function updateGuideTarget({ advance = false } = {}) {
+  function updateGuideTarget({ advance = false, resetToStory = false } = {}) {
     if (miniGames.isActive()) return;
-    if (advance) {
-      lastCompletedGuideId = currentGuideGoal?.id || lastCompletedGuideId;
+    if (resetToStory) {
+      lastCompletedGuideId = null;
+      manualGuideIndex = -1;
+    } else if (advance) {
+      if (currentGuideGoal && !currentGuideGoal.storyChapterId) {
+        lastCompletedGuideId = currentGuideGoal.id;
+      }
       manualGuideIndex = -1;
     }
     const prevId = currentGuideGoal?.id || null;
@@ -625,6 +633,13 @@ function bootstrap() {
       controller.hideGuide();
       playSound('tap');
     } else {
+      const doneSet = new Set(gameState.getState().story?.completedChapters || []);
+      const staleStory =
+        currentGuideGoal?.storyChapterId && doneSet.has(currentGuideGoal.storyChapterId);
+      const isTrail = Boolean(currentGuideGoal?.id?.startsWith('trail_'));
+      if (!currentGuideGoal || staleStory || isTrail) {
+        updateGuideTarget({ resetToStory: true });
+      }
       controller.summonGuide(10.0, { face: true });
       playSound('coin');
       hud?.showToast('🧚 Pip will guide you for 10 seconds!');
@@ -1041,6 +1056,9 @@ function bootstrap() {
       gameState.resetAll();
       activeMiniGameStoryChapterId = null;
       lastMiniGameStoryChapterId = null;
+      lastCompletedGuideId = null;
+      manualGuideIndex = -1;
+      currentGuideGoal = null;
       isRiding = false;
       controller.setRiding(false);
       hud?.setRidingState(false);
@@ -1253,7 +1271,7 @@ function bootstrap() {
         hud.showToast(`🎁 Unlocked & Equipped ${item.emoji} ${item.name}!`);
       }
       tutorial?.notifyQuestComplete();
-      checkStoryProgression({
+      const storyCleared = checkStoryProgression({
         storyChapterId: rewardInfo.storyChapterId || null,
         run: {
           kind: 'quest',
@@ -1263,7 +1281,9 @@ function bootstrap() {
         },
         fromMiniGame: false,
       });
-      updateGuideTarget({ advance: true });
+      if (!storyCleared) {
+        updateGuideTarget({ advance: !currentGuideGoal?.storyChapterId });
+      }
       hud.render();
     },
     onClose() {
@@ -1628,7 +1648,7 @@ function bootstrap() {
         isNewBest: rec.isNewBest,
         storyChapterCleared: storyCleared,
       });
-      updateGuideTarget();
+      updateGuideTarget(storyCleared ? { resetToStory: true } : undefined);
       hud?.render();
     } else if (mg.active) {
       if (mg.guideOverride) controller.setGuideTarget(mg.guideOverride);
