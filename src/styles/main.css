@@ -1479,3 +1479,143 @@ body:has(#minigame-hud-root:not([hidden])) .care-bar-group {
   border-color: #10b981;
   background: #ecfdf5;
 }
+
+/* =====================================================================
+   Live 3D In-Engine Story Cutscene Cinema Letterbox Overlay
+   ===================================================================== */
+body.is-cutscene #hud-root,
+body.is-cutscene #touch-controls-root,
+body.is-cutscene #proximity-root,
+body.is-cutscene #fairy-edge-root,
+body.is-cutscene #tutorial-root,
+body.is-cutscene #minigame-hud-root {
+  display: none !important;
+}
+
+#cutscene-root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.cutscene-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(14px, env(safe-area-inset-top)) 20px 14px;
+  background: linear-gradient(to bottom, rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.62) 72%, rgba(15, 23, 42, 0));
+  pointer-events: auto;
+}
+
+.cutscene-title-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(76, 29, 149, 0.9);
+  border: 2px solid #fde047;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 0.92rem;
+}
+
+.cutscene-skip-btn {
+  background: rgba(255, 255, 255, 0.94);
+  color: #1e1b4b;
+  min-height: 44px;
+}
+
+.cutscene-bar-bottom {
+  padding: 20px 18px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.62) 72%, rgba(15, 23, 42, 0));
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.cutscene-card {
+  width: min(760px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 3px solid #fde047;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.45);
+  color: #1e1b4b;
+}
+
+.cutscene-card-main {
+  flex: 1 1 360px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cutscene-avatar {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fdf4ff;
+  border: 2.5px solid #a855f7;
+  font-size: 2rem;
+  flex-shrink: 0;
+}
+
+.cutscene-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.cutscene-speaker {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #7c3aed;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cutscene-text {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.38;
+  color: #1e1b4b;
+}
+
+.cutscene-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.cutscene-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+}
+
+.cutscene-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.cutscene-dot.is-active {
+  width: 18px;
+  border-radius: 999px;
+  background: #8b5cf6;
+}

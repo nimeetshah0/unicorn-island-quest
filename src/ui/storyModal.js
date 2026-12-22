@@ -122,6 +122,17 @@ export function initStoryModal(dialogEl, callbacks = {}) {
         callbacks.onStartChapterAction?.(active);
       });
 
+      const watchIntroBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm',
+        text: '🎬 Watch Intro',
+      });
+      watchIntroBtn.addEventListener('click', () => {
+        playSound('tap');
+        close();
+        callbacks.onWatchIntro?.();
+      });
+
       children.push(
         el('div', { className: 'story-speaker-card' }, [
           el('div', { className: 'story-speaker-head' }, [
@@ -136,7 +147,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
             el('span', { className: 'mg-pill', text: `🎯 ${active.goalLabel}` }),
             el('span', { className: 'mg-pill', text: `✨ +${active.rewardGems} Gems` }),
           ]),
-          el('div', { className: 'story-actions-row' }, [readBtn, playBtn]),
+          el('div', { className: 'story-actions-row' }, [readBtn, watchIntroBtn, playBtn]),
         ])
       );
     } else {
@@ -165,6 +176,20 @@ export function initStoryModal(dialogEl, callbacks = {}) {
       const done = doneSet.has(ch.id);
       const isCurrent = active?.id === ch.id;
       const badgeText = done ? '✓ Recovered' : isCurrent ? '✨ Active' : '🔒 Next';
+      const watchRowBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm',
+        style: { minHeight: '36px', padding: '0 8px', fontSize: '0.85rem' },
+        title: `Watch ${ch.title} cutscene`,
+        'aria-label': `Watch ${ch.title} cutscene`,
+        text: '🎬',
+      });
+      watchRowBtn.addEventListener('click', () => {
+        playSound('tap');
+        close();
+        callbacks.onWatchChapter?.(ch);
+      });
+
       list.appendChild(
         el('div', { className: `story-chapter-row${done ? ' is-done' : isCurrent ? ' is-current' : ''}` }, [
           el('span', { style: { fontSize: '1.25rem' }, 'aria-hidden': 'true', text: ch.shardEmoji }),
@@ -172,6 +197,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
             el('div', { style: { fontWeight: '800', fontSize: '0.9rem' }, text: ch.title }),
             el('div', { style: { fontSize: '0.78rem', color: 'var(--ink-muted)' }, text: ch.goalLabel }),
           ]),
+          watchRowBtn,
           el('span', { className: 'mg-pill', style: { fontSize: '0.76rem' }, text: badgeText }),
         ])
       );

@@ -22,6 +22,7 @@ import { createMiniGameManager, MINI_GAME_CATALOG } from './world/miniGames.js';
 import { initMiniGamesModal, initMiniGameHud } from './ui/miniGameUi.js';
 import { STORY_CHAPTERS, getActiveChapter } from './data/story.js';
 import { initStoryModal } from './ui/storyModal.js';
+import { createCutsceneDirector } from './world/cutsceneDirector.js';
 
 function attachDialogFallback(dialogEl) {
   if (!dialogEl) return;
@@ -66,6 +67,7 @@ function bootstrap() {
   const fairyEdgeRoot = document.getElementById('fairy-edge-root');
   const miniGameHudRoot = document.getElementById('minigame-hud-root');
   const tutorialRoot = document.getElementById('tutorial-root');
+  const cutsceneRoot = document.getElementById('cutscene-root');
   const onboardingRoot = document.getElementById('onboarding-root');
   const customizerDialog = document.getElementById('customizer-dialog');
   const questDialog = document.getElementById('quest-dialog');
@@ -136,7 +138,7 @@ function bootstrap() {
 
   function updateInputState() {
     const s = gameState.getState();
-    const enabled = Boolean(s.onboardingComplete) && !isPaused && !anyModalOpen();
+    const enabled = Boolean(s.onboardingComplete) && !isPaused && !anyModalOpen() && !cutsceneDirector?.isPlaying();
     controller.setInputEnabled(enabled);
     touchControls?.setVisible(enabled);
     if (enabled && touchControls) {
@@ -156,6 +158,7 @@ function bootstrap() {
   let minigamesModal;
   let miniGameHud;
   let storyModal;
+  let cutsceneDirector;
   let atlas;
   let parent;
   let lastNearbyId = null;
@@ -351,7 +354,21 @@ function bootstrap() {
     if (!pendingStoryCelebration) return false;
     const bundle = pendingStoryCelebration;
     pendingStoryCelebration = null;
-    storyModal?.openChapterComplete(bundle.chapter, bundle.rewardInfo, bundle.nextChapter);
+    const s = gameState.getState();
+    if (bundle.chapter.id === 'ch8_finale' && cutsceneDirector) {
+      cutsceneDirector.playFinale(bundle.chapter, bundle.rewardInfo, s, () => {
+        updateGuideTarget({ advance: true });
+        hud?.render();
+      });
+    } else if (cutsceneDirector) {
+      cutsceneDirector.playChapterTransition(bundle.chapter, bundle.rewardInfo, bundle.nextChapter, s, () => {
+        updateGuideTarget({ advance: true });
+        controller.faceGuideTarget();
+        hud?.render();
+      });
+    } else {
+      storyModal?.openChapterComplete(bundle.chapter, bundle.rewardInfo, bundle.nextChapter);
+    }
     updateInputState();
     return true;
   }
@@ -1055,6 +1072,24 @@ function bootstrap() {
     },
   });
 
+  cutsceneDirector = createCutsceneDirector({
+    rootEl: cutsceneRoot,
+    scene: sceneManager.scene,
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    controller,
+    avatar,
+    unicorn,
+    sceneManager,
+    onStart() {
+      updateInputState();
+    },
+    onEnd() {
+      updateInputState();
+      hud?.render();
+    },
+  });
+
   storyModal = initStoryModal(storyDialog, {
     onStartChapterAction(chapter) {
       const goal = getStoryGuideGoal(chapter);
@@ -1068,6 +1103,22 @@ function bootstrap() {
           controller.faceGuideTarget();
           launchCurrentGuideGoal();
         }
+      }
+    },
+    onWatchIntro() {
+      cutsceneDirector.playIntro(gameState.getState(), () => {
+        updateGuideTarget();
+      });
+    },
+    onWatchChapter(ch) {
+      if (ch.id === 'ch8_finale') {
+        cutsceneDirector.playFinale(ch, { gemsEarned: ch.rewardGems }, gameState.getState(), () => {
+          updateGuideTarget();
+        });
+      } else {
+        cutsceneDirector.playChapterPreview(ch, gameState.getState(), () => {
+          updateGuideTarget();
+        });
       }
     },
     onClose(closedKind) {
@@ -1151,8 +1202,12 @@ function bootstrap() {
       updateInputState();
       if (!gameState.getState().story?.introSeen) {
         gameState.markStoryIntroSeen();
-        pendingTutorialAfterIntro = !gameState.getState().tutorialComplete;
-        storyModal.openChapterIntro(STORY_CHAPTERS[0]);
+        cutsceneDirector.playIntro(gameState.getState(), () => {
+          if (!gameState.getState().tutorialComplete) {
+            tutorial.start();
+          }
+          updateGuideTarget();
+        });
       } else if (!gameState.getState().tutorialComplete) {
         tutorial.start();
       }
@@ -1214,6 +1269,7 @@ function bootstrap() {
       }
     }
 
+    cutsceneDirector?.update(isPaused ? 0 : dt, elapsed);
     const ctrl = controller.update(isPaused ? 0 : dt, elapsed);
     if (ctrl.movedDelta > 0 && tutorial?.isActive()) {
       tutorial.notifyMove(ctrl.movedDelta);
@@ -1299,6 +1355,7 @@ function bootstrap() {
     miniGames,
     minigamesModal,
     storyModal,
+    cutsceneDirector,
     avatar,
     unicorn,
     state: gameState,

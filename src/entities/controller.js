@@ -141,6 +141,9 @@ export function createWorldController(opts = {}) {
   let isRiding = false;
   let studioMode = false;
   let studioFocus = 'default';
+  let cutsceneCamPos = null;
+  let cutsceneLookAt = null;
+  let cutsceneSnap = false;
   let inputEnabled = true;
 
   // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
@@ -921,6 +924,25 @@ export function createWorldController(opts = {}) {
     studioFocus = focusKey || 'default';
   }
 
+  function setCutsceneCamera(posVec, lookVec, snap = false) {
+    if (!posVec || !lookVec) return;
+    if (!cutsceneCamPos) cutsceneCamPos = new THREE.Vector3();
+    if (!cutsceneLookAt) cutsceneLookAt = new THREE.Vector3();
+    cutsceneCamPos.set(posVec.x, posVec.y, posVec.z);
+    cutsceneLookAt.set(lookVec.x, lookVec.y, lookVec.z);
+    cutsceneSnap = Boolean(snap);
+    autoCamYaw = null;
+    stickX = 0;
+    stickY = 0;
+    keys.clear();
+  }
+
+  function clearCutsceneCamera() {
+    cutsceneCamPos = null;
+    cutsceneLookAt = null;
+    cutsceneSnap = false;
+  }
+
   function setStudioCamera(enabled) {
     const wasStudio = studioMode;
     studioMode = Boolean(enabled);
@@ -1124,8 +1146,20 @@ export function createWorldController(opts = {}) {
     }
 
     // Camera framing
+    const inCutscene = Boolean(cutsceneCamPos && cutsceneLookAt);
     if (camera) {
-      if (studioMode) {
+      if (inCutscene) {
+        if (cutsceneSnap) {
+          camera.position.copy(cutsceneCamPos);
+          camTarget.copy(cutsceneLookAt);
+          cutsceneSnap = false;
+        } else {
+          const csSmooth = Math.min(1, clampedDt * 3.8);
+          camera.position.lerp(cutsceneCamPos, csSmooth);
+          camTarget.lerp(cutsceneLookAt, csSmooth);
+        }
+        camera.lookAt(camTarget);
+      } else if (studioMode) {
         const aspect = camera.aspect || 1.6;
         const isNarrow = aspect < 1.2;
         const rightShiftFactor = isNarrow ? 0.27 : 0.23;
@@ -1213,15 +1247,17 @@ export function createWorldController(opts = {}) {
         desiredLookAt.set(playerPos.x, playerPos.y + (isRiding ? 1.75 : 1.32), playerPos.z);
       }
 
-      const camSmooth = Math.min(1, clampedDt * (studioMode ? 5.5 : 7.0));
-      camera.position.lerp(desiredCamPos, camSmooth);
-      camTarget.lerp(desiredLookAt, camSmooth);
-      camera.lookAt(camTarget);
+      if (!inCutscene) {
+        const camSmooth = Math.min(1, clampedDt * (studioMode ? 5.5 : 7.0));
+        camera.position.lerp(desiredCamPos, camSmooth);
+        camTarget.lerp(desiredLookAt, camSmooth);
+        camera.lookAt(camTarget);
+      }
     }
 
     // Update magical animated 3D Guide Fairy, flowing snow ribbon, beacon ring & screen hint
     let fairyScreenHint = null;
-    if (!studioMode && guideTarget) {
+    if (!inCutscene && !studioMode && guideTarget) {
       const gx = guideTarget.x - playerPos.x;
       const gz = guideTarget.z - playerPos.z;
       const gd = Math.hypot(gx, gz);
@@ -1392,7 +1428,7 @@ export function createWorldController(opts = {}) {
       fairyTrail.forEach((m) => { m.sprite.visible = false; });
     }
 
-    lastNearby = !studioMode && inputEnabled ? findNearbyInteractable() : null;
+    lastNearby = !inCutscene && !studioMode && inputEnabled ? findNearbyInteractable() : null;
 
     return {
       playerPos,
@@ -1457,6 +1493,8 @@ export function createWorldController(opts = {}) {
     update,
     setStudioCamera,
     setStudioFocus,
+    setCutsceneCamera,
+    clearCutsceneCamera,
     setRiding,
     setStickVector,
     setGuideTarget,
