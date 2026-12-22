@@ -182,6 +182,7 @@ export function createCutsceneDirector({
   const tmpLook = new THREE.Vector3();
 
   let playing = false;
+  let cancellable = false;
   let shots = [];
   let shotIdx = 0;
   let shotTime = 0;
@@ -236,11 +237,12 @@ export function createCutsceneDirector({
     const skipBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-sm cutscene-skip-btn',
-      text: 'Skip ⏭',
+      'aria-label': cancellable ? 'Close without starting mission' : 'Skip cutscene',
+      text: cancellable ? '✕ Close' : 'Skip ⏭',
     });
     skipBtn.addEventListener('click', () => {
       playSound('tap');
-      stop(true);
+      stop(!cancellable);
     });
 
     const topBar = el('div', { className: 'cutscene-bar-top' }, [
@@ -281,6 +283,22 @@ export function createCutsceneDirector({
       }
     });
 
+    const actionChildren = [dots, readBtn];
+    if (cancellable && isLast) {
+      const notNowBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm',
+        'aria-label': 'Back to island without starting mission',
+        text: 'Not Now',
+      });
+      notNowBtn.addEventListener('click', () => {
+        playSound('tap');
+        stop(false);
+      });
+      actionChildren.push(notNowBtn);
+    }
+    actionChildren.push(nextBtn);
+
     const card = el('div', { className: 'cutscene-card', role: 'dialog', 'aria-label': sceneTitle }, [
       el('div', { className: 'cutscene-card-main' }, [
         el('span', { className: 'cutscene-avatar', 'aria-hidden': 'true', text: shot.speakerEmoji || '🧚' }),
@@ -290,7 +308,7 @@ export function createCutsceneDirector({
           shot.badge ? el('span', { className: 'mg-pill', style: { width: 'fit-content' }, text: shot.badge }) : null,
         ]),
       ]),
-      el('div', { className: 'cutscene-card-actions' }, [dots, readBtn, nextBtn]),
+      el('div', { className: 'cutscene-card-actions' }, actionChildren),
     ]);
 
     const bottomBar = el('div', { className: 'cutscene-bar-bottom' }, [card]);
@@ -332,9 +350,10 @@ export function createCutsceneDirector({
     }
   }
 
-  function startSequence(title, seqShots, onComplete = null) {
+  function startSequence(title, seqShots, onComplete = null, opts = {}) {
     if (!seqShots || !seqShots.length) return false;
     playing = true;
+    cancellable = Boolean(opts.cancellable);
     sceneTitle = title;
     shots = seqShots;
     onCompleteCb = onComplete || null;
@@ -347,6 +366,7 @@ export function createCutsceneDirector({
   function stop(runCallback = true) {
     if (!playing) return;
     playing = false;
+    cancellable = false;
     shots = [];
     shotIdx = 0;
     shotTime = 0;
@@ -485,7 +505,8 @@ export function createCutsceneDirector({
           duration: 5.5,
         },
       ],
-      onComplete
+      onComplete,
+      { cancellable: Boolean(opts.cancellable) }
     );
   }
 
@@ -511,7 +532,8 @@ export function createCutsceneDirector({
           sound: 'shatter',
         },
       ],
-      onComplete
+      onComplete,
+      { cancellable: opts.cancellable !== false }
     );
   }
 
@@ -595,7 +617,16 @@ export function createCutsceneDirector({
     }
   }
 
+  function onKeyDown(e) {
+    if (!playing || e.key !== 'Escape') return;
+    e.preventDefault();
+    playSound('tap');
+    stop(!cancellable);
+  }
+  window.addEventListener('keydown', onKeyDown);
+
   function dispose() {
+    window.removeEventListener('keydown', onKeyDown);
     stop(false);
     if (shardGroup.parent) shardGroup.parent.remove(shardGroup);
     shardCoreGeo.dispose();

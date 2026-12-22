@@ -615,6 +615,7 @@ function bootstrap() {
         gameState.getState(),
         () => launchMiniGameNow(gameId),
         {
+          cancellable: true,
           ctaLabel: '🎮 Start Game!',
           badge: `💎 Win ${storyCh.shardEmoji} ${storyCh.shardName} · +${storyCh.rewardGems} ✨`,
         }
