@@ -363,7 +363,7 @@ function bootstrap() {
     } else if (cutsceneDirector) {
       cutsceneDirector.playChapterTransition(bundle.chapter, bundle.rewardInfo, bundle.nextChapter, s, () => {
         updateGuideTarget({ advance: true });
-        controller.faceGuideTarget();
+        controller.summonGuide(10.0, { face: true });
         hud?.render();
       });
     } else {
@@ -494,9 +494,21 @@ function bootstrap() {
       z: currentGuideGoal.z,
       label: currentGuideGoal.label,
     });
-    controller.faceGuideTarget();
+    controller.summonGuide(9.0, { face: true });
     playSound('tap');
     hud?.showToast(`🧚 Pip: Let’s go to ${currentGuideGoal.label}!`);
+    hud?.render();
+  }
+
+  function toggleGuideFairy() {
+    if (controller.isGuideVisible()) {
+      controller.hideGuide();
+      playSound('tap');
+    } else {
+      controller.summonGuide(10.0, { face: true });
+      playSound('coin');
+      hud?.showToast('🧚 Pip will guide you for 10 seconds!');
+    }
     hud?.render();
   }
 
@@ -555,6 +567,7 @@ function bootstrap() {
         miniGameHud?.showFlash(txt);
       },
     });
+    controller.setGuidePersistent(true);
     updateInputState();
   }
 
@@ -768,6 +781,9 @@ function bootstrap() {
         hud.render();
       },
       onToggleRideShortcut: toggleRide,
+      onGuideVisibilityChange() {
+        hud?.render();
+      },
     },
   });
 
@@ -842,12 +858,15 @@ function bootstrap() {
   // 6. Initialize UI Modules
   tutorial = initTutorialOverlay(tutorialRoot, {
     onStartFirstQuest: startRecommendedQuest,
-    onStepChange() {
+    onStepChange(stepId) {
+      controller.setGuidePersistent(stepId === 'quest');
       updateGuideTarget();
     },
     onComplete() {
+      controller.setGuidePersistent(false);
+      controller.hideGuide();
       controller.triggerMagicBurst();
-      hud?.showToast('🎉 Tutorial complete! Solve BC quests & Bond Missions to unlock everything!');
+      hud?.showToast('🎉 Tutorial complete! Tap 🧚 anytime you want Pip to show the way!');
       updateGuideTarget();
     },
   });
@@ -869,6 +888,8 @@ function bootstrap() {
     onStartBondMission: startBondMission,
     onStartRecommendedQuest: startRecommendedQuest,
     getGuideGoal: () => currentGuideGoal,
+    isGuideVisible: () => controller.isGuideVisible(),
+    onToggleGuide: toggleGuideFairy,
     onCycleGuide: cycleGuideTarget,
     onLaunchGuideGoal: launchCurrentGuideGoal,
     onSelectSubject(subjectId, biomeId) {
@@ -1051,6 +1072,8 @@ function bootstrap() {
   miniGameHud = initMiniGameHud(miniGameHudRoot, {
     onQuit() {
       miniGames.stopGame();
+      controller.setGuidePersistent(false);
+      controller.hideGuide();
       miniGameHud.clear();
       if (tutorial?.isActive() && tutorialRoot) tutorialRoot.hidden = false;
       updateGuideTarget();
@@ -1066,6 +1089,8 @@ function bootstrap() {
       openPendingStoryCelebration();
     },
     onDone() {
+      controller.setGuidePersistent(false);
+      controller.hideGuide();
       if (tutorial?.isActive() && tutorialRoot) tutorialRoot.hidden = false;
       updateGuideTarget();
       hud?.render();
@@ -1100,7 +1125,7 @@ function bootstrap() {
         if (goal.kind === 'minigame' && goal.gameId) {
           startMiniGame(goal.gameId);
         } else {
-          controller.faceGuideTarget();
+          controller.summonGuide(10.0, { face: true });
           launchCurrentGuideGoal();
         }
       }
@@ -1249,6 +1274,7 @@ function bootstrap() {
   // Main Animation Loop (clamping dt <= 0.05)
   let lastTime = performance.now();
   let elapsed = 0;
+  let lastGuideVisible = false;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -1276,6 +1302,8 @@ function bootstrap() {
     }
     const mg = miniGames.update(isPaused ? 0 : dt, elapsed, ctrl.studioMode ? null : ctrl.playerPos, controller);
     if (mg.finishedResult) {
+      controller.setGuidePersistent(false);
+      controller.hideGuide();
       const rec = gameState.recordMiniGameResult(mg.finishedResult.gameId, {
         score: mg.finishedResult.score || 0,
         timeSec: mg.finishedResult.timeSec ?? null,
@@ -1299,6 +1327,10 @@ function bootstrap() {
     }
     renderProximityPrompt(mg.active ? null : ctrl.nearbyInteractable);
     renderFairyEdgeHint(ctrl.fairyScreenHint);
+    if (ctrl.guideVisible !== lastGuideVisible) {
+      lastGuideVisible = ctrl.guideVisible;
+      hud?.render();
+    }
 
     unicorn.update(isPaused ? 0 : dt, elapsed, {
       playerPos: ctrl.studioMode ? null : ctrl.playerPos,

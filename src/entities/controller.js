@@ -149,7 +149,10 @@ export function createWorldController(opts = {}) {
   // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
   let stickX = 0;
   let stickY = 0;
-  let guideTarget = null; // { x, z }
+  let guideTarget = null; // { x, z, label }
+  let guideActiveTimer = 0;
+  let guidePersistent = false;
+  let wasGuideShown = false;
   let lastNearby = null;
 
   // ── Magical Animated 3D Guide Fairy + Sparkle-Dust Trail ─────────────
@@ -703,6 +706,14 @@ export function createWorldController(opts = {}) {
     } else if (e.code === 'KeyF' && !e.repeat && lastNearby) {
       e.preventDefault();
       callbacks.onActivateNearby?.(lastNearby);
+    } else if (e.code === 'KeyG' && !e.repeat) {
+      e.preventDefault();
+      if (isGuideVisible()) {
+        hideGuide();
+      } else {
+        summonGuide(10, { face: true });
+      }
+      callbacks.onGuideVisibilityChange?.(isGuideVisible());
     }
   }
 
@@ -839,6 +850,30 @@ export function createWorldController(opts = {}) {
       return;
     }
     guideTarget = { x: pos.x, z: pos.z, label: pos.label || 'BC Quest' };
+  }
+
+  function summonGuide(durationSec = 9.0, { face = false } = {}) {
+    if (!guideTarget) return false;
+    guideActiveTimer = Math.max(guideActiveTimer, Number(durationSec) || 9.0);
+    world?.spawnBurst?.(new THREE.Vector3(playerPos.x, playerPos.y + 1.8, playerPos.z), 0xf472b6, 8);
+    if (face) faceGuideTarget();
+    return true;
+  }
+
+  function hideGuide() {
+    if (guideFairyGroup.visible) {
+      world?.spawnBurst?.(guideFairyGroup.position.clone(), 0xc084fc, 8);
+    }
+    guideActiveTimer = 0;
+    guidePersistent = false;
+  }
+
+  function setGuidePersistent(flag) {
+    guidePersistent = Boolean(flag);
+  }
+
+  function isGuideVisible() {
+    return Boolean(guideTarget && (guidePersistent || guideActiveTimer > 0));
   }
 
   function faceGuideTarget() {
@@ -1255,9 +1290,19 @@ export function createWorldController(opts = {}) {
       }
     }
 
+    // Decay timed on-demand guide fairy visibility
+    if (guideActiveTimer > 0 && !inCutscene && !studioMode) {
+      guideActiveTimer = Math.max(0, guideActiveTimer - clampedDt);
+    }
+
     // Update magical animated 3D Guide Fairy, flowing snow ribbon, beacon ring & screen hint
     let fairyScreenHint = null;
-    if (!inCutscene && !studioMode && guideTarget) {
+    const showGuide = !inCutscene && !studioMode && Boolean(guideTarget) && (guidePersistent || guideActiveTimer > 0);
+    if (showGuide) {
+      const fadeScale = !guidePersistent && guideActiveTimer < 1.2
+        ? Math.max(0.1, guideActiveTimer / 1.2)
+        : 1.0;
+      guideFairyGroup.scale.setScalar(fadeScale);
       const gx = guideTarget.x - playerPos.x;
       const gz = guideTarget.z - playerPos.z;
       const gd = Math.hypot(gx, gz);
@@ -1422,11 +1467,16 @@ export function createWorldController(opts = {}) {
         };
       }
     } else {
+      if (wasGuideShown && !inCutscene && !studioMode) {
+        world?.spawnBurst?.(guideFairyGroup.position.clone(), 0xc084fc, 8);
+      }
       guideFairyGroup.visible = false;
+      guideFairyGroup.scale.setScalar(1);
       guideRibbonMesh.visible = false;
       guideBeaconGroup.visible = false;
       fairyTrail.forEach((m) => { m.sprite.visible = false; });
     }
+    wasGuideShown = showGuide;
 
     lastNearby = !inCutscene && !studioMode && inputEnabled ? findNearbyInteractable() : null;
 
@@ -1439,6 +1489,7 @@ export function createWorldController(opts = {}) {
       nearbyInteractable: lastNearby,
       movedDelta,
       fairyScreenHint,
+      guideVisible: showGuide,
     };
   }
 
@@ -1498,6 +1549,10 @@ export function createWorldController(opts = {}) {
     setRiding,
     setStickVector,
     setGuideTarget,
+    summonGuide,
+    hideGuide,
+    setGuidePersistent,
+    isGuideVisible,
     faceGuideTarget,
     facePoint,
     setSpeedBoost,

@@ -40,6 +40,20 @@ export function initHud(rootEl, callbacks = {}) {
   function getCompassGoal(state, bond) {
     if (statusText) return statusText;
 
+    const guideOn = Boolean(callbacks.isGuideVisible?.());
+    const fairyToggleBtn = el('button', {
+      type: 'button',
+      className: `ui-btn ui-btn-sm${guideOn ? ' ui-btn-primary' : ''}`,
+      style: { minWidth: '42px', minHeight: '42px', padding: '0 8px' },
+      title: 'Show or hide Pip the Guide Fairy (G)',
+      'aria-label': guideOn ? 'Hide Pip the Guide Fairy' : 'Call Pip the Guide Fairy',
+      'aria-pressed': String(guideOn),
+      text: '🧚',
+    });
+    fairyToggleBtn.addEventListener('click', () => {
+      callbacks.onToggleGuide?.();
+    });
+
     const activeGoal = callbacks.getGuideGoal?.();
     if (activeGoal?.cardText) return activeGoal.cardText;
 
@@ -242,6 +256,20 @@ export function initHud(rootEl, callbacks = {}) {
       speakText(compassMsg);
     });
 
+    const guideOn = Boolean(callbacks.isGuideVisible?.());
+    const fairyToggleBtn = el('button', {
+      type: 'button',
+      className: `ui-btn ui-btn-sm${guideOn ? ' ui-btn-primary' : ''}`,
+      style: { minWidth: '42px', minHeight: '42px', padding: '0 8px' },
+      title: 'Show or hide Pip the Guide Fairy (G)',
+      'aria-label': guideOn ? 'Hide Pip the Guide Fairy' : 'Call Pip the Guide Fairy',
+      'aria-pressed': String(guideOn),
+      text: '🧚',
+    });
+    fairyToggleBtn.addEventListener('click', () => {
+      callbacks.onToggleGuide?.();
+    });
+
     const activeGoal = callbacks.getGuideGoal?.();
     const nextGuideBtn = el('button', {
       type: 'button',
@@ -316,6 +344,7 @@ export function initHud(rootEl, callbacks = {}) {
       el('div', { className: 'hud-pill-row', style: { flexWrap: 'nowrap', gap: '8px' } }, [
         el('span', { style: { fontWeight: '800', fontSize: '0.86rem', flex: '1', lineHeight: '1.25' }, text: `🎯 ${compassMsg}` }),
         readGoalBtn,
+        fairyToggleBtn,
         nextGuideBtn,
         goGoalBtn,
       ]),
