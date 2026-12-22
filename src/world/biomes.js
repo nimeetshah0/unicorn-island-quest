@@ -1,10 +1,459 @@
 import * as THREE from 'three';
+import { Water } from 'three/examples/jsm/objects/Water.js';
 import { BIOMES } from '../data/catalog.js';
 import {
   getTerrainHeight,
   createWoodTexture,
   createStoneTexture,
+  SANCTUARY_POND,
+  SUN_DIR,
+  getSharedWaterNormals,
+  guardWaterReflection,
 } from './terrainAndSky.js';
+import {
+  createRiverbedCausticsMaterial,
+  createClearPoolWaterMaterial,
+  createRealisticWaterfallMaterial,
+} from './shaders.js';
+
+/**
+ * Procedural feathered snow-dusted BC spruce bough texture with jagged needle alpha edges.
+ */
+function createSpruceBoughTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  const greens = ['#0f291c', '#163726', '#1e4630', '#27573c', '#2d5d40'];
+  const count = 46;
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const baseX = t * size;
+    const tipY = 20 + Math.abs(Math.sin(i * 1.9)) * 70 + (i % 2) * 14;
+    const len = size - tipY;
+    const col = greens[i % greens.length];
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 4.5 + (i % 3) * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(baseX, 0);
+    ctx.lineTo(baseX + Math.sin(i * 2.1) * 10, len);
+    ctx.stroke();
+
+    // Side needles radiating off each frond
+    const needles = 14;
+    for (let n = 0; n < needles; n++) {
+      const ny = (n / needles) * len;
+      const spread = (1 - n / needles * 0.55) * 14 + 4;
+      ctx.strokeStyle = n < 4 && (i + n) % 3 === 0 ? '#dce8f2' : greens[(i + n) % greens.length];
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(baseX, ny);
+      ctx.lineTo(baseX - spread, ny + 12);
+      ctx.moveTo(baseX, ny);
+      ctx.lineTo(baseX + spread, ny + 12);
+      ctx.stroke();
+    }
+  }
+
+  // Soft snow frosting near upper portion of bough
+  const grad = ctx.createLinearGradient(0, 0, 0, size * 0.65);
+  grad.addColorStop(0, 'rgba(235, 244, 252, 0.52)');
+  grad.addColorStop(0.55, 'rgba(220, 236, 248, 0.14)');
+  grad.addColorStop(1, 'rgba(220, 236, 248, 0)');
+  ctx.fillStyle = grad;
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillRect(0, 0, size, size * 0.65);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.repeat.set(3, 1);
+  return { map };
+}
+
+/**
+ * Procedural salt-and-pepper Coast Mountain granite texture & bump map.
+ */
+function createGraniteTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#5c6674';
+  ctx.fillRect(0, 0, size, size);
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  const specks = ['#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1', '#1e293b'];
+  for (let i = 0; i < 950; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const s = 1 + Math.random() * 2.8;
+    ctx.fillStyle = specks[i % specks.length];
+    ctx.fillRect(x, y, s, s);
+    const bv = 70 + Math.floor(Math.random() * 120);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, s, s);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+/**
+ * Procedural cozy Whistler cabin window texture with warm hearth glow,
+ * timber rafters, curtains, and frosty corner crystals.
+ */
+function createCabinWindowTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const glow = ctx.createRadialGradient(size * 0.5, size * 0.62, 6, size * 0.5, size * 0.5, size * 0.72);
+  glow.addColorStop(0, '#fff3c4');
+  glow.addColorStop(0.45, '#f59e0b');
+  glow.addColorStop(0.85, '#9a3412');
+  glow.addColorStop(1, '#451a03');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle dark interior ceiling rafters
+  ctx.fillStyle = 'rgba(42, 18, 8, 0.45)';
+  ctx.fillRect(0, 0, size, 18);
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(16 + i * 32, 0, 5, 28);
+  }
+
+  // Soft side drapes
+  ctx.fillStyle = 'rgba(120, 42, 34, 0.58)';
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(24, 0); ctx.quadraticCurveTo(10, size * 0.5, 22, size); ctx.lineTo(0, size); ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(size, 0); ctx.lineTo(size - 24, 0); ctx.quadraticCurveTo(size - 10, size * 0.5, size - 22, size); ctx.lineTo(size, size); ctx.closePath();
+  ctx.fill();
+
+  // Frosted icy corner glint
+  const frost = ctx.createRadialGradient(0, size, 2, 0, size, 32);
+  frost.addColorStop(0, 'rgba(224, 242, 254, 0.65)');
+  frost.addColorStop(1, 'rgba(224, 242, 254, 0)');
+  ctx.fillStyle = frost;
+  ctx.fillRect(0, size - 36, 36, 36);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural weathered cedar shake roof shingle texture & bump map.
+ */
+function createRoofShingleTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#382419';
+  ctx.fillRect(0, 0, size, size);
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.fillStyle = '#606060';
+  bCtx.fillRect(0, 0, size, size);
+
+  const rows = 8;
+  const cols = 10;
+  const rh = size / rows;
+  const cw = size / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * cw * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const shade = 48 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgb(${shade + 18}, ${shade}, ${Math.floor(shade * 0.72)})`;
+      ctx.fillRect(c * cw + off + 1, r * rh + 1, cw - 2, rh - 2);
+      const bv = 95 + Math.floor(Math.random() * 90);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(c * cw + off + 1, r * rh + 1, cw - 2, rh - 3);
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2);
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2);
+  return { map, bumpMap };
+}
+
+/**
+ * Procedural golden woven hay bale texture with baling twine straps.
+ */
+function createHayTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ca9a2e';
+  ctx.fillRect(0, 0, size, size);
+
+  const tones = ['#eab308', '#d9a426', '#b8841e', '#fde047', '#9c6e18'];
+  for (let i = 0; i < 240; i++) {
+    ctx.strokeStyle = tones[i % tones.length];
+    ctx.lineWidth = 1.4;
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 12 + Math.random() * 18, y + (Math.random() - 0.5) * 6);
+    ctx.stroke();
+  }
+  // Twine straps
+  ctx.fillStyle = '#5c4020';
+  ctx.fillRect(size * 0.24, 0, 5, size);
+  ctx.fillRect(size * 0.72, 0, 5, size);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
+/**
+ * Soft radial sprite texture for realistic curling chimney smoke.
+ */
+function createSmokePuffTexture() {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(236, 243, 250, 0.85)');
+  g.addColorStop(0.5, 'rgba(220, 232, 244, 0.35)');
+  g.addColorStop(1, 'rgba(220, 232, 244, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * Build an organic 5-prism natural hexagonal quartz crystal cluster.
+ */
+function createQuartzCluster(colorHex, scale = 1.0, emissiveIntensity = 0.48) {
+  const cluster = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    emissive: colorHex,
+    emissiveIntensity,
+    roughness: 0.08,
+    metalness: 0.22,
+    envMapIntensity: 1.5,
+    transparent: true,
+    opacity: 0.88,
+  });
+
+  const prisms = [
+    { x: 0, z: 0, h: 1.15, r: 0.20, rx: 0.04, rz: 0.03 },
+    { x: 0.18, z: 0.08, h: 0.82, r: 0.14, rx: 0.18, rz: -0.28 },
+    { x: -0.17, z: 0.11, h: 0.72, r: 0.13, rx: 0.22, rz: 0.26 },
+    { x: 0.06, z: -0.19, h: 0.68, r: 0.12, rx: -0.28, rz: -0.12 },
+    { x: -0.14, z: -0.14, h: 0.56, r: 0.11, rx: -0.22, rz: 0.24 },
+  ];
+
+  prisms.forEach((p, idx) => {
+    const pg = new THREE.Group();
+    pg.position.set(p.x * scale, 0, p.z * scale);
+    pg.rotation.set(p.rx, idx * 0.7, p.rz);
+
+    const bodyH = p.h * 0.74 * scale;
+    const tipH = p.h * 0.34 * scale;
+    const r = p.r * scale;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r, bodyH, 6), mat);
+    shaft.position.y = bodyH * 0.5;
+    shaft.castShadow = true;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(r * 0.88, tipH, 6), mat);
+    tip.position.y = bodyH + tipH * 0.5;
+    tip.castShadow = true;
+    pg.add(shaft, tip);
+    cluster.add(pg);
+  });
+
+  return cluster;
+}
+
+/**
+ * Helper: Build the flagship Sanctuary Glacial Reflection Pond with
+ * Voronoi-caustic riverbed, submerged wet cobbles, real-time planar
+ * reflective THREE.Water, mossy boulders, frost shelves, cedar log & reeds.
+ */
+function buildSanctuaryPond(stoneMat, boulderRockMat, snowMat) {
+  const pondGroup = new THREE.Group();
+  pondGroup.name = 'SanctuaryGlacialPond';
+  pondGroup.position.set(SANCTUARY_POND.x, 0, SANCTUARY_POND.z);
+  pondGroup.rotation.y = -SANCTUARY_POND.rot;
+
+  const segs = 40;
+  const pondShape = new THREE.Shape();
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const wave = 1 + Math.sin(a * 3.0 + 0.7) * 0.08 + Math.cos(a * 5.0 - 0.4) * 0.04;
+    const px = Math.cos(a) * SANCTUARY_POND.rx * wave;
+    const pz = Math.sin(a) * SANCTUARY_POND.rz * wave;
+    if (i === 0) pondShape.moveTo(px, pz);
+    else pondShape.lineTo(px, pz);
+  }
+
+  const pondGeo = new THREE.ShapeGeometry(pondShape, 24);
+  pondGeo.rotateX(-Math.PI / 2);
+
+  // Submerged riverbed with animated Voronoi sunlight caustics
+  const riverbedMat = createRiverbedCausticsMaterial();
+  const riverbed = new THREE.Mesh(pondGeo, riverbedMat);
+  riverbed.position.y = SANCTUARY_POND.waterY - 0.24;
+  riverbed.receiveShadow = true;
+  pondGroup.add(riverbed);
+
+  // Smooth rounded wet river cobbles resting on the shallow bottom
+  const cobbleGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  const wetCobbleMat = new THREE.MeshStandardMaterial({
+    color: 0x263547,
+    roughness: 0.22,
+    metalness: 0.14,
+  });
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.39996;
+    const rad = 0.22 + (i / 12) * 0.62;
+    const cob = new THREE.Mesh(cobbleGeo, wetCobbleMat);
+    cob.position.set(
+      Math.cos(a) * SANCTUARY_POND.rx * rad,
+      SANCTUARY_POND.waterY - 0.21 + (i % 3) * 0.025,
+      Math.sin(a) * SANCTUARY_POND.rz * rad
+    );
+    cob.scale.set(0.82 + (i % 3) * 0.3, 0.36, 0.72 + ((i + 1) % 3) * 0.22);
+    cob.rotation.y = a;
+    pondGroup.add(cob);
+  }
+
+  // Real-time planar reflective THREE.Water surface
+  const waterGeo = new THREE.ShapeGeometry(pondShape, 24);
+  const pondWater = new Water(waterGeo, {
+    textureWidth: 512,
+    textureHeight: 512,
+    waterNormals: getSharedWaterNormals(),
+    sunDirection: SUN_DIR,
+    sunColor: 0xfff2d2,
+    waterColor: 0x0c6f8a,
+    distortionScale: 1.65,
+    alpha: 0.84,
+    fog: true,
+  });
+  pondWater.name = 'SanctuaryPondWater';
+  pondWater.material.uniforms.size.value = 9.0;
+  pondWater.rotation.x = -Math.PI / 2;
+  pondWater.position.y = SANCTUARY_POND.waterY;
+  guardWaterReflection(pondWater, 42);
+  pondGroup.add(pondWater);
+
+  // Mossy snowy bank boulders encircling the back/sides
+  const rimAngles = [-2.6, -2.05, -1.45, -0.75, 0.15, 0.95, 2.35, 2.95];
+  rimAngles.forEach((a, idx) => {
+    const wave = 1 + Math.sin(a * 3.0 + 0.7) * 0.08 + Math.cos(a * 5.0 - 0.4) * 0.04;
+    const rx = Math.cos(a) * (SANCTUARY_POND.rx * wave + 0.18);
+    const rz = Math.sin(a) * (SANCTUARY_POND.rz * wave + 0.18);
+    const br = 0.28 + (idx % 3) * 0.13;
+    const bGeo = new THREE.IcosahedronGeometry(br, 2);
+    const rock = new THREE.Mesh(bGeo, boulderRockMat);
+    rock.position.set(rx, SANCTUARY_POND.waterY - 0.02 + br * 0.18, rz);
+    rock.scale.set(1.25, 0.65, 1.0);
+    rock.rotation.set(idx * 0.5, a, 0.2);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    pondGroup.add(rock);
+
+    const snowCap = new THREE.Mesh(
+      new THREE.SphereGeometry(br * 0.85, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      snowMat
+    );
+    snowCap.position.set(rx, SANCTUARY_POND.waterY + br * 0.22, rz);
+    snowCap.scale.set(1.18, 0.42, 0.95);
+    pondGroup.add(snowCap);
+  });
+
+  // Thin translucent frost-ice shelf along sheltered north-west edge
+  const iceShelfMat = new THREE.MeshStandardMaterial({
+    color: 0xdff2ff,
+    roughness: 0.12,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.52,
+    envMapIntensity: 1.4,
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = -2.35 + i * 0.38;
+    const shelf = new THREE.Mesh(new THREE.CircleGeometry(0.45 + (i % 2) * 0.2, 8), iceShelfMat);
+    shelf.rotation.x = -Math.PI / 2;
+    shelf.position.set(
+      Math.cos(a) * (SANCTUARY_POND.rx * 0.78),
+      SANCTUARY_POND.waterY + 0.015,
+      Math.sin(a) * (SANCTUARY_POND.rz * 0.78)
+    );
+    pondGroup.add(shelf);
+  }
+
+  // Snow-dusted driftwood cedar log nestled naturally on the north shore
+  const logMat = new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.88 });
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.55, 10), logMat);
+  log.rotation.z = Math.PI / 2 - 0.08;
+  log.rotation.y = 0.22;
+  log.position.set(-1.1, SANCTUARY_POND.waterY - 0.02, -1.72);
+  log.castShadow = true;
+  pondGroup.add(log);
+
+  // 18 slender swaying frost-tipped winter shoreline reeds
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x6b7042, roughness: 0.88 });
+  const reedTipMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.92 });
+  const reeds = [];
+  for (let i = 0; i < 18; i++) {
+    const a = -2.9 + (i / 17) * 2.5 + (i > 12 ? 1.8 : 0);
+    const wave = 1 + Math.sin(a * 3.0 + 0.7) * 0.08;
+    const rx = Math.cos(a) * (SANCTUARY_POND.rx * wave - 0.08);
+    const rz = Math.sin(a) * (SANCTUARY_POND.rz * wave - 0.08);
+    const pivot = new THREE.Group();
+    pivot.position.set(rx, SANCTUARY_POND.waterY - 0.08, rz);
+    const h = 0.48 + (i % 4) * 0.16;
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, h, 5), reedMat);
+    stalk.position.y = h * 0.5;
+    stalk.rotation.z = (Math.sin(i * 2.3) * 0.18);
+    const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.07, 4, 6), reedTipMat);
+    tip.position.set(Math.sin(stalk.rotation.z) * h * 0.5, h, 0);
+    pivot.add(stalk, tip);
+    pondGroup.add(pivot);
+    reeds.push({ pivot, phase: i * 0.7 });
+  }
+
+  return { group: pondGroup, water: pondWater, riverbedMat, reeds };
+}
 
 function createNumberTexture(label) {
   const size = 128;
@@ -128,20 +577,8 @@ function buildQuestShrine(biome, stoneMat) {
   collar.castShadow = true;
   group.add(collar);
 
-  const crystalMat = new THREE.MeshStandardMaterial({
-    color: biome.hex,
-    emissive: biome.hex,
-    emissiveIntensity: 0.58,
-    roughness: 0.08,
-    metalness: 0.18,
-    envMapIntensity: 1.5,
-    transparent: true,
-    opacity: 0.84,
-  });
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), crystalMat);
-  crystal.position.y = 2.05;
-  crystal.scale.set(0.82, 1.35, 0.82);
-  crystal.castShadow = true;
+  const crystal = createQuartzCluster(biome.hex, 0.95, 0.52);
+  crystal.position.y = 1.48;
   group.add(crystal);
 
   const ringMat = new THREE.MeshBasicMaterial({
@@ -418,7 +855,13 @@ function buildCedarCabin(woodMat, stoneMat) {
     bumpScale: 0.05,
     roughness: 0.78,
   });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.84 });
+  const shingleTex = createRoofShingleTexture();
+  const roofMat = new THREE.MeshStandardMaterial({
+    map: shingleTex.map,
+    bumpMap: shingleTex.bumpMap,
+    bumpScale: 0.09,
+    roughness: 0.84,
+  });
   const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.64 });
   const icicleMat = new THREE.MeshStandardMaterial({
     color: 0xe6f6ff,
@@ -519,18 +962,36 @@ function buildCedarCabin(woodMat, stoneMat) {
   ridgeBeam.castShadow = true;
   cabin.add(ridgeBeam);
 
-  // Thick snow-drifted roof slabs + rounded overhanging snow eaves
-  const leftSnow = new THREE.Mesh(new THREE.BoxGeometry(6.65, 0.28, 3.32), snowRoofMat);
-  leftSnow.position.set(0, 4.38, -1.16);
+  // Sculpted snow-drifted roof pillows overhanging softly at the eaves
+  const leftSnow = new THREE.Mesh(new THREE.BoxGeometry(6.68, 0.34, 3.34), snowRoofMat);
+  leftSnow.position.set(0, 4.40, -1.16);
   leftSnow.rotation.x = 0.56;
   leftSnow.receiveShadow = true;
   cabin.add(leftSnow);
 
-  const rightSnow = new THREE.Mesh(new THREE.BoxGeometry(6.65, 0.28, 3.32), snowRoofMat);
-  rightSnow.position.set(0, 4.38, 1.16);
+  const rightSnow = new THREE.Mesh(new THREE.BoxGeometry(6.68, 0.34, 3.34), snowRoofMat);
+  rightSnow.position.set(0, 4.40, 1.16);
   rightSnow.rotation.x = -0.56;
   rightSnow.receiveShadow = true;
   cabin.add(rightSnow);
+
+  // Stacked split-firewood rack tucked neatly beside the porch
+  const rackGroup = new THREE.Group();
+  rackGroup.position.set(-2.35, 0.62, 2.38);
+  const fwMat = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.9 });
+  const fwEndMat = new THREE.MeshStandardMaterial({ color: 0xd4a574, roughness: 0.88 });
+  const fwGeo = new THREE.CylinderGeometry(0.085, 0.09, 0.58, 7);
+  fwGeo.rotateX(Math.PI / 2);
+  for (let row = 0; row < 3; row++) {
+    const cols = 4 - (row === 2 ? 1 : 0);
+    for (let col = 0; col < cols; col++) {
+      const fLog = new THREE.Mesh(fwGeo, (row + col) % 2 === 0 ? fwMat : fwEndMat);
+      fLog.position.set(col * 0.175 + row * 0.08, row * 0.145, 0);
+      fLog.castShadow = true;
+      rackGroup.add(fLog);
+    }
+  }
+  cabin.add(rackGroup);
 
   // Sculpted rounded snow drift rolls along front and back eaves
   const eaveRollGeo = new THREE.CapsuleGeometry(0.18, 6.28, 6, 12);
@@ -640,12 +1101,14 @@ function buildCedarCabin(woodMat, stoneMat) {
   knob.position.set(0.36, 1.48, 2.31);
   cabin.add(knob);
 
-  // Recessed multi-pane timber window frames with warm glowing amber interior
+  // Recessed multi-pane timber window frames with cozy hearth interior texture
+  const winTex = createCabinWindowTexture();
   const glowWinMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4a1,
+    map: winTex,
     emissive: 0xffa62b,
-    emissiveIntensity: 1.65,
-    roughness: 0.18,
+    emissiveMap: winTex,
+    emissiveIntensity: 1.15,
+    roughness: 0.14,
   });
   function addWindow(wx, wy, wz, rotY = 0) {
     const wg = new THREE.Group();
@@ -726,17 +1189,18 @@ function buildCedarCabin(woodMat, stoneMat) {
   cabin.add(chimneyCap);
 
   const smokePuffs = [];
-  const puffGeo = new THREE.SphereGeometry(0.32, 10, 10);
+  const smokeTex = createSmokePuffTexture();
   for (let i = 0; i < 7; i++) {
-    const puffMat = new THREE.MeshStandardMaterial({
-      color: 0xeaf0f6,
+    const puffMat = new THREE.SpriteMaterial({
+      map: smokeTex,
+      color: 0xedf4fb,
       transparent: true,
       opacity: 0.42,
-      roughness: 1.0,
       depthWrite: false,
     });
-    const puff = new THREE.Mesh(puffGeo, puffMat);
+    const puff = new THREE.Sprite(puffMat);
     puff.position.set(-1.7, 6.5 + i * 0.52, -1.2);
+    puff.scale.setScalar(0.95);
     cabin.add(puff);
     smokePuffs.push({ mesh: puff, offset: i / 7 });
   }
@@ -797,8 +1261,9 @@ function buildUnicornStable(woodMat) {
   roofSnow.receiveShadow = true;
   stable.add(roofSnow);
 
-  // Golden hay bales
-  const hayMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.92 });
+  // Golden woven hay bales with baling twine
+  const hayTex = createHayTexture();
+  const hayMat = new THREE.MeshStandardMaterial({ map: hayTex, roughness: 0.92 });
   const hay1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.72), hayMat);
   hay1.position.set(-1.55, 0.44, -0.95);
   hay1.rotation.y = 0.12;
@@ -811,20 +1276,22 @@ function buildUnicornStable(woodMat) {
   hay2.castShadow = true;
   stable.add(hay2);
 
-  // Water trough
+  // Water trough with clear animated ripple shader
   const trough = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.46, 0.62), woodMat);
   trough.position.set(1.25, 0.36, -1.05);
   trough.castShadow = true;
   stable.add(trough);
 
+  const troughWaterMat = createClearPoolWaterMaterial({
+    shallowColor: 0x38bdf8,
+    deepColor: 0x0e4f6e,
+    opacity: 0.88,
+    causticStrength: 0.35,
+    rippleScale: 4.5,
+  });
   const troughWater = new THREE.Mesh(
     new THREE.PlaneGeometry(1.32, 0.46),
-    new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.08,
-      metalness: 0.2,
-      envMapIntensity: 1.4,
-    })
+    troughWaterMat
   );
   troughWater.rotation.x = -Math.PI / 2;
   troughWater.position.set(1.25, 0.60, -1.05);
@@ -848,7 +1315,7 @@ function buildUnicornStable(woodMat) {
     stable.add(apple);
   }
 
-  return stable;
+  return { group: stable, waterMat: troughWaterMat };
 }
 
 /**
@@ -868,50 +1335,34 @@ function buildCrystalFountain(stoneMat) {
   basin.receiveShadow = true;
   f.add(basin);
 
-  const pool = new THREE.Mesh(
-    new THREE.CircleGeometry(1.92, 24),
-    new THREE.MeshStandardMaterial({
-      color: 0x22d3ee,
-      emissive: 0x0891b2,
-      emissiveIntensity: 0.25,
-      roughness: 0.08,
-      metalness: 0.18,
-      envMapIntensity: 1.4,
-      transparent: true,
-      opacity: 0.88,
-    })
-  );
+  const poolMat = createClearPoolWaterMaterial({
+    shallowColor: 0x22d3ee,
+    deepColor: 0x0a536c,
+    opacity: 0.84,
+    causticStrength: 0.55,
+    rippleScale: 3.2,
+  });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.92, 28), poolMat);
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = 0.56;
   f.add(pool);
 
-  const spireMat = new THREE.MeshStandardMaterial({
-    color: 0xc084fc,
-    emissive: 0x9333ea,
-    emissiveIntensity: 0.65,
-    roughness: 0.1,
-    metalness: 0.18,
-    envMapIntensity: 1.4,
-    transparent: true,
-    opacity: 0.9,
-  });
-  const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.58, 0), spireMat);
-  spire.scale.set(0.7, 1.9, 0.7);
-  spire.position.y = 1.95;
-  spire.castShadow = true;
+  const spire = createQuartzCluster(0xc084fc, 0.92, 0.52);
+  spire.position.y = 0.62;
   f.add(spire);
 
   // Animated water jet droplets orbiting outward in arcs
   const jetDrops = [];
-  const dropGeo = new THREE.SphereGeometry(0.085, 8, 8);
-  const dropMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 });
+  const dropGeo = new THREE.SphereGeometry(0.065, 8, 8);
+  const dropMat = new THREE.MeshBasicMaterial({ color: 0xe6f6ff, transparent: true, opacity: 0.62 });
   for (let i = 0; i < 16; i++) {
     const drop = new THREE.Mesh(dropGeo, dropMat);
+    drop.scale.set(0.85, 1.35, 0.85);
     f.add(drop);
     jetDrops.push({ mesh: drop, angle: (i / 16) * Math.PI * 2, phase: (i % 4) * 0.25 });
   }
 
-  return { group: f, spire, jetDrops };
+  return { group: f, spire, jetDrops, waterMat: poolMat };
 }
 
 /**
@@ -930,20 +1381,8 @@ function buildWardrobeCrystal(stoneMat) {
   base.receiveShadow = true;
   g.add(base);
 
-  const mirror = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.56, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0xf472b6,
-      emissive: 0xdb2777,
-      emissiveIntensity: 0.52,
-      roughness: 0.1,
-      metalness: 0.22,
-      envMapIntensity: 1.4,
-    })
-  );
-  mirror.position.y = 1.5;
-  mirror.scale.set(0.9, 1.3, 0.55);
-  mirror.castShadow = true;
+  const mirror = createQuartzCluster(0xf472b6, 0.82, 0.48);
+  mirror.position.y = 0.72;
   g.add(mirror);
 
   const ring = new THREE.Mesh(
@@ -1006,10 +1445,28 @@ export function createBiomes(scene) {
   group.add(cabin.group);
 
   const stable = buildUnicornStable(woodMat);
-  group.add(stable);
+  group.add(stable.group);
 
   const fountain = buildCrystalFountain(stoneMat);
   group.add(fountain.group);
+
+  // Shared granite boulder materials (used by Sanctuary Pond & island boulders)
+  const graniteTex = createGraniteTexture();
+  const boulderRockMat = new THREE.MeshStandardMaterial({
+    map: graniteTex.map,
+    bumpMap: graniteTex.bumpMap,
+    bumpScale: 0.12,
+    roughness: 0.88,
+    metalness: 0.04,
+    flatShading: false,
+  });
+  const boulderSnowMat = new THREE.MeshStandardMaterial({
+    color: 0xf0f6fc,
+    roughness: 0.64,
+    metalness: 0.02,
+  });
+  const sanctuaryPond = buildSanctuaryPond(stoneMat, boulderRockMat, boulderSnowMat);
+  group.add(sanctuaryPond.group);
 
   const wardrobe = buildWardrobeCrystal(stoneMat);
   wardrobe.group.traverse((c) => {
@@ -1240,8 +1697,8 @@ export function createBiomes(scene) {
     group.add(shard);
   });
 
-  // Animated Waterfall Ribbon splashing into turquoise pool
-  const waterfallTex = createWaterfallTexture();
+  // Animated Realistic Waterfall Ribbon splashing into crystal-clear plunge pool
+  const waterfallMat = createRealisticWaterfallMaterial();
   const wfX = glacierBiome.x - 1.2;
   const wfZ = glacierBiome.z - 6.8;
   const wfY = getTerrainHeight(wfX, wfZ);
@@ -1252,31 +1709,23 @@ export function createBiomes(scene) {
   cliff.receiveShadow = true;
   group.add(cliff);
 
-  const wfRibbon = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.6, 4.8),
-    new THREE.MeshBasicMaterial({ map: waterfallTex, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-  );
+  const wfRibbon = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.8), waterfallMat);
   wfRibbon.position.set(wfX, wfY + 2.35, wfZ + 0.36);
   group.add(wfRibbon);
 
-  const wfPool = new THREE.Mesh(
-    new THREE.CircleGeometry(2.65, 24),
-    new THREE.MeshStandardMaterial({
-      color: 0x06b6d4,
-      emissive: 0x0891b2,
-      emissiveIntensity: 0.3,
-      roughness: 0.08,
-      metalness: 0.18,
-      envMapIntensity: 1.4,
-      transparent: true,
-      opacity: 0.85,
-    })
-  );
+  const wfPoolMat = createClearPoolWaterMaterial({
+    shallowColor: 0x22d3ee,
+    deepColor: 0x0a4962,
+    opacity: 0.86,
+    causticStrength: 0.55,
+    rippleScale: 2.6,
+  });
+  const wfPool = new THREE.Mesh(new THREE.CircleGeometry(2.65, 28), wfPoolMat);
   wfPool.rotation.x = -Math.PI / 2;
   wfPool.position.set(wfX, wfY + 0.08, wfZ + 2.1);
   group.add(wfPool);
 
-  // Bubbling thermal spring with steam puffs
+  // Bubbling thermal spring with realistic clear water & steam puffs
   const spX = glacierBiome.x + 4.8;
   const spZ = glacierBiome.z + 2.8;
   const spY = getTerrainHeight(spX, spZ);
@@ -1284,10 +1733,14 @@ export function createBiomes(scene) {
   springRim.rotation.x = Math.PI / 2;
   springRim.position.set(spX, spY + 0.12, spZ);
   group.add(springRim);
-  const springWater = new THREE.Mesh(
-    new THREE.CircleGeometry(1.38, 20),
-    new THREE.MeshBasicMaterial({ color: 0x2dd4bf })
-  );
+  const springWaterMat = createClearPoolWaterMaterial({
+    shallowColor: 0x2dd4bf,
+    deepColor: 0x0d5c63,
+    opacity: 0.88,
+    causticStrength: 0.42,
+    rippleScale: 3.4,
+  });
+  const springWater = new THREE.Mesh(new THREE.CircleGeometry(1.38, 24), springWaterMat);
   springWater.rotation.x = -Math.PI / 2;
   springWater.position.set(spX, spY + 0.16, spZ);
   group.add(springWater);
@@ -1454,21 +1907,22 @@ export function createBiomes(scene) {
     bumpScale: 0.12,
     roughness: 0.92,
   });
+  const boughTex = createSpruceBoughTexture();
   const spruceDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x163b2d,
-    roughness: 0.88,
-    flatShading: true,
+    map: boughTex.map,
+    color: 0xbdd8c6,
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
+    roughness: 0.86,
   });
   const spruceMidMat = new THREE.MeshStandardMaterial({
-    color: 0x1f4f3c,
+    map: boughTex.map,
+    color: 0xd6eada,
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
     roughness: 0.84,
-    flatShading: true,
   });
-  const snowPillowMat = new THREE.MeshStandardMaterial({
-    color: 0xf0f6fc,
-    roughness: 0.64,
-    metalness: 0.02,
-  });
+  const snowPillowMat = boulderSnowMat;
   const shadowDiscTex = createSoftShadowDiscTexture();
   const shadowDiscMat = new THREE.MeshBasicMaterial({
     map: shadowDiscTex,
@@ -1542,12 +1996,6 @@ export function createBiomes(scene) {
   group.add(shadowInst, trunkInst, ...tierInsts, ...pillowInsts);
 
   // --- 6b. MOSSY SNOW-CAPPED GRANITE BOULDERS ---
-  const boulderRockMat = new THREE.MeshStandardMaterial({
-    color: 0x526071,
-    roughness: 0.9,
-    metalness: 0.05,
-    flatShading: true,
-  });
   const boulderMossMat = new THREE.MeshStandardMaterial({
     color: 0x3b593c,
     roughness: 0.94,
@@ -1576,30 +2024,54 @@ export function createBiomes(scene) {
     group.add(boulder);
   });
 
-  // --- 7. GLOWING SNOW-CLOVER GRAZING PATCHES ---
+  // --- 7. REALISTIC 3D ALPINE CLOVER & WINTER-HERB TUFTS ---
   const cloverPositions = [
-    new THREE.Vector3(-4.2, getTerrainHeight(-4.2, 4.6), 4.6),
+    new THREE.Vector3(-1.2, getTerrainHeight(-1.2, 3.3), 3.3),
     new THREE.Vector3(3.4, getTerrainHeight(3.4, 5.2), 5.2),
-    new THREE.Vector3(-8.0, getTerrainHeight(-8.0, 2.2), 2.2),
+    new THREE.Vector3(-8.2, getTerrainHeight(-8.2, 2.2), 2.2),
     new THREE.Vector3(-22.5, getTerrainHeight(-22.5, 16.0), 16.0),
     new THREE.Vector3(-29.2, getTerrainHeight(-29.2, 9.2), 9.2),
   ];
-  const cloverPatchMat = new THREE.MeshStandardMaterial({
-    color: 0x34d399,
-    emissive: 0x059669,
-    emissiveIntensity: 0.42,
-    roughness: 0.55,
-  });
-  cloverPositions.forEach((pos) => {
+  const mossBaseMat = new THREE.MeshStandardMaterial({ color: 0x3b4f33, roughness: 0.94 });
+  const cloverLeafMat = new THREE.MeshStandardMaterial({ color: 0x2f6a3c, roughness: 0.72, side: THREE.DoubleSide });
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x4b7742, roughness: 0.78 });
+  const snowdropMat = new THREE.MeshStandardMaterial({ color: 0xf4f7f5, roughness: 0.55 });
+  cloverPositions.forEach((pos, pIdx) => {
     const patch = new THREE.Group();
     patch.position.copy(pos);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.42, 7), cloverPatchMat);
-      leaf.rotation.x = -Math.PI / 2;
-      leaf.position.set(Math.cos(a) * 0.34, 0.05, Math.sin(a) * 0.34);
+
+    const baseMound = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 6), mossBaseMat);
+    baseMound.scale.set(1.2, 0.14, 1.0);
+    baseMound.position.y = 0.01;
+    baseMound.receiveShadow = true;
+    patch.add(baseMound);
+
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + pIdx * 0.4;
+      const rad = 0.12 + (i % 3) * 0.14;
+      const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.11, 7), cloverLeafMat);
+      leaf.position.set(Math.cos(a) * rad, 0.07 + (i % 2) * 0.03, Math.sin(a) * rad);
+      leaf.rotation.set(-Math.PI / 2 + Math.sin(i * 1.7) * 0.42, a, Math.cos(i) * 0.35);
+      leaf.castShadow = true;
       patch.add(leaf);
     }
+
+    for (let b = 0; b < 7; b++) {
+      const a = b * 0.95 + pIdx;
+      const rad = 0.08 + (b % 3) * 0.12;
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.24 + (b % 2) * 0.08, 4), bladeMat);
+      blade.position.set(Math.cos(a) * rad, 0.12, Math.sin(a) * rad);
+      blade.rotation.set(Math.sin(b) * 0.35, a, Math.cos(b) * 0.35);
+      patch.add(blade);
+    }
+
+    for (let f = 0; f < 3; f++) {
+      const a = f * 2.1 + pIdx;
+      const bud = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), snowdropMat);
+      bud.position.set(Math.cos(a) * 0.22, 0.14, Math.sin(a) * 0.20);
+      patch.add(bud);
+    }
+
     group.add(patch);
   });
 
@@ -1725,8 +2197,8 @@ export function createBiomes(scene) {
     envMapIntensity: 1.4,
   }));
   gemLocations.forEach((loc, idx) => {
-    const baseY = getTerrainHeight(loc.x, loc.z) + 1.05;
-    const mesh = new THREE.Mesh(gemGeo, gemMats[idx % gemMats.length]);
+    const baseY = getTerrainHeight(loc.x, loc.z) + 0.65;
+    const mesh = createQuartzCluster(gemColors[idx % gemColors.length], 0.46, 0.56);
     mesh.position.set(loc.x, baseY, loc.z);
     group.add(mesh);
     const entry = {
@@ -1781,7 +2253,13 @@ export function createBiomes(scene) {
     return cloverPositions;
   }
 
-  function update(elapsed, dt, unlockedBiomes = []) {
+  const animatedWaterMats = [stable.waterMat, fountain.waterMat, wfPoolMat, springWaterMat];
+  const pondWaterDayCol = new THREE.Color(0x0c6f8a);
+  const pondWaterTwCol = new THREE.Color(0x08233a);
+  const pondSunDayCol = new THREE.Color(0xfff2d2);
+  const pondSunTwCol = new THREE.Color(0xa6cbff);
+
+  function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0) {
     // Sync gate lock state smoothly
     Object.values(gates).forEach((gate) => {
       if (unlockedBiomes && unlockedBiomes.includes(gate.biomeId) && !gate.unlocked) {
@@ -1811,18 +2289,18 @@ export function createBiomes(scene) {
     // Spin quest shrine crystals & pulse rings
     shrines.forEach((s, idx) => {
       s.crystal.rotation.y = elapsed * 1.1 + idx;
-      s.crystal.position.y = 2.05 + Math.sin(elapsed * 2.1 + idx) * 0.16;
+      s.crystal.position.y = 1.48 + Math.sin(elapsed * 2.1 + idx) * 0.14;
       const pulse = 1 + Math.sin(elapsed * 2.4 + idx) * 0.08;
       s.ringMesh.scale.set(pulse, pulse, 1);
     });
 
     // Spin wardrobe crystal
     wardrobe.crystal.rotation.y = elapsed * 0.9;
-    wardrobe.crystal.position.y = 1.5 + Math.sin(elapsed * 2.0) * 0.12;
+    wardrobe.crystal.position.y = 0.72 + Math.sin(elapsed * 2.0) * 0.10;
 
     // Spin Magic Fountain spire & animate water jets
     fountain.spire.rotation.y = -elapsed * 0.85;
-    fountain.spire.position.y = 1.95 + Math.sin(elapsed * 1.9) * 0.12;
+    fountain.spire.position.y = 0.62 + Math.sin(elapsed * 1.9) * 0.08;
     fountain.jetDrops.forEach((d) => {
       const t = (elapsed * 0.9 + d.phase) % 1;
       const r = 0.25 + t * 1.55;
@@ -1851,8 +2329,25 @@ export function createBiomes(scene) {
       l.pivot.rotation.z = Math.sin(elapsed * 1.6 + l.phase) * 0.12;
     });
 
-    // Waterfall scrolling UV & thermal spring steam
-    waterfallTex.offset.y = (elapsed * 0.95) % 1;
+    // Sanctuary Glacial Reflection Pond water, Voronoi caustics & shoreline reed sway
+    sanctuaryPond.water.material.uniforms.time.value = elapsed * 0.35;
+    sanctuaryPond.water.material.uniforms.waterColor.value.lerpColors(pondWaterDayCol, pondWaterTwCol, skyFactor);
+    sanctuaryPond.water.material.uniforms.sunColor.value.lerpColors(pondSunDayCol, pondSunTwCol, skyFactor);
+    sanctuaryPond.riverbedMat.uniforms.uTime.value = elapsed;
+    sanctuaryPond.riverbedMat.uniforms.uSkyFactor.value = skyFactor;
+    sanctuaryPond.reeds.forEach((rd) => {
+      rd.pivot.rotation.z = Math.sin(elapsed * 1.5 + rd.phase) * 0.06;
+    });
+
+    // Update all clear pool water shaders (fountain, stable trough, waterfall plunge, spring)
+    animatedWaterMats.forEach((wm) => {
+      wm.uniforms.uTime.value = elapsed;
+      wm.uniforms.uSkyFactor.value = skyFactor;
+    });
+
+    // Waterfall shader & thermal spring steam
+    waterfallMat.uniforms.uTime.value = elapsed;
+    waterfallMat.uniforms.uSkyFactor.value = skyFactor;
     steamPuffs.forEach((sm) => {
       const t = (elapsed * 0.4 + sm.offset) % 1;
       sm.mesh.position.set(

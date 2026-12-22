@@ -13,6 +13,46 @@ import {
 
 const RAINBOW_HEXES = [0xec4899, 0xf97316, 0xfacc15, 0x34d399, 0x38bdf8, 0xa855f7];
 
+function createHairStrandTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let x = 0; x < size; x += 2) {
+    const shade = 92 + Math.floor(Math.sin(x * 0.65) * 28 + Math.random() * 26);
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.fillRect(x, 0, 2, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
+function createFabricWeaveTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 4) {
+    for (let x = 0; x < size; x += 4) {
+      const bright = ((x + y) / 4) % 2 === 0;
+      ctx.fillStyle = bright ? '#989898' : '#686868';
+      ctx.fillRect(x, y, 3, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  return tex;
+}
+
 function getHex(id, list, fallback) {
   const found = findCatalogItem(id) || list?.find((item) => item.id === id);
   return found?.hex ?? fallback;
@@ -198,13 +238,19 @@ export function createKidAvatar(initialAppearance = {}) {
   const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const lashMat = makeMat(0x1f1926, { roughness: 0.5 });
   const lipMat = makeMat(0xb95368, { roughness: 0.48 });
+  const fabricBump = createFabricWeaveTexture();
+  const hairBump = createHairStrandTexture();
   const coatMat = new THREE.MeshStandardMaterial({
     color: 0x0d9488,
+    bumpMap: fabricBump,
+    bumpScale: 0.008,
     roughness: 0.62,
     metalness: 0.03,
   });
   const coatAccentMat = new THREE.MeshStandardMaterial({
     color: 0x14b8a6,
+    bumpMap: fabricBump,
+    bumpScale: 0.006,
     roughness: 0.58,
     metalness: 0.03,
   });
@@ -223,8 +269,10 @@ export function createKidAvatar(initialAppearance = {}) {
   const laceMat = makeMat(0xe7d8c1, { roughness: 0.82 });
   const hairBaseMat = new THREE.MeshStandardMaterial({
     color: 0x221f26,
-    roughness: 0.38,
-    metalness: 0.08,
+    bumpMap: hairBump,
+    bumpScale: 0.015,
+    roughness: 0.36,
+    metalness: 0.09,
   });
   const eyebrowMat = makeMat(0x221f26, { roughness: 0.58 });
 
@@ -526,7 +574,7 @@ export function createKidAvatar(initialAppearance = {}) {
     new THREE.Vector3(0, 0.116, 0.214),
     new THREE.Vector3(0.042, 0.132, 0.198),
   ]);
-  const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 14, 0.0082, 8, false), lipMat);
+  const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 14, 0.0062, 8, false), lipMat);
   headPivot.add(smile);
 
   // -------------------------------------------------------------------
@@ -786,6 +834,8 @@ export function createKidAvatar(initialAppearance = {}) {
     if (accId === 'knitBeanie') {
       const beanieMat = new THREE.MeshStandardMaterial({
         color: 0xe11d48,
+        bumpMap: fabricBump,
+        bumpScale: 0.012,
         roughness: 0.9,
       });
       const brimMat = furMat;

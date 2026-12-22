@@ -17,7 +17,7 @@ export function createSkyDomeMaterial(skyMode = 'day') {
     uniforms: {
       uTime: { value: 0 },
       uSkyFactor: { value: initialFactor },
-      uSunDir: { value: new THREE.Vector3(42, 34, 44).normalize() },
+      uSunDir: { value: new THREE.Vector3(44, 28, 42).normalize() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -184,6 +184,423 @@ export function createSkyDomeMaterial(skyMode = 'day') {
 }
 
 /**
+ * Generate a seamless tileable 256x256 tangent-space water normal map
+ * analytically from 5 periodic octaves of directional gravity & capillary waves.
+ * Used by THREE.Water for crisp animated surface ripples.
+ */
+export function createWaterNormalMap() {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+  const twoPi = Math.PI * 2;
+
+  // Periodic wave components: (freqX, freqY, amp, phase)
+  const waves = [
+    [2, 3, 0.34, 0.4],
+    [4, -3, 0.24, 1.7],
+    [-5, 6, 0.16, 2.9],
+    [9, 7, 0.095, 0.8],
+    [13, -11, 0.055, 4.2],
+    [-16, -9, 0.035, 5.1],
+  ];
+
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * twoPi;
+      let h = 0;
+      for (let i = 0; i < waves.length; i++) {
+        const w = waves[i];
+        h += Math.sin(nx * w[0] + ny * w[1] + w[3]) * w[2];
+        h += Math.cos(nx * w[1] - ny * w[0] + w[3] * 1.3) * (w[2] * 0.42);
+      }
+      heights[y * size + x] = h;
+    }
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  const strength = 2.6;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+
+      const dX = (heights[y * size + xp] - heights[y * size + xm]) * strength;
+      const dY = (heights[yp * size + x] - heights[ym * size + x]) * strength;
+      const len = Math.hypot(dX, dY, 1.0);
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(((-dX / len) * 0.5 + 0.5) * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(((-dY / len) * 0.5 + 0.5) * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(((1.0 / len) * 0.5 + 0.5) * 255)));
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Custom GLSL shader for the submerged riverbed of the Sanctuary Glacial Pond.
+ * Renders wet alpine slate-sand & smooth cobbles with animated dual-layer
+ * Voronoi sunlight caustics shimmering beneath the clear water.
+ */
+export function createRiverbedCausticsMaterial() {
+  return new THREE.ShaderMaterial({
+    name: 'UnicornRiverbedCausticsShader',
+    fog: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uSkyFactor: { value: 0 },
+      ...THREE.UniformsLib.fog,
+    },
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mvPosition = viewMatrix * worldPos;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform float uTime;
+      uniform float uSkyFactor;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      vec2 hash22(vec2 p) {
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return fract(sin(p) * 43758.5453);
+      }
+
+      float voronoi(vec2 p, float t) {
+        vec2 n = floor(p);
+        vec2 f = fract(p);
+        float md = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = hash22(n + g);
+            o = 0.5 + 0.45 * sin(t + 6.2831 * o);
+            vec2 r = g + o - f;
+            md = min(md, dot(r, r));
+          }
+        }
+        return sqrt(md);
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float distEdge = length((vUv - 0.5) * 2.0);
+        float depth = clamp(1.0 - distEdge, 0.0, 1.0);
+
+        // Wet alpine slate-sand & smooth submerged river cobble pattern
+        float pebble = voronoi(p * 3.1, 0.0);
+        float sandGrain = fract(sin(dot(floor(p * 18.0), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 shallowBed = vec3(0.24, 0.30, 0.34);
+        vec3 deepBed = vec3(0.05, 0.14, 0.19);
+        vec3 cobbleCol = mix(vec3(0.14, 0.19, 0.23), vec3(0.32, 0.36, 0.38), smoothstep(0.18, 0.72, pebble));
+        vec3 bed = mix(shallowBed, deepBed, smoothstep(0.05, 0.75, depth));
+        bed = mix(bed, cobbleCol, 0.45 + 0.15 * sandGrain);
+
+        // Dual-layer animated Voronoi sunlight caustics
+        float c1 = voronoi(p * 2.4 + vec2(uTime * 0.22, -uTime * 0.14), uTime * 1.15);
+        float c2 = voronoi(p * 3.2 - vec2(uTime * 0.16, uTime * 0.21) + 4.3, uTime * 0.92);
+        float caustic = pow(clamp(1.0 - abs(c1 - c2) * 1.65, 0.0, 1.0), 4.0) * 0.72
+                      + pow(smoothstep(0.32, 0.92, c1), 3.0) * 0.45;
+        vec3 causticDay = vec3(0.55, 0.94, 0.98);
+        vec3 causticTw = vec3(0.20, 0.68, 0.85);
+        vec3 causticCol = mix(causticDay, causticTw, uSkyFactor);
+
+        vec3 col = bed + causticCol * caustic * mix(0.68, 0.32, uSkyFactor) * (0.35 + 0.65 * depth);
+        gl_FragColor = vec4(col, 1.0);
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL shader for crystal-clear alpine pools (fountain basin, stable trough,
+ * glacier waterfall plunge pool, thermal spring) without extra planar reflection passes.
+ */
+export function createClearPoolWaterMaterial(options = {}) {
+  const shallowHex = options.shallowColor ?? 0x22c4d6;
+  const deepHex = options.deepColor ?? 0x0a536c;
+  const opacity = options.opacity ?? 0.82;
+  const causticStrength = options.causticStrength ?? 0.45;
+  const rippleScale = options.rippleScale ?? 2.8;
+
+  return new THREE.ShaderMaterial({
+    name: 'UnicornClearPoolWaterShader',
+    transparent: true,
+    depthWrite: false,
+    fog: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uSkyFactor: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(44, 28, 42).normalize() },
+      uShallowColor: { value: new THREE.Color(shallowHex) },
+      uDeepColor: { value: new THREE.Color(deepHex) },
+      uOpacity: { value: opacity },
+      uCausticStrength: { value: causticStrength },
+      uRippleScale: { value: rippleScale },
+      ...THREE.UniformsLib.fog,
+    },
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mvPosition = viewMatrix * worldPos;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform float uTime;
+      uniform float uSkyFactor;
+      uniform vec3 uSunDir;
+      uniform vec3 uShallowColor;
+      uniform vec3 uDeepColor;
+      uniform float uOpacity;
+      uniform float uCausticStrength;
+      uniform float uRippleScale;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+      }
+
+      float voronoi(vec2 p, float t) {
+        vec2 n = floor(p);
+        vec2 f = fract(p);
+        float md = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = vec2(hash21(n + g), hash21(n + g + 19.7));
+            o = 0.5 + 0.42 * sin(t + 6.2831 * o);
+            vec2 r = g + o - f;
+            md = min(md, dot(r, r));
+          }
+        }
+        return sqrt(md);
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz * uRippleScale;
+        float rimDist = length((vUv - 0.5) * 2.0);
+
+        // Multi-octave animated ripple normal
+        float nx = cos(p.x * 1.4 + uTime * 1.8) * 0.08
+                 + sin(p.y * 2.2 - uTime * 2.3) * 0.05
+                 + cos((p.x - p.y) * 3.1 + uTime * 2.9) * 0.03;
+        float nz = sin(p.y * 1.3 + uTime * 1.6) * 0.08
+                 + cos(p.x * 2.4 + uTime * 2.1) * 0.05
+                 + sin((p.x + p.y) * 2.9 - uTime * 2.6) * 0.03;
+        vec3 N = normalize(vec3(nx, 1.0, nz));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 R = reflect(-V, N);
+
+        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+        vec3 bodyCol = mix(uShallowColor, uDeepColor, smoothstep(0.0, 0.85, 1.0 - rimDist));
+        bodyCol = mix(bodyCol, bodyCol * vec3(0.45, 0.58, 0.82), uSkyFactor * 0.72);
+
+        // Underwater shimmering caustics
+        float c1 = voronoi(p * 1.15 + vec2(uTime * 0.25, -uTime * 0.18), uTime * 1.4);
+        float caustic = pow(smoothstep(0.36, 0.92, c1), 3.0) * uCausticStrength;
+        bodyCol += mix(vec3(0.60, 0.95, 1.0), vec3(0.30, 0.72, 0.92), uSkyFactor) * caustic;
+
+        // Sky reflection tint
+        vec3 skyDay = mix(vec3(0.95, 0.92, 0.84), vec3(0.30, 0.62, 0.90), clamp(R.y, 0.0, 1.0));
+        vec3 skyTw = mix(vec3(0.24, 0.22, 0.45), vec3(0.08, 0.16, 0.36), clamp(R.y, 0.0, 1.0));
+        vec3 col = mix(bodyCol, mix(skyDay, skyTw, uSkyFactor), fresnel * 0.72);
+
+        // Sparkling sun/moon specular highlight
+        vec3 L = normalize(mix(uSunDir, vec3(-0.42, 0.42, -0.80), uSkyFactor));
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), 160.0) * 1.4 + pow(max(dot(N, H), 0.0), 32.0) * 0.18;
+        col += mix(vec3(1.0, 0.95, 0.84), vec3(0.75, 0.90, 1.0), uSkyFactor) * spec;
+
+        // Subtle rim meniscus foam
+        float meniscus = smoothstep(0.84, 0.99, rimDist) * (0.45 + 0.55 * sin(atan(vUv.y - 0.5, vUv.x - 0.5) * 10.0 + uTime * 1.8));
+        col = mix(col, vec3(0.92, 0.97, 1.0), meniscus * 0.42);
+
+        gl_FragColor = vec4(col, clamp(uOpacity + fresnel * 0.16 + meniscus * 0.12, 0.0, 0.96));
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL shader for Glacier Falls — multi-speed turbulent white-water streaks,
+ * translucent aerated turquoise core, and frothy plunge spray at the base.
+ */
+export function createRealisticWaterfallMaterial() {
+  return new THREE.ShaderMaterial({
+    name: 'UnicornWaterfallShader',
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uSkyFactor: { value: 0 },
+      ...THREE.UniformsLib.fog,
+    },
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform float uTime;
+      uniform float uSkyFactor;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise2D(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        // Multi-speed vertical turbulent streaks scrolling downward
+        float n1 = noise2D(vec2(vUv.x * 12.0, vUv.y * 5.0 + uTime * 2.1));
+        float n2 = noise2D(vec2(vUv.x * 24.0 + 3.1, vUv.y * 9.0 + uTime * 3.4));
+        float n3 = noise2D(vec2(vUv.x * 6.0 - 1.7, vUv.y * 3.5 + uTime * 1.4));
+        float streak = n1 * 0.5 + n2 * 0.35 + n3 * 0.15;
+
+        // Aerated turquoise core transitioning to white foam streaks
+        vec3 coreDay = vec3(0.14, 0.62, 0.78);
+        vec3 coreTw = vec3(0.09, 0.34, 0.56);
+        vec3 col = mix(mix(coreDay, coreTw, uSkyFactor), vec3(0.92, 0.98, 1.0), smoothstep(0.46, 0.80, streak));
+
+        // Frothy plunge spray at the bottom (vUv.y < 0.22) and crest shimmer at top
+        float plunge = smoothstep(0.24, 0.0, vUv.y) * (0.65 + 0.35 * n2);
+        float crest = smoothstep(0.84, 1.0, vUv.y) * (0.55 + 0.45 * n1);
+        col = mix(col, vec3(0.95, 0.99, 1.0), clamp(plunge * 0.92 + crest * 0.55, 0.0, 1.0));
+
+        // Sunlit edge feathering
+        float edgeX = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+        float alpha = edgeX * clamp(0.68 + streak * 0.32 + plunge * 0.28, 0.0, 0.95);
+        gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL shader for subtle animated coastal surf foam lapping onto
+ * the island pebble shoreline over the reflective THREE.Water ocean.
+ */
+export function createShoreFoamMaterial() {
+  return new THREE.ShaderMaterial({
+    name: 'UnicornShoreFoamShader',
+    transparent: true,
+    depthWrite: false,
+    fog: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uSkyFactor: { value: 0 },
+      uShoreInner: { value: 46.5 },
+      uShoreOuter: { value: 56.5 },
+      ...THREE.UniformsLib.fog,
+    },
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mvPosition = viewMatrix * worldPos;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform float uTime;
+      uniform float uSkyFactor;
+      uniform float uShoreInner;
+      uniform float uShoreOuter;
+      varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(234.34, 435.345));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
+      float noise2D(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float r = length(p);
+        float n1 = noise2D(p * 0.34 + vec2(uTime * 0.14, -uTime * 0.11));
+        float n2 = noise2D(p * 1.05 - vec2(uTime * 0.24, uTime * 0.18));
+        float band = smoothstep(uShoreInner, uShoreInner + 2.5, r) * (1.0 - smoothstep(uShoreOuter - 3.2, uShoreOuter, r));
+        float wave = sin(r * 1.05 - uTime * 1.8 + n1 * 4.2) * 0.5 + 0.5;
+        float foam = smoothstep(0.45, 0.88, wave * (0.55 + 0.65 * n2)) * band;
+        vec3 col = mix(vec3(0.94, 0.98, 1.0), vec3(0.68, 0.82, 0.96), uSkyFactor);
+        gl_FragColor = vec4(col, foam * 0.68);
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
+/**
  * Stylized coastal inlet water shader with multi-octave animated ripples,
  * Fresnel sky reflection, sun/moon specular glints, and soft shoreline foam.
  */
@@ -196,7 +613,7 @@ export function createWaterMaterial() {
     uniforms: {
       uTime: { value: 0 },
       uSkyFactor: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(42, 34, 44).normalize() },
+      uSunDir: { value: new THREE.Vector3(44, 28, 42).normalize() },
       uShoreRadius: { value: 52.0 },
       ...THREE.UniformsLib.fog,
     },

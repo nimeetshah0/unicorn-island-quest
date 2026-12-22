@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createTerrainAndSky, getTerrainHeight } from './terrainAndSky.js';
 import { createBiomes } from './biomes.js';
 
-const SUN_POSITION = new THREE.Vector3(42, 34, 44);
+const SUN_POSITION = new THREE.Vector3(44, 28, 42);
 const SUN_DIR = SUN_POSITION.clone().normalize();
 
 /**
@@ -137,7 +137,7 @@ export function createSceneManager(hostEl) {
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   if (hostEl) {
@@ -183,7 +183,7 @@ export function createSceneManager(hostEl) {
   scene.add(rimLight);
 
   // 3) Sky-to-snowbounce hemisphere fill (cool alpine blue shadows)
-  const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x6b8fb8, 0.58);
+  const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x7399c2, 0.62);
   scene.add(hemiLight);
 
   // Cozy warm amber cabin hearth point light
@@ -296,13 +296,13 @@ export function createSceneManager(hostEl) {
     rimLight.intensity = 0.55 - currentSkyFactor * 0.1;
     hemiLight.color.lerpColors(dayHemiSky, twHemiSky, currentSkyFactor);
     hemiLight.groundColor.lerpColors(dayHemiGround, twHemiGround, currentSkyFactor);
-    hemiLight.intensity = 0.58 - currentSkyFactor * 0.22;
-    scene.environmentIntensity = 0.78 - currentSkyFactor * 0.42;
+    hemiLight.intensity = 0.62 - currentSkyFactor * 0.24;
+    scene.environmentIntensity = 0.82 - currentSkyFactor * 0.44;
     cabinLight.intensity = 1.4 + currentSkyFactor * 2.4 + Math.sin(internalElapsed * 5.2) * 0.18;
 
     // Update sky dome, water ripples, rainbow arch
     terrain.update(internalElapsed, currentSkyFactor);
-    biomes.update(internalElapsed, stepDt, unlockedBiomes);
+    biomes.update(internalElapsed, stepDt, unlockedBiomes, currentSkyFactor);
 
     // Update drifting snowfall
     if (!motionPaused) {

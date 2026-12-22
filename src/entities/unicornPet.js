@@ -21,6 +21,46 @@ const MANE_PALETTES = {
   crystalSilver: [0x64748b, 0x94a3b8, 0xcbd5e1, 0xf8fafc],
 };
 
+function createSilkHairTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 2) {
+    const v = 90 + Math.floor(Math.sin(y * 0.55) * 32 + Math.random() * 24);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(0, y, size, 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 3);
+  return tex;
+}
+
+function createCoatFurTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 104 + Math.floor(Math.random() * 54);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 1);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  return tex;
+}
+
 function getHex(id, list, fallback) {
   const found = findCatalogItem(id) || list?.find((i) => i.id === id);
   return found?.hex ?? fallback;
@@ -260,11 +300,15 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   group.add(bodyPivot);
 
   // Materials — luminous satin PBR coat, gleaming metallic hooves, glossy eyes
+  const coatBump = createCoatFurTexture();
+  const silkBump = createSilkHairTexture();
   const coatMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
+    bumpMap: coatBump,
+    bumpScale: 0.008,
     roughness: 0.42,
     metalness: 0.04,
-    envMapIntensity: 1.2,
+    envMapIntensity: 1.25,
   });
   const hoofMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
@@ -733,11 +777,13 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const palette = MANE_PALETTES[maneId] || MANE_PALETTES.rosePink;
     const mats = palette.map((hex) => new THREE.MeshStandardMaterial({
       color: hex,
-      roughness: maneId === 'crystalSilver' ? 0.22 : 0.36,
-      metalness: maneId === 'crystalSilver' ? 0.4 : 0.08,
+      bumpMap: silkBump,
+      bumpScale: 0.018,
+      roughness: maneId === 'crystalSilver' ? 0.22 : 0.34,
+      metalness: maneId === 'crystalSilver' ? 0.4 : 0.09,
       emissive: hex,
       emissiveIntensity: maneId === 'northernLights' || maneId === 'rainbowPrism' ? 0.2 : 0.05,
-      envMapIntensity: 1.2,
+      envMapIntensity: 1.25,
     }));
 
     // 10 silky tapered S-curve mane curls draping naturally along neck crest
