@@ -436,11 +436,70 @@ dialog[open] {
   font-size: 1.35rem;
 }
 
-/* Customizer drawer-style modal */
+/* Customizer drawer-style modal: true 3-zone flex column (no bleed-through) */
 #customizer-dialog {
   margin: auto 16px auto auto;
   width: min(460px, calc(100% - 24px));
+  height: calc(100dvh - 32px);
   max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  background: #ffffff;
+}
+
+#customizer-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#customizer-dialog::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#customizer-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.customizer-header-zone {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px 10px;
+  background: #ffffff;
+  border-bottom: 1.5px solid var(--border);
+}
+
+.customizer-scroll-zone {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px 16px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  background: #ffffff;
+}
+
+.customizer-footer-zone {
+  flex: 0 0 auto;
+  padding: 10px 18px 14px;
+  background: #ffffff;
+  border-top: 1.5px solid var(--border);
+}
+
+.customizer-preview-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fdf4ff;
+  border: 2px solid var(--accent-2);
 }
 
 .swatch-grid {
@@ -477,19 +536,6 @@ dialog[open] {
   border-style: dashed;
   background: #fdf4ff;
   box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.42);
-}
-
-.customizer-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  display: grid;
-  gap: 8px;
-  background: #ffffff;
-  margin: -20px -22px 0;
-  padding: 16px 22px 10px;
-  border-bottom: 1.5px solid var(--border);
-  box-shadow: 0 4px 14px rgba(30, 27, 75, 0.08);
 }
 
 .swatch-dot {

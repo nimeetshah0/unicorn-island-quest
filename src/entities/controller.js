@@ -1137,7 +1137,7 @@ export function createWorldController(opts = {}) {
           unicorn_overview: { who: 'unicorn', dist: 3.1, targetY: 0.90, camLift: 0.26, starYaw: 0.85 },
           unicorn_horn: { who: 'unicorn', dist: 2.05, targetY: 1.36, camLift: 0.22, starYaw: 0.55, fwd: 0.44 },
           unicorn_mane: { who: 'unicorn', dist: 2.65, targetY: 1.05, camLift: 0.24, starYaw: 1.15 },
-          unicorn_tattoo: { who: 'unicorn', dist: 1.95, targetY: 0.86, camLift: 0.10, starYaw: 1.50, fwd: -0.30 },
+          unicorn_tattoo: { who: 'unicorn', dist: 2.55, targetY: 0.90, camLift: 0.14, starYaw: 1.52, fwd: 0.0 },
           unicorn_hooves: { who: 'unicorn', dist: 2.3, targetY: 0.42, camLift: 0.18, starYaw: 1.12 },
         };
         const preset = STUDIO_PRESETS[studioFocus];

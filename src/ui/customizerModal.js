@@ -169,9 +169,9 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     const canAfford = state.gems >= item.unlockCost;
     const buyBtn = el('button', {
       type: 'button',
-      className: canAfford ? 'ui-btn ui-btn-primary' : 'ui-btn',
+      className: canAfford ? 'ui-btn ui-btn-primary ui-btn-sm' : 'ui-btn ui-btn-sm',
       disabled: !canAfford,
-      style: canAfford ? undefined : { opacity: '0.65' },
+      style: canAfford ? { minHeight: '40px', padding: '0 12px', fontSize: '0.82rem' } : { opacity: '0.65', minHeight: '40px', padding: '0 12px', fontSize: '0.82rem' },
       text: canAfford
         ? `🔓 Buy (${item.unlockCost} ✨)`
         : `Need ${item.unlockCost - state.gems} more ✨`,
@@ -189,8 +189,9 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
 
     const questBtn = el('button', {
       type: 'button',
-      className: 'ui-btn ui-btn-teal',
-      text: '🎯 Solve 1 Quest to Unlock!',
+      className: 'ui-btn ui-btn-teal ui-btn-sm',
+      style: { minHeight: '40px', padding: '0 12px', fontSize: '0.82rem' },
+      text: '🎯 Solve 1 Quest!',
     });
     questBtn.addEventListener('click', () => {
       playSound('tap');
@@ -214,16 +215,16 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       render();
     });
 
-    return el('div', { className: 'parent-card', style: { borderColor: 'var(--accent-2)', gap: '8px', padding: '10px 12px' } }, [
-      el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
+    return el('div', { className: 'customizer-preview-card' }, [
+      el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
         el('span', {
           className: 'swatch-dot',
-          style: { backgroundColor: item.color, width: '28px', height: '28px', flexShrink: '0' },
+          style: { backgroundColor: item.color, width: '24px', height: '24px', flexShrink: '0' },
           'aria-hidden': 'true',
         }),
         el('div', { style: { flex: '1', minWidth: '0' } }, [
-          el('div', { style: { fontWeight: '800', fontSize: '0.94rem' }, text: `👀 Previewing 🔒 ${item.emoji} ${item.name}` }),
-          el('div', { style: { fontSize: '0.78rem', color: 'var(--ink-muted)' }, text: item.desc }),
+          el('div', { style: { fontWeight: '800', fontSize: '0.9rem', lineHeight: '1.2' }, text: `👀 Previewing 🔒 ${item.emoji} ${item.name}` }),
+          el('div', { style: { fontSize: '0.75rem', color: 'var(--ink-muted)', lineHeight: '1.2' }, text: item.desc }),
         ]),
       ]),
       el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } }, [buyBtn, questBtn, clearBtn]),
@@ -290,10 +291,8 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
 
   function render() {
     if (!bodyEl) return;
-    const prevDialogScrollTop = dialogEl ? dialogEl.scrollTop : 0;
-    const prevBodyScrollTop = bodyEl.scrollTop;
-    const prevInner = bodyEl.querySelector('.dialog-inner');
-    const prevInnerScrollTop = prevInner ? prevInner.scrollTop : 0;
+    const prevScrollZone = bodyEl.querySelector('.customizer-scroll-zone');
+    const prevScrollTop = prevScrollZone ? prevScrollZone.scrollTop : 0;
 
     const state = getState();
     bodyEl.textContent = '';
@@ -364,7 +363,7 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     });
 
     lockedPanelEl = null;
-    const stickyChildren = [header, tabRow, feedbackEl];
+    const headerChildren = [header, tabRow, feedbackEl];
     if (selectedLockedItem && selectedLockedItem.target === activeTab) {
       lockedPanelEl = renderLockedPanel(
         selectedLockedItem.target,
@@ -372,14 +371,15 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
         selectedLockedItem.item,
         state
       );
-      stickyChildren.push(lockedPanelEl);
+      headerChildren.push(lockedPanelEl);
     }
-    const stickyTop = el('div', { className: 'customizer-sticky' }, stickyChildren);
-    const innerChildren = [stickyTop];
+    const headerZone = el('div', { className: 'customizer-header-zone' }, headerChildren);
 
+    const scrollChildren = [];
     for (const sec of sections) {
-      innerChildren.push(renderSection(activeTab, sec, state));
+      scrollChildren.push(renderSection(activeTab, sec, state));
     }
+    const scrollZone = el('div', { className: 'customizer-scroll-zone' }, scrollChildren);
 
     const doneBtn = el('button', {
       type: 'button',
@@ -391,14 +391,13 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       playSound('tap');
       close();
     });
-    innerChildren.push(doneBtn);
+    const footerZone = el('div', { className: 'customizer-footer-zone' }, [doneBtn]);
 
-    const inner = el('div', { className: 'dialog-inner' }, innerChildren);
-    bodyEl.appendChild(inner);
+    bodyEl.appendChild(headerZone);
+    bodyEl.appendChild(scrollZone);
+    bodyEl.appendChild(footerZone);
 
-    if (dialogEl) dialogEl.scrollTop = prevDialogScrollTop;
-    bodyEl.scrollTop = prevBodyScrollTop;
-    inner.scrollTop = prevInnerScrollTop;
+    scrollZone.scrollTop = prevScrollTop;
   }
 
   function open(tab = 'avatar') {

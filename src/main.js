@@ -1056,6 +1056,7 @@ function bootstrap() {
       playerYaw: ctrl.playerYaw,
       isMoving: ctrl.studioMode ? false : ctrl.isMoving,
       isRiding: ctrl.isRiding,
+      studioMode: ctrl.studioMode,
       getTerrainHeight: sceneManager.getTerrainHeight,
       colliders: sceneManager.biomes.colliders,
       resolveCollisions: controller.resolveCollisions,

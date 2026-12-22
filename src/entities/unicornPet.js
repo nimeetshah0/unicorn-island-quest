@@ -67,19 +67,20 @@ function createTattooTexture(tattooId) {
   if (!tattooId || tattooId === 'none' || typeof document === 'undefined') return null;
   if (_tattooTextureCache.has(tattooId)) return _tattooTextureCache.get(tattooId);
 
-  const size = 256;
+  const W = 512;
+  const H = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.clearRect(0, 0, size, size);
-  const cx = size / 2;
-  const cy = size / 2;
+  ctx.clearRect(0, 0, W, H);
+  const cx = W / 2;
+  const cy = H / 2;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  function drawStar(x, y, spikes, outerR, innerR, fill, stroke, lw = 6) {
+  function drawStar(x, y, spikes, outerR, innerR, fill, stroke, lw = 5) {
     ctx.beginPath();
     for (let i = 0; i < spikes * 2; i++) {
       const r = i % 2 === 0 ? outerR : innerR;
@@ -99,107 +100,123 @@ function createTattooTexture(tattooId) {
     }
   }
 
-  if (tattooId === 'starBurst') {
-    // Soft radiant halo
-    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 92);
-    grad.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
-    grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 92, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Shooting tail streaks
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#f472b6';
-    ctx.beginPath();
-    ctx.moveTo(cx - 82, cy + 56);
-    ctx.quadraticCurveTo(cx - 42, cy + 30, cx - 10, cy + 6);
-    ctx.stroke();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.moveTo(cx - 72, cy + 72);
-    ctx.quadraticCurveTo(cx - 34, cy + 44, cx - 2, cy + 16);
-    ctx.stroke();
-
-    drawStar(cx + 8, cy - 6, 5, 58, 26, '#fbbf24', '#7c2d12', 8);
-    drawStar(cx + 8, cy - 6, 5, 32, 14, '#fef08a', null);
-    drawStar(cx - 56, cy - 44, 4, 18, 6, '#38bdf8', '#1e3a8a', 4);
-    drawStar(cx + 66, cy + 46, 4, 16, 5, '#ec4899', '#831843', 4);
-  } else if (tattooId === 'rainbowHeart') {
-    // Miniature rainbow arc behind heart
-    const arcCols = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
-    arcCols.forEach((col, i) => {
+  function drawRibbon(yOff, amp, col, lw = 12, darkBorder = null) {
+    if (darkBorder) {
       ctx.beginPath();
-      ctx.arc(cx, cy + 16, 86 - i * 8, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.moveTo(26, cy + yOff + amp);
+      ctx.bezierCurveTo(160, cy + yOff - amp * 1.6, 352, cy + yOff + amp * 1.6, 486, cy + yOff - amp * 0.7);
+      ctx.strokeStyle = darkBorder;
+      ctx.lineWidth = lw + 8;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(26, cy + yOff + amp);
+    ctx.bezierCurveTo(160, cy + yOff - amp * 1.6, 352, cy + yOff + amp * 1.6, 486, cy + yOff - amp * 0.7);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+
+  if (tattooId === 'starBurst') {
+    // Full-body sweeping shooting-star ribbons from hip -> barrel -> shoulder
+    drawRibbon(24, 34, '#ec4899', 14, '#500724');
+    drawRibbon(0, 26, '#38bdf8', 12, '#0c4a6e');
+    drawRibbon(-24, 22, '#fbbf24', 10, '#78350f');
+
+    drawStar(105, cy - 18, 4, 28, 10, '#fde047', '#78350f', 5);
+    drawStar(cx, cy, 5, 62, 27, '#fbbf24', '#7c2d12', 8);
+    drawStar(cx, cy, 5, 34, 15, '#fef08a', null);
+    drawStar(396, cy - 12, 5, 34, 15, '#f472b6', '#831843', 5);
+    drawStar(446, cy + 28, 4, 20, 7, '#38bdf8', '#0c4a6e', 4);
+    drawStar(64, cy + 36, 4, 18, 6, '#a855f7', '#2e1065', 4);
+  } else if (tattooId === 'rainbowHeart') {
+    // Sweeping full-body rainbow arc stream
+    const cols = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+    cols.forEach((col, i) => {
+      const yo = -35 + i * 14;
+      ctx.beginPath();
+      ctx.moveTo(28, cy + yo + 18);
+      ctx.bezierCurveTo(170, cy + yo - 38, 342, cy + yo + 38, 484, cy + yo - 16);
       ctx.strokeStyle = col;
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 12;
       ctx.stroke();
     });
-    // Bold pink heart
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + 74);
-    ctx.bezierCurveTo(cx - 84, cy + 20, cx - 80, cy - 52, cx, cy - 16);
-    ctx.bezierCurveTo(cx + 80, cy - 52, cx + 84, cy + 20, cx, cy + 74);
-    ctx.closePath();
-    const hg = ctx.createLinearGradient(cx, cy - 40, cx, cy + 74);
-    hg.addColorStop(0, '#f9a8d4');
-    hg.addColorStop(0.5, '#ec4899');
-    hg.addColorStop(1, '#be185d');
-    ctx.fillStyle = hg;
-    ctx.fill();
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = '#500724';
-    ctx.stroke();
-    // Inner shine
-    ctx.beginPath();
-    ctx.arc(cx - 26, cy - 14, 11, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.fill();
-  } else if (tattooId === 'crystalSnowflake') {
-    const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 90);
-    grad.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
-    grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 90, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (let i = 0; i < 6; i++) {
+    // Centerpiece heart
+    function drawHeart(hx, hy, sc) {
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate((i * Math.PI) / 3);
-      ctx.strokeStyle = '#0c4a6e';
-      ctx.lineWidth = 18;
+      ctx.translate(hx, hy);
+      ctx.scale(sc, sc);
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -76);
-      ctx.moveTo(0, -48);
-      ctx.lineTo(-22, -62);
-      ctx.moveTo(0, -48);
-      ctx.lineTo(22, -62);
+      ctx.moveTo(0, 62);
+      ctx.bezierCurveTo(-76, 16, -72, -48, 0, -14);
+      ctx.bezierCurveTo(72, -48, 76, 16, 0, 62);
+      ctx.closePath();
+      const hg = ctx.createLinearGradient(0, -34, 0, 62);
+      hg.addColorStop(0, '#f9a8d4');
+      hg.addColorStop(0.5, '#ec4899');
+      hg.addColorStop(1, '#be185d');
+      ctx.fillStyle = hg;
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#500724';
       ctx.stroke();
-
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 9;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#f0f9ff';
-      ctx.lineWidth = 4;
-      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-22, -12, 10, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fill();
       ctx.restore();
     }
-    drawStar(cx, cy, 6, 22, 11, '#fde047', '#0c4a6e', 5);
+    drawHeart(102, cy + 8, 0.54);
+    drawHeart(cx, cy - 2, 1.0);
+    drawHeart(410, cy - 8, 0.54);
+    drawStar(166, cy - 46, 4, 16, 5, '#fef08a', '#78350f', 4);
+    drawStar(346, cy + 44, 4, 16, 5, '#fef08a', '#78350f', 4);
+  } else if (tattooId === 'crystalSnowflake') {
+    drawRibbon(14, 28, '#0284c7', 12, '#082f49');
+    drawRibbon(-16, 26, '#7dd3fc', 10, '#0c4a6e');
+
+    function drawFlake(fx, fy, armLen, lwScale) {
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate((i * Math.PI) / 3);
+        ctx.strokeStyle = '#0c4a6e';
+        ctx.lineWidth = 14 * lwScale;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -armLen);
+        ctx.moveTo(0, -armLen * 0.62);
+        ctx.lineTo(-armLen * 0.28, -armLen * 0.82);
+        ctx.moveTo(0, -armLen * 0.62);
+        ctx.lineTo(armLen * 0.28, -armLen * 0.82);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 7 * lwScale;
+        ctx.stroke();
+        ctx.strokeStyle = '#f0f9ff';
+        ctx.lineWidth = 3 * lwScale;
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawStar(fx, fy, 6, 18 * lwScale, 9 * lwScale, '#fde047', '#0c4a6e', 4);
+    }
+    drawFlake(108, cy + 4, 44, 0.72);
+    drawFlake(cx, cy, 68, 1.0);
+    drawFlake(404, cy - 6, 44, 0.72);
   } else if (tattooId === 'moonCrescent') {
+    drawRibbon(16, 30, '#6d28d9', 14, '#2e1065');
+    drawRibbon(-12, 26, '#c4b5fd', 10, '#2e1065');
+
+    // Centerpiece crescent moon
     ctx.save();
-    ctx.translate(cx - 6, cy + 4);
+    ctx.translate(cx - 8, cy + 2);
     ctx.beginPath();
-    ctx.arc(0, 0, 68, Math.PI * 0.28, Math.PI * 1.72, false);
-    ctx.arc(28, -8, 52, Math.PI * 1.56, Math.PI * 0.44, true);
+    ctx.arc(0, 0, 62, Math.PI * 0.26, Math.PI * 1.74, false);
+    ctx.arc(26, -8, 48, Math.PI * 1.56, Math.PI * 0.44, true);
     ctx.closePath();
-    const mg = ctx.createLinearGradient(-50, -60, 40, 60);
-    mg.addColorStop(0, '#e9d5ff');
+    const mg = ctx.createLinearGradient(-46, -54, 36, 56);
+    mg.addColorStop(0, '#f3e8ff');
     mg.addColorStop(0.55, '#8b5cf6');
     mg.addColorStop(1, '#4c1d95');
     ctx.fillStyle = mg;
@@ -208,104 +225,140 @@ function createTattooTexture(tattooId) {
     ctx.strokeStyle = '#2e1065';
     ctx.stroke();
     ctx.restore();
-    drawStar(cx + 38, cy - 34, 4, 24, 8, '#fde047', '#78350f', 5);
-    drawStar(cx + 58, cy + 16, 4, 15, 5, '#7dd3fc', '#1e3a8a', 4);
-    drawStar(cx - 4, cy + 56, 4, 14, 5, '#f9a8d4', '#831843', 4);
+
+    drawStar(86, cy - 22, 4, 24, 9, '#fde047', '#78350f', 4);
+    drawStar(150, cy + 28, 4, 18, 6, '#7dd3fc', '#1e3a8a', 4);
+    drawStar(366, cy - 28, 4, 28, 10, '#fde047', '#78350f', 5);
+    drawStar(430, cy + 20, 4, 20, 7, '#f9a8d4', '#831843', 4);
   } else if (tattooId === 'mapleLeaf') {
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 82);
-    ctx.lineTo(cx + 18, cy - 42);
-    ctx.lineTo(cx + 42, cy - 52);
-    ctx.lineTo(cx + 32, cy - 16);
-    ctx.lineTo(cx + 76, cy - 12);
-    ctx.lineTo(cx + 58, cy + 16);
-    ctx.lineTo(cx + 68, cy + 32);
-    ctx.lineTo(cx + 18, cy + 38);
-    ctx.lineTo(cx + 10, cy + 62);
-    ctx.lineTo(cx + 8, cy + 82);
-    ctx.lineTo(cx - 8, cy + 82);
-    ctx.lineTo(cx - 10, cy + 62);
-    ctx.lineTo(cx - 18, cy + 38);
-    ctx.lineTo(cx - 68, cy + 32);
-    ctx.lineTo(cx - 58, cy + 16);
-    ctx.lineTo(cx - 76, cy - 12);
-    ctx.lineTo(cx - 32, cy - 16);
-    ctx.lineTo(cx - 42, cy - 52);
-    ctx.lineTo(cx - 18, cy - 42);
-    ctx.closePath();
-    const lg = ctx.createLinearGradient(cx, cy - 82, cx, cy + 82);
-    lg.addColorStop(0, '#f87171');
-    lg.addColorStop(0.5, '#dc2626');
-    lg.addColorStop(1, '#991b1b');
-    ctx.fillStyle = lg;
-    ctx.fill();
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = '#fef08a';
-    ctx.stroke();
-    drawStar(cx - 54, cy - 58, 4, 15, 5, '#fde047', '#991b1b', 4);
-    drawStar(cx + 56, cy - 52, 4, 13, 4, '#fde047', '#991b1b', 4);
-  } else if (tattooId === 'lightningBolt') {
-    ctx.beginPath();
-    ctx.moveTo(cx + 18, cy - 84);
-    ctx.lineTo(cx - 48, cy + 6);
-    ctx.lineTo(cx - 2, cy + 6);
-    ctx.lineTo(cx - 22, cy + 84);
-    ctx.lineTo(cx + 52, cy - 12);
-    ctx.lineTo(cx + 4, cy - 12);
-    ctx.closePath();
-    const bg = ctx.createLinearGradient(cx - 40, cy - 80, cx + 40, cy + 80);
-    bg.addColorStop(0, '#fef08a');
-    bg.addColorStop(0.5, '#facc15');
-    bg.addColorStop(1, '#06b6d4');
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = '#1e1b4b';
-    ctx.stroke();
-    drawStar(cx + 52, cy - 52, 4, 16, 5, '#38bdf8', '#1e1b4b', 4);
-    drawStar(cx - 56, cy + 50, 4, 14, 5, '#ec4899', '#1e1b4b', 4);
-  } else if (tattooId === 'auroraButterfly') {
-    function wing(dir) {
-      // Upper wing
+    drawRibbon(18, 28, '#dc2626', 14, '#7f1d1d');
+    drawRibbon(-16, 26, '#fde047', 10, '#991b1b');
+
+    function drawLeaf(lx, ly, sc) {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.scale(sc, sc);
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 8);
-      ctx.bezierCurveTo(cx + dir * 32, cy - 86, cx + dir * 94, cy - 56, cx + dir * 72, cy + 2);
-      ctx.bezierCurveTo(cx + dir * 56, cy + 22, cx + dir * 20, cy + 16, cx, cy + 8);
+      ctx.moveTo(0, -76);
+      ctx.lineTo(16, -38);
+      ctx.lineTo(38, -48);
+      ctx.lineTo(28, -14);
+      ctx.lineTo(70, -10);
+      ctx.lineTo(54, 14);
+      ctx.lineTo(62, 28);
+      ctx.lineTo(16, 34);
+      ctx.lineTo(8, 56);
+      ctx.lineTo(6, 74);
+      ctx.lineTo(-6, 74);
+      ctx.lineTo(-8, 56);
+      ctx.lineTo(-16, 34);
+      ctx.lineTo(-62, 28);
+      ctx.lineTo(-54, 14);
+      ctx.lineTo(-70, -10);
+      ctx.lineTo(-28, -14);
+      ctx.lineTo(-38, -48);
+      ctx.lineTo(-16, -38);
       ctx.closePath();
-      const wg = ctx.createLinearGradient(cx, cy - 72, cx + dir * 78, cy + 10);
-      wg.addColorStop(0, '#2dd4bf');
-      wg.addColorStop(0.5, '#8b5cf6');
-      wg.addColorStop(1, '#ec4899');
-      ctx.fillStyle = wg;
+      const lg = ctx.createLinearGradient(0, -76, 0, 74);
+      lg.addColorStop(0, '#f87171');
+      lg.addColorStop(0.5, '#dc2626');
+      lg.addColorStop(1, '#991b1b');
+      ctx.fillStyle = lg;
       ctx.fill();
       ctx.lineWidth = 7;
+      ctx.strokeStyle = '#fef08a';
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawLeaf(106, cy + 4, 0.62);
+    drawLeaf(cx, cy, 0.96);
+    drawLeaf(406, cy - 4, 0.62);
+  } else if (tattooId === 'lightningBolt') {
+    drawRibbon(20, 26, '#0ea5e9', 14, '#0c4a6e');
+    drawRibbon(-18, 26, '#facc15', 14, '#1e1b4b');
+
+    function drawBolt(bx, by, sc) {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(sc, sc);
+      ctx.beginPath();
+      ctx.moveTo(16, -74);
+      ctx.lineTo(-42, 6);
+      ctx.lineTo(-2, 6);
+      ctx.lineTo(-20, 74);
+      ctx.lineTo(46, -12);
+      ctx.lineTo(4, -12);
+      ctx.closePath();
+      const bg = ctx.createLinearGradient(-34, -70, 34, 70);
+      bg.addColorStop(0, '#fef08a');
+      bg.addColorStop(0.5, '#facc15');
+      bg.addColorStop(1, '#06b6d4');
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 8;
       ctx.strokeStyle = '#1e1b4b';
       ctx.stroke();
-
-      // Lower wing
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + 8);
-      ctx.bezierCurveTo(cx + dir * 52, cy + 10, cx + dir * 64, cy + 68, cx + dir * 18, cy + 72);
-      ctx.bezierCurveTo(cx + dir * 6, cy + 72, cx + dir * 2, cy + 44, cx, cy + 22);
-      ctx.closePath();
-      ctx.fillStyle = '#38bdf8';
-      ctx.fill();
-      ctx.stroke();
-
-      // Bright wing spots
-      ctx.beginPath();
-      ctx.arc(cx + dir * 42, cy - 26, 9, 0, Math.PI * 2);
-      ctx.fillStyle = '#fef08a';
-      ctx.fill();
+      ctx.restore();
     }
-    wing(-1);
-    wing(1);
-    // Body
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 8, 9, 44, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#1e1b4b';
-    ctx.fill();
-    drawStar(cx, cy - 42, 4, 14, 5, '#fde047', '#1e1b4b', 3);
+    drawBolt(108, cy + 6, 0.62);
+    drawBolt(cx, cy, 1.02);
+    drawBolt(404, cy - 6, 0.62);
+    drawStar(178, cy - 48, 4, 18, 6, '#38bdf8', '#1e1b4b', 4);
+    drawStar(336, cy + 48, 4, 18, 6, '#ec4899', '#1e1b4b', 4);
+  } else if (tattooId === 'auroraButterfly') {
+    // Sweeping Northern Lights ribbons connecting hip, barrel & shoulder
+    drawRibbon(22, 34, '#2dd4bf', 15, '#134e4a');
+    drawRibbon(-6, 30, '#8b5cf6', 14, '#2e1065');
+    drawRibbon(-28, 24, '#ec4899', 11, '#831843');
+
+    function drawButterfly(bx, by, sc) {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(sc, sc);
+      function wing(dir) {
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.bezierCurveTo(dir * 28, -74, dir * 82, -48, dir * 64, 2);
+        ctx.bezierCurveTo(dir * 50, 20, dir * 18, 14, 0, 6);
+        ctx.closePath();
+        const wg = ctx.createLinearGradient(0, -64, dir * 68, 8);
+        wg.addColorStop(0, '#2dd4bf');
+        wg.addColorStop(0.5, '#8b5cf6');
+        wg.addColorStop(1, '#ec4899');
+        ctx.fillStyle = wg;
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#1e1b4b';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.bezierCurveTo(dir * 46, 8, dir * 56, 58, dir * 16, 62);
+        ctx.bezierCurveTo(dir * 5, 62, dir * 2, 38, 0, 18);
+        ctx.closePath();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(dir * 36, -22, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+      }
+      wing(-1);
+      wing(1);
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 8, 38, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fill();
+      drawStar(0, -36, 4, 13, 5, '#fde047', '#1e1b4b', 3);
+      ctx.restore();
+    }
+    drawButterfly(104, cy + 6, 0.62);
+    drawButterfly(cx, cy - 4, 1.05);
+    drawButterfly(410, cy - 10, 0.62);
+    drawStar(182, cy - 54, 4, 14, 5, '#fde047', '#1e1b4b', 3);
+    drawStar(330, cy + 52, 4, 14, 5, '#7dd3fc', '#1e1b4b', 3);
   } else {
     return null;
   }
@@ -659,11 +712,36 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   croup.castShadow = true;
   bodyPivot.add(croup);
 
-  // Curved flank tattoo container hugging Starlight's croup on both sides
+  // Full-body curved flank tattoo shells hugging Starlight's ENTIRE torso (rump -> barrel -> shoulder)
   const tattooContainer = new THREE.Group();
   bodyPivot.add(tattooContainer);
-  const tattooRightGeo = new THREE.SphereGeometry(0.264, 18, 14, Math.PI - 0.50, 1.00, Math.PI * 0.46 - 0.42, 0.84);
-  const tattooLeftGeo = new THREE.SphereGeometry(0.264, 18, 14, -0.50, 1.00, Math.PI * 0.46 - 0.42, 0.84);
+  const tattooProfile = [
+    new THREE.Vector2(0.18, -0.49),
+    new THREE.Vector2(0.258, -0.43),
+    new THREE.Vector2(0.292, -0.30),
+    new THREE.Vector2(0.274, -0.14),
+    new THREE.Vector2(0.254, 0.02),
+    new THREE.Vector2(0.274, 0.18),
+    new THREE.Vector2(0.302, 0.31),
+    new THREE.Vector2(0.270, 0.43),
+    new THREE.Vector2(0.18, 0.48),
+  ];
+
+  function makeFullBodyTattooShell(phiStart, phiLength, flipV) {
+    const geo = new THREE.LatheGeometry(tattooProfile, 22, phiStart, phiLength);
+    geo.rotateX(Math.PI / 2);
+    const uvAttr = geo.getAttribute('uv');
+    for (let i = 0; i < uvAttr.count; i++) {
+      const origU = uvAttr.getX(i);
+      const origV = uvAttr.getY(i);
+      uvAttr.setXY(i, origV, flipV ? 1 - origU : origU);
+    }
+    uvAttr.needsUpdate = true;
+    return geo;
+  }
+
+  const tattooLeftGeo = makeFullBodyTattooShell(Math.PI * 0.28, Math.PI * 0.54, false);
+  const tattooRightGeo = makeFullBodyTattooShell(Math.PI * 1.18, Math.PI * 0.54, true);
   let activeTattooMat = null;
 
   function buildTattoo(tattooId) {
@@ -680,7 +758,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       map: tex,
       emissiveMap: tex,
       emissive: 0xffffff,
-      emissiveIntensity: 0.24,
+      emissiveIntensity: 0.26,
       transparent: true,
       alphaTest: 0.04,
       depthWrite: false,
@@ -691,11 +769,11 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       side: THREE.DoubleSide,
     });
     const rMesh = new THREE.Mesh(tattooRightGeo, activeTattooMat);
-    rMesh.position.set(0, 0.055, -0.32);
-    rMesh.scale.set(0.95, 0.94, 0.96);
+    rMesh.position.set(0, 0.024, 0);
+    rMesh.scale.set(0.95, 1.015, 1.005);
     const lMesh = new THREE.Mesh(tattooLeftGeo, activeTattooMat);
-    lMesh.position.set(0, 0.055, -0.32);
-    lMesh.scale.set(0.95, 0.94, 0.96);
+    lMesh.position.set(0, 0.024, 0);
+    lMesh.scale.set(0.95, 1.015, 1.005);
     tattooContainer.add(rMesh, lMesh);
   }
 
@@ -1352,6 +1430,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       playerYaw = 0,
       isMoving = false,
       isRiding = false,
+      studioMode = false,
       getTerrainHeight = () => 0,
       activeApple = null,
       onEatApple = null,
@@ -1438,10 +1517,12 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       stateTimer = 0;
     }
 
-    if (isMoving) {
+    if (studioMode && state === 'graze') {
+      setState('follow');
+    } else if (isMoving) {
       idleStillTime = 0;
       if (state === 'graze') setState('follow');
-    } else if (state === 'follow') {
+    } else if (state === 'follow' && !studioMode) {
       idleStillTime += dt;
       if (idleStillTime > 2.5) {
         setState('graze');
