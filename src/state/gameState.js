@@ -43,6 +43,8 @@ function createDefaultState() {
       completedChapters: [],
       introSeen: false,
       finaleCompleted: false,
+      seenBriefings: [],
+      clearedShrines: [],
     },
     care: {
       hunger: 75,
@@ -127,6 +129,12 @@ function mergeWithDefaults(parsed) {
         : [],
       introSeen: Boolean(parsed.story?.introSeen),
       finaleCompleted: Boolean(parsed.story?.finaleCompleted),
+      seenBriefings: Array.isArray(parsed.story?.seenBriefings)
+        ? [...new Set(parsed.story.seenBriefings)]
+        : [],
+      clearedShrines: Array.isArray(parsed.story?.clearedShrines)
+        ? [...new Set(parsed.story.clearedShrines)]
+        : [],
     },
     care: {
       hunger: clamp100(parsed.care?.hunger ?? def.care.hunger),
@@ -583,6 +591,42 @@ export function markStoryIntroSeen() {
   _state.story.introSeen = true;
   notify('story-intro');
   return true;
+}
+
+const MAIN_SHRINE_IDS = new Set(['meadow', 'woods', 'glacier', 'tinker', 'glade', 'summit']);
+
+export function hasSeenBriefing(id) {
+  if (!id) return false;
+  return Boolean(_state.story?.seenBriefings?.includes(id));
+}
+
+export function markBriefingSeen(id) {
+  if (!id) return false;
+  if (!_state.story) _state.story = createDefaultState().story;
+  if (!Array.isArray(_state.story.seenBriefings)) _state.story.seenBriefings = [];
+  if (_state.story.seenBriefings.includes(id)) return false;
+  _state.story.seenBriefings.push(id);
+  notify('story-briefing');
+  return true;
+}
+
+export function hasClearedShrine(biomeId) {
+  if (!biomeId) return false;
+  return Boolean(_state.story?.clearedShrines?.includes(biomeId));
+}
+
+export function markShrineCleared(biomeId, bonusGems = 10) {
+  if (!MAIN_SHRINE_IDS.has(biomeId)) return { newlyCleared: false, bonusGems: 0 };
+  if (!_state.story) _state.story = createDefaultState().story;
+  if (!Array.isArray(_state.story.clearedShrines)) _state.story.clearedShrines = [];
+  if (_state.story.clearedShrines.includes(biomeId)) {
+    return { newlyCleared: false, bonusGems: 0 };
+  }
+  _state.story.clearedShrines.push(biomeId);
+  const bonus = Math.max(0, Math.round(Number(bonusGems) || 0));
+  _state.gems += bonus;
+  notify('shrine-clear');
+  return { newlyCleared: true, bonusGems: bonus };
 }
 
 export function completeStoryChapter(chapterId, rewardGems = 20, rewardItemId = null, { silent = false } = {}) {

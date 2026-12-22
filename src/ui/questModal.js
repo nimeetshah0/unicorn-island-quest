@@ -3,9 +3,20 @@
    Supports math, word, science, and world via getRandomQuest().
    ===================================================================== */
 
-import { BIOMES } from '../data/catalog.js';
+import { BIOMES, getAllCatalogItems } from '../data/catalog.js';
+import { MISSION_BRIEFINGS, getStoryChapterForMission } from '../data/story.js';
 import { getRandomQuest } from '../data/curriculum.js';
-import { getState, awardQuestWin, completeBondMission, unlockBiome, getBondLevel } from '../state/gameState.js';
+import {
+  getState,
+  awardQuestWin,
+  completeBondMission,
+  unlockBiome,
+  getBondLevel,
+  isBiomeUnlocked,
+  isItemUnlocked,
+  hasClearedShrine,
+  markShrineCleared,
+} from '../state/gameState.js';
 import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -119,6 +130,9 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     const targetItemId = context.unlockItem?.id || null;
 
     const win = awardQuestWin(currentQuest.subject, gemsEarned, 0, targetItemId, currentQuest.topicId || null);
+    const shrineClear = context.biomeId
+      ? markShrineCleared(context.biomeId, 10)
+      : { newlyCleared: false, bonusGems: 0 };
 
     const unlockedBiomeNames = [];
     if (context.biomeId) {
@@ -136,14 +150,15 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       }
     }
 
-    if (win.unlockedItem || unlockedBiomeNames.length > 0 || win.masteredTopicId) {
+    if (win.unlockedItem || unlockedBiomeNames.length > 0 || win.masteredTopicId || shrineClear.newlyCleared) {
       playSound('levelup');
     }
 
     rewardInfo = {
       isBondMission: false,
-      gemsEarned: gemsEarned + (win.bonusGems || 0),
+      gemsEarned: gemsEarned + (win.bonusGems || 0) + (shrineClear.bonusGems || 0),
       bonusGems: win.bonusGems || 0,
+      shrineFirstClearBonus: shrineClear.bonusGems || 0,
       masteredTopicId: win.masteredTopicId || null,
       xpEarned: 0,
       why: currentQuest.why || 'Awesome thinking!',
@@ -292,6 +307,16 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       );
     }
 
+    if (rewardInfo.shrineFirstClearBonus > 0) {
+      children.push(
+        el('div', {
+          className: 'quest-feedback',
+          style: { borderColor: 'var(--accent-gold)', textAlign: 'center' },
+          text: `🏛️ First Shrine Clear Bonus: +${rewardInfo.shrineFirstClearBonus} Gems!`,
+        })
+      );
+    }
+
     if (rewardInfo.masteredTopicId) {
       children.push(
         el('div', {
@@ -343,6 +368,90 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     return children;
   }
 
+  function buildMissionIncentiveCard(state, questObj, ctx) {
+    const biome = ctx.biomeId ? BIOMES.find((b) => b.id === ctx.biomeId) : null;
+    const isMainShrine = Boolean(ctx.biomeId && MISSION_BRIEFINGS[ctx.biomeId]);
+    const isFirstShrineClear = isMainShrine && !hasClearedShrine(ctx.biomeId);
+    const linkedChapter =
+      ctx.mode === 'bondMission'
+        ? null
+        : getStoryChapterForMission({ biomeId: ctx.biomeId, subject: questObj.subject }, state);
+
+    let whyText = '✨ Power up Unicorn Island’s magic crystals and build your BC skills!';
+    if (ctx.mode === 'bondMission') {
+      whyText = MISSION_BRIEFINGS.bond.shortWhy;
+    } else if (ctx.unlockItem) {
+      whyText = `🎨 Solve this BC quest to unlock ${ctx.unlockItem.emoji} ${ctx.unlockItem.name} FREE right now!`;
+    } else if (biome && !isBiomeUnlocked(biome.id)) {
+      whyText = `🔓 Shatter the rainbow seal to open ${biome.emoji} ${biome.name} forever!`;
+    } else if (isMainShrine) {
+      whyText = MISSION_BRIEFINGS[ctx.biomeId].shortWhy;
+    } else if (linkedChapter) {
+      whyText = `${linkedChapter.shardEmoji} Helps recover the ${linkedChapter.shardName} (${linkedChapter.goalLabel})!`;
+    }
+
+    const pills = [];
+    const baseGems =
+      ctx.mode === 'bondMission'
+        ? 20
+        : ctx.unlockItem
+          ? 8
+          : isFirstShrineClear
+            ? 22
+            : 12;
+
+    if (ctx.mode === 'bondMission') {
+      pills.push(`✨ +${baseGems} Gems`);
+      if (ctx.perk) pills.push(`🌈 Lv ${ctx.targetLevel}: ${ctx.perk}`);
+    } else if (ctx.unlockItem) {
+      pills.push(`✨ +${baseGems} Gems`);
+      pills.push(`🎁 Unlocks ${ctx.unlockItem.emoji} ${ctx.unlockItem.name} FREE!`);
+    } else if (isFirstShrineClear) {
+      pills.push(`✨ +22 Gems (incl. +10 First-Clear!)`);
+    } else {
+      pills.push(`✨ +${baseGems} Gems`);
+    }
+
+    if (biome && !isBiomeUnlocked(biome.id)) {
+      pills.push(`🗺️ Opens ${biome.emoji} ${biome.name}`);
+    }
+    if (linkedChapter) {
+      pills.push(`💎 Story: ${linkedChapter.shardEmoji} ${linkedChapter.shardName} (+${linkedChapter.rewardGems} ✨)`);
+    }
+    if (ctx.mode !== 'bondMission' && !ctx.unlockItem) {
+      const locked = getAllCatalogItems().filter((it) => !isItemUnlocked(it.id) && it.unlockCost > 0);
+      const matching = locked.filter((it) => it.questSubject === questObj.subject);
+      const pool = matching.length > 0 ? matching : locked;
+      pool.sort((a, b) => a.unlockCost - b.unlockCost);
+      const target = pool[0];
+      if (target) {
+        const afterGems = state.gems + baseGems;
+        if (afterGems >= target.unlockCost) {
+          pills.push(`🎁 Enough Gems to buy ${target.emoji} ${target.name}!`);
+        } else {
+          pills.push(`🛍️ Toward ${target.emoji} ${target.name} (${afterGems}/${target.unlockCost} ✨)`);
+        }
+      }
+      if (questObj.topicId) {
+        const solved = state.topicStats?.[questObj.topicId] || 0;
+        if (solved < 3) {
+          pills.push(
+            solved === 2
+              ? '🔥 1 more to Master Unit (+25 ✨ Bonus!)'
+              : `🌟 Unit Mastery: ${solved}/3 (+25 ✨)`
+          );
+        }
+      }
+    }
+
+    return el('div', { className: 'mission-incentive-card' }, [
+      el('div', { className: 'mission-why-line', text: whyText }),
+      el('div', { className: 'mission-reward-pills' },
+        pills.map((txt) => el('span', { className: 'mg-pill', text: txt }))
+      ),
+    ]);
+  }
+
   function renderPuzzle() {
     const closeBtn = el('button', {
       type: 'button',
@@ -355,6 +464,31 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       close();
     });
 
+    const briefingKey =
+      context.mode === 'bondMission'
+        ? 'bond'
+        : context.biomeId && MISSION_BRIEFINGS[context.biomeId]
+          ? context.biomeId
+          : null;
+
+    const headerActions = [];
+    if (briefingKey && callbacks.onReplayBriefing) {
+      const storyBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm',
+        title: 'Watch the story behind this mission',
+        text: '🎬 Story',
+      });
+      storyBtn.addEventListener('click', () => {
+        playSound('tap');
+        const savedCtx = { ...context };
+        close();
+        callbacks.onReplayBriefing(briefingKey, savedCtx);
+      });
+      headerActions.push(storyBtn);
+    }
+    headerActions.push(closeBtn);
+
     const headingTitle = context.title || currentQuest.title || 'Crystal Quest';
     const badgeLabel = context.mode === 'bondMission'
       ? `🌈 Bond Mission · Q${missionStepIdx + 1}/${missionSubjects.length} · ${currentQuest.badge} Gr ${currentQuest.grade}`
@@ -364,20 +498,13 @@ export function initQuestModal(dialogEl, callbacks = {}) {
         el('span', { className: 'hud-badge', style: { width: 'fit-content', fontSize: '0.8rem' }, text: badgeLabel }),
         el('h2', { id: 'quest-dialog-title', text: headingTitle }),
       ]),
-      closeBtn,
+      el('div', { className: 'hud-pill-row', style: { gap: '6px' } }, headerActions),
     ]);
 
-    const children = [header];
-
-    if (context.mode === 'bondMission' && context.perk) {
-      children.push(
-        el('div', { className: 'hud-badge', style: { width: 'fit-content' }, text: `🎯 Unlocks Lv ${context.targetLevel}: ${context.perk}` })
-      );
-    } else if (context.unlockItem) {
-      children.push(
-        el('div', { className: 'hud-badge', style: { width: 'fit-content' }, text: `🎯 Unlocks: ${context.unlockItem.emoji} ${context.unlockItem.name}` })
-      );
-    }
+    const children = [
+      header,
+      buildMissionIncentiveCard(getState(), currentQuest, context),
+    ];
 
     if (currentQuest.story) {
       children.push(el('div', { className: 'quest-story', text: currentQuest.story }));

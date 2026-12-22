@@ -245,6 +245,111 @@ export const STORY_CHAPTERS = [
   },
 ];
 
+export const MISSION_BRIEFINGS = {
+  meadow: {
+    id: 'meadow',
+    voiceId: 'brief_meadow',
+    landmarkKey: 'meadow',
+    title: 'Sunbeam Meadow Shrine',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    shortWhy: '🌻 Power up the golden number stones to brighten Sunbeam Meadow and earn sunny styles!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 💛 Sunbeam Sapphire & Golden Styles!',
+    text: 'Welcome to Sunbeam Meadow! The winter gust scrambled the golden number stones and dimmed the meadow’s light. Solve Math quests here to power the crystals, earn Gems, and unlock sunny rainbow styles!',
+  },
+  woods: {
+    id: 'woods',
+    voiceId: 'brief_woods',
+    landmarkKey: 'woods',
+    title: 'Whispering Woods Shrine',
+    speaker: 'Professor Cedar',
+    speakerEmoji: '🦉',
+    shortWhy: '🌲 Restore the lost storybook words to wake Whispering Woods and recover the Whispering Sapphire!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 📖 Whispering Sapphire & Fairy Wings!',
+    text: 'Hoo-hoo! The ancient story trees in Whispering Woods lost their magical words in the frost! Solve Reading quests here to recover the Whispering Sapphire and unlock Fairy Wings and woodland styles!',
+  },
+  glacier: {
+    id: 'glacier',
+    voiceId: 'brief_glacier',
+    landmarkKey: 'glacier',
+    title: 'Glacier Cove Shrine',
+    speaker: 'Professor Cedar',
+    speakerEmoji: '🦉',
+    shortWhy: '🧊 Melt the frozen waterfall to free Glacier Cove’s spring magic and forge the Maker Sapphire!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 💎 Maker Sapphire & Glacier Styles!',
+    text: 'Brrr — look at Glacier Cove! The frozen waterfall is blocking the island’s spring water and trapping magic inside the ice! Solve Science quests here to melt the freeze, forge the Maker Sapphire, and earn Pegasus Wings and Glacier styles!',
+  },
+  tinker: {
+    id: 'tinker',
+    voiceId: 'brief_tinker',
+    landmarkKey: 'tinker',
+    title: 'Tinker Timber Workshop',
+    speaker: 'Professor Cedar',
+    speakerEmoji: '🦉',
+    shortWhy: '⚙️ Test clever BC engineering designs to rebuild the island’s broken rainbow bridge!',
+    incentiveBadge: '✨ +22 First-Clear Gems · ⚙️ Maker Sapphire & Bridge Rebuild!',
+    text: 'Our wooden rainbow bridge broke in the winter storm! Help me test clever engineering designs at Tinker Timber Workshop to forge the Maker Sapphire and rebuild the island’s pathways!',
+  },
+  glade: {
+    id: 'glade',
+    voiceId: 'brief_glade',
+    landmarkKey: 'glade',
+    title: 'Rainbow Wellness Glade',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    shortWhy: '🎨 Brighten the island’s colour and music magic to prepare for the Aurora Crown Sapphire!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 👑 Aurora Crown Sapphire & Aurora Styles!',
+    text: 'Rainbow Wellness Glade gives every unicorn on the island its colour and sparkle! Complete Arts and Wellness quests here to brighten the glade and prepare for the Aurora Crown Sapphire!',
+  },
+  summit: {
+    id: 'summit',
+    voiceId: 'brief_summit',
+    landmarkKey: 'summit',
+    title: 'Aurora Summit Shrine',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    shortWhy: '🌌 Honour BC communities at the highest peak to unite the Aurora Crown Sapphire!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 👑 Aurora Crown Sapphire & Galaxy Styles!',
+    text: 'We made it to Aurora Summit, the highest lookout on Unicorn Island! Solve Social Studies quests here to honour our communities, unite the Aurora Crown Sapphire, and unlock Starlight Galaxy styles!',
+  },
+  bond: {
+    id: 'bond',
+    voiceId: 'brief_bond',
+    landmarkKey: 'bond',
+    title: 'Rainbow Bond Fountain',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    shortWhy: '🌈 Complete this Bond Mission together to level up your unicorn bond and unlock new lands & superpowers!',
+    incentiveBadge: '🌈 Bond Level Up! · +20 Gems · 🎁 New Superpower!',
+    text: 'You took amazing care of your unicorn! Now complete this Rainbow Bond Mission to level up your bond, unlock brand-new magical lands, and earn awesome riding superpowers!',
+  },
+};
+
+export function getStoryChapterForMission({ biomeId = null, subject = null, gameId = null } = {}, state = {}) {
+  const done = new Set(state?.story?.completedChapters || []);
+  const pending = (id) => STORY_CHAPTERS.find((ch) => ch.id === id && !done.has(ch.id)) || null;
+
+  if (gameId) {
+    return STORY_CHAPTERS.find(
+      (ch) => !done.has(ch.id) && ch.target?.kind === 'minigame' && ch.target.gameId === gameId
+    ) || null;
+  }
+
+  if ((state?.questsCompleted || 0) === 0 && pending('ch1_sunbeam')) {
+    return pending('ch1_sunbeam');
+  }
+  if ((biomeId === 'woods' || subject === 'word') && pending('ch3_woods')) {
+    return pending('ch3_woods');
+  }
+  if ((biomeId === 'tinker' || biomeId === 'glacier' || subject === 'adst' || subject === 'science') && pending('ch5_maker')) {
+    return pending('ch5_maker');
+  }
+  if ((biomeId === 'glade' || biomeId === 'summit' || subject === 'artsPhe' || subject === 'world') && pending('ch8_finale')) {
+    return pending('ch8_finale');
+  }
+  return null;
+}
+
 export const CUTSCENE_VOICE_SCRIPTS = [
   ...INTRO_SHOTS.map((s) => ({
     id: s.id,
@@ -272,6 +377,12 @@ export const CUTSCENE_VOICE_SCRIPTS = [
     ...CHARACTER_VOICES[FINALE_OUTRO_SHOT.speaker],
     text: FINALE_OUTRO_SHOT.text,
   },
+  ...Object.values(MISSION_BRIEFINGS).map((b) => ({
+    id: b.voiceId,
+    speaker: b.speaker,
+    ...CHARACTER_VOICES[b.speaker],
+    text: b.text,
+  })),
 ];
 
 export function getActiveChapter(state) {

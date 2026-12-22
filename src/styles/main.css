@@ -1681,3 +1681,25 @@ body.is-cutscene #minigame-hud-root {
     animation: none;
   }
 }
+
+.mission-incentive-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.11), rgba(251, 191, 36, 0.14));
+  border: 1.5px solid rgba(139, 92, 246, 0.32);
+}
+
+.mission-why-line {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.mission-reward-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

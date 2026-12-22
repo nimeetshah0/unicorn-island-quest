@@ -20,7 +20,7 @@ import { initQuestModal } from './ui/questModal.js';
 import { initParentCorner, initMapModal } from './ui/parentCorner.js';
 import { createMiniGameManager, MINI_GAME_CATALOG } from './world/miniGames.js';
 import { initMiniGamesModal, initMiniGameHud } from './ui/miniGameUi.js';
-import { STORY_CHAPTERS, getActiveChapter } from './data/story.js';
+import { STORY_CHAPTERS, MISSION_BRIEFINGS, getActiveChapter } from './data/story.js';
 import { initStoryModal } from './ui/storyModal.js';
 import { createCutsceneDirector } from './world/cutsceneDirector.js';
 
@@ -205,6 +205,34 @@ function bootstrap() {
     });
   }
 
+  function openQuestWithBriefing(questOpts = {}) {
+    const briefingKey =
+      questOpts.mode === 'bondMission'
+        ? 'bond'
+        : questOpts.biomeId && MISSION_BRIEFINGS[questOpts.biomeId]
+          ? questOpts.biomeId
+          : null;
+    if (
+      briefingKey &&
+      !questOpts.skipBriefing &&
+      !questOpts.unlockItem &&
+      !gameState.hasSeenBriefing(briefingKey) &&
+      cutsceneDirector &&
+      !cutsceneDirector.isPlaying()
+    ) {
+      gameState.markBriefingSeen(briefingKey);
+      cutsceneDirector.playMissionBriefing(
+        MISSION_BRIEFINGS[briefingKey],
+        gameState.getState(),
+        () => {
+          quest.open(questOpts);
+        }
+      );
+      return;
+    }
+    quest.open(questOpts);
+  }
+
   function startBondMission() {
     const bond = gameState.getBondLevel();
     if (!bond.nextLevel) {
@@ -217,7 +245,7 @@ function bootstrap() {
       hud.showToast(`First care for ${uName}: ${bond.missingCare.join(' · ')}!`);
       return;
     }
-    quest.open({
+    openQuestWithBriefing({
       mode: 'bondMission',
       subjects: bond.nextLevel.missionSubjects,
       targetLevel: bond.nextLevel.level,
@@ -532,7 +560,7 @@ function bootstrap() {
       const s = gameState.getState();
       const subj = currentGuideGoal.subject || b?.subject || 'math';
       const unlocked = gameState.isBiomeUnlocked(currentGuideGoal.biomeId);
-      quest.open({
+      openQuestWithBriefing({
         biomeId: currentGuideGoal.biomeId,
         subject: subj,
         title: unlocked
@@ -544,7 +572,7 @@ function bootstrap() {
     startRecommendedQuest();
   }
 
-  function startMiniGame(gameId) {
+  function launchMiniGameNow(gameId) {
     const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
     if (!meta) return;
     if (customizerDialog?.open) customizerDialog.close();
@@ -571,6 +599,29 @@ function bootstrap() {
     });
     controller.setGuidePersistent(true);
     updateInputState();
+  }
+
+  function startMiniGame(gameId) {
+    const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
+    if (!meta) return;
+    const mgKey = `mg_${gameId}`;
+    const storyCh = STORY_CHAPTERS.find(
+      (ch) => ch.target?.kind === 'minigame' && ch.target.gameId === gameId
+    );
+    if (storyCh && !gameState.hasSeenBriefing(mgKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+      gameState.markBriefingSeen(mgKey);
+      cutsceneDirector.playChapterPreview(
+        storyCh,
+        gameState.getState(),
+        () => launchMiniGameNow(gameId),
+        {
+          ctaLabel: '🎮 Start Game!',
+          badge: `💎 Win ${storyCh.shardEmoji} ${storyCh.shardName} · +${storyCh.rewardGems} ✨`,
+        }
+      );
+      return;
+    }
+    launchMiniGameNow(gameId);
   }
 
   function renderFairyEdgeHint(hint) {
@@ -626,7 +677,7 @@ function bootstrap() {
         startRecommendedQuest();
       } else {
         const b = BIOMES.find((item) => item.id === it.biomeId);
-        quest.open({
+        openQuestWithBriefing({
           biomeId: it.biomeId,
           subject: it.subject || b?.subject || 'math',
           title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
@@ -634,7 +685,7 @@ function bootstrap() {
       }
     } else if (it.kind === 'gate' && it.biomeId && !gameState.isBiomeUnlocked(it.biomeId)) {
       const b = BIOMES.find((item) => item.id === it.biomeId);
-      quest.open({
+      openQuestWithBriefing({
         biomeId: it.biomeId,
         subject: b?.subject || 'math',
         title: `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
@@ -653,12 +704,21 @@ function bootstrap() {
       return;
     }
     let label = '✨ Interact';
-    if (it.kind === 'minigame') label = `🎮 Play ${it.name}!`;
+    if (it.kind === 'minigame') label = `🎮 Play ${it.name}! (+Gems)`;
     else if (it.kind === 'stableRest') label = '😴 Rest in Cozy Stable! (+Energy)';
     else if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
     else if (it.kind === 'customizer') label = '🎨 Open Style Mirror!';
-    else if (it.kind === 'shrine') label = it.subject === 'next' ? '✨ Start BC Quest!' : `✨ ${it.name}!`;
-    else if (it.kind === 'gate') label = '🔓 Unlock New Land!';
+    else if (it.kind === 'shrine') {
+      if (it.subject === 'next') {
+        label = '✨ Start BC Quest! (+Gems)';
+      } else if (it.biomeId && MISSION_BRIEFINGS[it.biomeId]) {
+        if (!gameState.hasSeenBriefing(it.biomeId)) label = `🎬 ${it.name} — Story & +22 ✨!`;
+        else if (!gameState.hasClearedShrine(it.biomeId)) label = `✨ ${it.name} (+22 ✨ Bonus!)`;
+        else label = `✨ ${it.name} (+12 ✨)`;
+      } else {
+        label = `✨ ${it.name}!`;
+      }
+    } else if (it.kind === 'gate') label = `🔓 Unlock ${it.name}! (+New Land)`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'proximity-btn';
@@ -783,7 +843,7 @@ function bootstrap() {
           return;
         }
         const b = BIOMES.find((item) => item.id === biomeId);
-        quest.open({
+        openQuestWithBriefing({
           biomeId,
           subject: subject || b?.subject || 'math',
           title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
@@ -933,7 +993,7 @@ function bootstrap() {
     onSelectSubject(subjectId, biomeId) {
       const b = BIOMES.find((item) => item.id === biomeId);
       if (b && !gameState.isBiomeUnlocked(b.id)) {
-        quest.open({
+        openQuestWithBriefing({
           biomeId: b.id,
           subject: subjectId,
           title: `Unlock ${b.emoji} ${b.name}`,
@@ -941,7 +1001,7 @@ function bootstrap() {
         return;
       }
       const s = gameState.getState();
-      quest.open({
+      openQuestWithBriefing({
         biomeId: b?.id,
         subject: subjectId,
         title: `Grade ${s.gradeMode} ${subjectId === 'word' ? 'Reading' : subjectId.charAt(0).toUpperCase() + subjectId.slice(1)} Quest`,
@@ -1030,6 +1090,16 @@ function bootstrap() {
   };
 
   quest = initQuestModal(questDialog, {
+    onReplayBriefing(briefingKey, ctx) {
+      const briefing = MISSION_BRIEFINGS[briefingKey];
+      if (!briefing || !cutsceneDirector) {
+        quest.open({ ...ctx, skipBriefing: true });
+        return;
+      }
+      cutsceneDirector.playMissionBriefing(briefing, gameState.getState(), () => {
+        quest.open({ ...ctx, skipBriefing: true });
+      });
+    },
     onQuestComplete(rewardInfo) {
       syncEntitiesFromState();
       controller.triggerMagicBurst();

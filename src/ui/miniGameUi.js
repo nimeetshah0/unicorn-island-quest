@@ -4,6 +4,7 @@
    ===================================================================== */
 
 import { MINI_GAME_CATALOG } from '../world/miniGames.js';
+import { STORY_CHAPTERS } from '../data/story.js';
 import { getState } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
@@ -77,10 +78,15 @@ export function initMiniGamesModal(dialogEl, callbacks = {}) {
       text: 'Pick a magical game to jump right in and earn bonus Gems with Starlight!',
     });
 
-    const mgState = getState().miniGames;
+    const fullState = getState();
+    const mgState = fullState.miniGames;
+    const doneChapters = new Set(fullState.story?.completedChapters || []);
     const grid = el('div', { className: 'minigame-grid' });
 
     for (const game of MINI_GAME_CATALOG) {
+      const storyCh = STORY_CHAPTERS.find(
+        (ch) => !doneChapters.has(ch.id) && ch.target?.kind === 'minigame' && ch.target.gameId === game.id
+      );
       const playBtn = el('button', {
         type: 'button',
         className: 'ui-btn ui-btn-primary',
@@ -93,14 +99,24 @@ export function initMiniGamesModal(dialogEl, callbacks = {}) {
         callbacks.onPlayGame?.(game.id);
       });
 
+      const metaPills = [
+        el('span', { className: 'mg-pill', text: formatBest(game.id, mgState) }),
+        el('span', { className: 'mg-pill', text: `✨ ${game.rewardLabel}` }),
+      ];
+      if (storyCh) {
+        metaPills.push(
+          el('span', {
+            className: 'mg-pill',
+            text: `💎 Story: ${storyCh.shardEmoji} ${storyCh.shardName} (+${storyCh.rewardGems} ✨)`,
+          })
+        );
+      }
+
       grid.appendChild(
         el('article', { className: 'minigame-card', style: { borderColor: game.color } }, [
           el('div', { className: 'minigame-card-title', text: `${game.emoji} ${game.name}` }),
           el('p', { className: 'minigame-card-desc', text: game.desc }),
-          el('div', { className: 'minigame-card-meta' }, [
-            el('span', { className: 'mg-pill', text: formatBest(game.id, mgState) }),
-            el('span', { className: 'mg-pill', text: `✨ ${game.rewardLabel}` }),
-          ]),
+          el('div', { className: 'minigame-card-meta' }, metaPills),
           playBtn,
         ])
       );

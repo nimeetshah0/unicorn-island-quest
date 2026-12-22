@@ -48,6 +48,41 @@ const LANDMARK_SHOTS = {
     burstAt: { x: 3.8, y: 2.2, z: 1.4 },
     burstColor: 0xfde047,
   },
+  meadow: {
+    posFrom: { x: -16.5, y: 5.8, z: 19.5 },
+    posTo: { x: -22.0, y: 4.2, z: 20.5 },
+    lookAt: { x: -26.0, y: 2.2, z: 12.0 },
+    burstAt: { x: -26.0, y: 3.0, z: 12.0 },
+    burstColor: 0xf59e0b,
+  },
+  glacier: {
+    posFrom: { x: -12.5, y: 6.2, z: -18.5 },
+    posTo: { x: -20.0, y: 4.4, z: -19.5 },
+    lookAt: { x: -22.2, y: 2.6, z: -29.5 },
+    burstAt: { x: -22.0, y: 3.2, z: -28.0 },
+    burstColor: 0x38bdf8,
+  },
+  glade: {
+    posFrom: { x: 24.5, y: 6.0, z: -4.0 },
+    posTo: { x: 29.0, y: 4.4, z: -4.5 },
+    lookAt: { x: 33.5, y: 2.5, z: -12.5 },
+    burstAt: { x: 34.0, y: 3.2, z: -12.0 },
+    burstColor: 0x14b8a6,
+  },
+  summit: {
+    posFrom: { x: 14.5, y: 6.8, z: -20.5 },
+    posTo: { x: 21.0, y: 5.0, z: -21.0 },
+    lookAt: { x: 24.5, y: 3.0, z: -30.5 },
+    burstAt: { x: 24.0, y: 3.5, z: -30.0 },
+    burstColor: 0xec4899,
+  },
+  bond: {
+    posFrom: { x: 5.0, y: 4.2, z: 4.2 },
+    posTo: { x: -3.8, y: 3.8, z: 3.6 },
+    lookAt: { x: 0, y: 2.1, z: -2.2 },
+    burstAt: { x: 0, y: 3.0, z: -2.2 },
+    burstColor: 0xa855f7,
+  },
   melody: {
     posFrom: { x: 23.5, y: 7.0, z: 5.5 },
     posTo: { x: 21.0, y: 4.8, z: 2.8 },
@@ -235,7 +270,7 @@ export function createCutsceneDirector({
     const nextBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-primary',
-      text: isLast ? '✨ Let’s Go!' : 'Next ▸',
+      text: isLast ? (shot.ctaLabel || '✨ Let’s Go!') : 'Next ▸',
     });
     nextBtn.addEventListener('click', () => {
       playSound(isLast ? 'go' : 'tap');
@@ -428,7 +463,7 @@ export function createCutsceneDirector({
     return startSequence(chapter.title, seq, onComplete);
   }
 
-  function playChapterPreview(chapter, state = {}, onComplete = null) {
+  function playChapterPreview(chapter, state = {}, onComplete = null, opts = {}) {
     if (!chapter) return false;
     const lmKey = getLandmarkKeyForChapter(chapter);
     const lm = LANDMARK_SHOTS[lmKey] || LANDMARK_SHOTS.academy;
@@ -440,13 +475,40 @@ export function createCutsceneDirector({
           speaker: chapter.speaker || 'Pip the Fairy',
           speakerEmoji: chapter.speakerEmoji || '🧚',
           text: formatStoryText(chapter.introText, state),
-          badge: `🎯 ${chapter.goalLabel}`,
+          badge: opts.badge || `🎯 ${chapter.goalLabel}`,
+          ctaLabel: opts.ctaLabel || '✨ Let’s Go!',
           posFrom: lm.posFrom,
           posTo: lm.posTo,
           lookAt: lm.lookAt,
           burstAt: lm.burstAt,
           burstColor: lm.burstColor,
           duration: 5.5,
+        },
+      ],
+      onComplete
+    );
+  }
+
+  function playMissionBriefing(briefing, state = {}, onComplete = null, opts = {}) {
+    if (!briefing) return false;
+    const lm = LANDMARK_SHOTS[briefing.landmarkKey] || LANDMARK_SHOTS.academy;
+    return startSequence(
+      briefing.title,
+      [
+        {
+          voiceId: briefing.voiceId,
+          speaker: briefing.speaker || 'Pip the Fairy',
+          speakerEmoji: briefing.speakerEmoji || '🧚',
+          text: formatStoryText(briefing.text, state),
+          badge: opts.badge || briefing.incentiveBadge,
+          ctaLabel: opts.ctaLabel || '✨ Start Mission!',
+          posFrom: lm.posFrom,
+          posTo: lm.posTo,
+          lookAt: lm.lookAt,
+          burstAt: lm.burstAt,
+          burstColor: lm.burstColor,
+          duration: 7.5,
+          sound: 'shatter',
         },
       ],
       onComplete
@@ -546,6 +608,7 @@ export function createCutsceneDirector({
     playIntro,
     playChapterTransition,
     playChapterPreview,
+    playMissionBriefing,
     playFinale,
     stop,
     isPlaying: () => playing,
