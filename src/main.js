@@ -155,6 +155,18 @@ function bootstrap() {
   let parent;
   let lastNearbyId = null;
   let lastFairyEdgeKey = '';
+  let currentGuideGoal = null;
+  let lastCompletedGuideId = null;
+  let manualGuideIndex = -1;
+
+  const BC_SUBJECT_LABELS = {
+    math: 'BC Math',
+    word: 'BC Reading',
+    adst: 'BC ADST',
+    science: 'BC Science',
+    artsPhe: 'BC Arts & PHE',
+    world: 'BC Social Studies',
+  };
 
   function getNextRecommendedSubject() {
     const s = gameState.getState();
@@ -210,27 +222,149 @@ function bootstrap() {
     interactableMeshes: sceneManager.biomes.interactableMeshes,
   });
 
-  function updateGuideTarget() {
-    if (miniGames.isActive()) return;
+  function buildGuideCandidates() {
     const s = gameState.getState();
     const bond = gameState.getBondLevel();
     if (tutorial?.getStep() === 'quest' || s.questsCompleted === 0) {
-      controller.setGuideTarget({
-        x: sceneManager.biomes.academyCrystalPos.x,
-        z: sceneManager.biomes.academyCrystalPos.z,
-        label: '✨ BC Quest Crystal',
+      return [
+        {
+          id: 'academy',
+          kind: 'academy',
+          x: sceneManager.biomes.academyCrystalPos.x,
+          z: sceneManager.biomes.academyCrystalPos.z,
+          label: '✨ BC Quest Crystal',
+          cardText: 'Tap the ✨ BC Quest Crystal for your first BC quest!',
+          subject: getNextRecommendedSubject(),
+          biomeId: null,
+        },
+      ];
+    }
+
+    const bcBiomes = ['meadow', 'woods', 'tinker', 'glacier', 'glade', 'summit']
+      .map((id) => BIOMES.find((b) => b.id === id))
+      .filter(Boolean);
+
+    const candidates = bcBiomes.map((b, order) => {
+      const unlocked = gameState.isBiomeUnlocked(b.id);
+      const subjLabel = BC_SUBJECT_LABELS[b.subject] || 'BC Quest';
+      const gatePos = !unlocked ? sceneManager.biomes.gates?.[b.id]?.position : null;
+      return {
+        id: b.id,
+        kind: 'biome',
+        x: gatePos ? gatePos.x : b.x,
+        z: gatePos ? gatePos.z : b.z,
+        label: unlocked ? `${b.emoji} ${subjLabel}` : `🔓 ${b.emoji} ${subjLabel}`,
+        cardText: unlocked
+          ? `Explore ${b.emoji} ${b.name} (${subjLabel})`
+          : `Unlock ${b.emoji} ${b.name} (${subjLabel})`,
+        subject: b.subject,
+        biomeId: b.id,
+        unlocked,
+        solvedCount: s.stats?.[b.subject] || 0,
+        wasJustDone: lastCompletedGuideId === b.id,
+        order,
+      };
+    });
+
+    candidates.sort((a, b) => {
+      if (a.wasJustDone !== b.wasJustDone) return a.wasJustDone ? 1 : -1;
+      if (a.solvedCount !== b.solvedCount) return a.solvedCount - b.solvedCount;
+      if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
+      return a.order - b.order;
+    });
+
+    const bondCandidate =
+      bond.nextLevel && bond.careReady
+        ? {
+            id: 'bondMission',
+            kind: 'bondMission',
+            x: 0,
+            z: -2.2,
+            label: '🌈 Bond Fountain',
+            cardText: 'Level up Starlight at the 🌈 Bond Fountain!',
+            subject: null,
+            biomeId: null,
+          }
+        : null;
+
+    if (bondCandidate) {
+      const isBondMilestone =
+        s.questsCompleted >= bond.level * 3 && lastCompletedGuideId !== 'bondMission';
+      if (isBondMilestone) {
+        candidates.unshift(bondCandidate);
+      } else {
+        candidates.push(bondCandidate);
+      }
+    }
+
+    return candidates;
+  }
+
+  function updateGuideTarget({ advance = false } = {}) {
+    if (miniGames.isActive()) return;
+    if (advance) {
+      lastCompletedGuideId = currentGuideGoal?.id || lastCompletedGuideId;
+      manualGuideIndex = -1;
+    }
+    const prevId = currentGuideGoal?.id || null;
+    const list = buildGuideCandidates();
+    currentGuideGoal =
+      manualGuideIndex >= 0 && list.length
+        ? list[manualGuideIndex % list.length]
+        : list[0] || null;
+
+    controller.setGuideTarget(
+      currentGuideGoal
+        ? { x: currentGuideGoal.x, z: currentGuideGoal.z, label: currentGuideGoal.label }
+        : null
+    );
+    if ((currentGuideGoal?.id || null) !== prevId) {
+      hud?.render();
+    }
+  }
+
+  function cycleGuideTarget() {
+    if (miniGames.isActive()) return;
+    const list = buildGuideCandidates();
+    if (!list.length) return;
+    const currIdx = currentGuideGoal ? list.findIndex((g) => g.id === currentGuideGoal.id) : -1;
+    manualGuideIndex = (currIdx + 1) % list.length;
+    currentGuideGoal = list[manualGuideIndex];
+    controller.setGuideTarget({
+      x: currentGuideGoal.x,
+      z: currentGuideGoal.z,
+      label: currentGuideGoal.label,
+    });
+    controller.faceGuideTarget();
+    playSound('tap');
+    hud?.showToast(`🧚 Pip: Let’s go to ${currentGuideGoal.label}!`);
+    hud?.render();
+  }
+
+  function launchCurrentGuideGoal() {
+    if (!currentGuideGoal) {
+      startRecommendedQuest();
+      return;
+    }
+    if (currentGuideGoal.kind === 'bondMission') {
+      startBondMission();
+      return;
+    }
+    if (currentGuideGoal.biomeId) {
+      const b = BIOMES.find((item) => item.id === currentGuideGoal.biomeId);
+      const s = gameState.getState();
+      const subj = currentGuideGoal.subject || b?.subject || 'math';
+      const unlocked = gameState.isBiomeUnlocked(currentGuideGoal.biomeId);
+      quest.open({
+        biomeId: currentGuideGoal.biomeId,
+        subject: subj,
+        title: unlocked
+          ? `${b?.emoji || '✨'} Grade ${s.gradeMode} ${BC_SUBJECT_LABELS[subj] || b?.name || 'Quest'}`
+          : `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
       });
       return;
     }
-    if (bond.nextLevel && bond.careReady) {
-      controller.setGuideTarget({ x: 0, z: -2.2, label: '🌈 Bond Fountain' }); // Rainbow Bond Fountain
-      return;
-    }
-    const nextSubj = getNextRecommendedSubject();
-    const targetBiome = BIOMES.find((b) => b.subject === nextSubj);
-    controller.setGuideTarget(
-      targetBiome ? { x: targetBiome.x, z: targetBiome.z, label: `${targetBiome.emoji} ${targetBiome.name}` } : null
-    );
+    startRecommendedQuest();
   }
 
   function startMiniGame(gameId) {
@@ -570,6 +704,9 @@ function bootstrap() {
     onToggleRide: toggleRide,
     onStartBondMission: startBondMission,
     onStartRecommendedQuest: startRecommendedQuest,
+    getGuideGoal: () => currentGuideGoal,
+    onCycleGuide: cycleGuideTarget,
+    onLaunchGuideGoal: launchCurrentGuideGoal,
     onSelectSubject(subjectId, biomeId) {
       const b = BIOMES.find((item) => item.id === biomeId);
       if (b && !gameState.isBiomeUnlocked(b.id)) {
@@ -682,7 +819,7 @@ function bootstrap() {
         hud.showToast(`🎁 Unlocked & Equipped ${item.emoji} ${item.name}!`);
       }
       tutorial?.notifyQuestComplete();
-      updateGuideTarget();
+      updateGuideTarget({ advance: true });
       hud.render();
     },
     onClose() {

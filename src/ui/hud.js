@@ -40,6 +40,9 @@ export function initHud(rootEl, callbacks = {}) {
   function getCompassGoal(state, bond) {
     if (statusText) return statusText;
 
+    const activeGoal = callbacks.getGuideGoal?.();
+    if (activeGoal?.cardText) return activeGoal.cardText;
+
     const lockedNext = BIOMES.find((b) => !b.alwaysOpen && !isBiomeUnlocked(b.id));
     const unlockedQuestBiome = BIOMES.find((b) => b.subject && isBiomeUnlocked(b.id));
     if (state.questsCompleted === 0 && unlockedQuestBiome) {
@@ -224,16 +227,29 @@ export function initHud(rootEl, callbacks = {}) {
       speakText(compassMsg);
     });
 
+    const activeGoal = callbacks.getGuideGoal?.();
+    const nextGuideBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '42px', padding: '0 10px', fontSize: '0.82rem' },
+      title: 'Point Pip to a different BC subject',
+      'aria-label': 'Point fairy to a different BC subject',
+      text: '🔀 Next',
+    });
+    nextGuideBtn.addEventListener('click', () => {
+      callbacks.onCycleGuide?.();
+    });
+
     const goGoalBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-primary ui-btn-sm',
       style: { minHeight: '42px', padding: '0 12px', fontSize: '0.85rem' },
-      text: bond.nextLevel && bond.careReady && state.questsCompleted >= 1 ? '🌈 Bond!' : '✨ Go!',
+      text: activeGoal?.kind === 'bondMission' ? '🌈 Bond!' : '✨ Go!',
     });
     goGoalBtn.addEventListener('click', () => {
       playSound('tap');
-      if (bond.nextLevel && bond.careReady && state.questsCompleted >= 1) {
-        callbacks.onStartBondMission?.();
+      if (callbacks.onLaunchGuideGoal) {
+        callbacks.onLaunchGuideGoal();
       } else {
         callbacks.onStartRecommendedQuest?.();
       }
@@ -280,6 +296,7 @@ export function initHud(rootEl, callbacks = {}) {
       el('div', { className: 'hud-pill-row', style: { flexWrap: 'nowrap', gap: '8px' } }, [
         el('span', { style: { fontWeight: '800', fontSize: '0.86rem', flex: '1', lineHeight: '1.25' }, text: `🎯 ${compassMsg}` }),
         readGoalBtn,
+        nextGuideBtn,
         goGoalBtn,
       ]),
       subjectRow,
