@@ -97,6 +97,10 @@ export function initStoryModal(dialogEl, callbacks = {}) {
     const children = [
       makeHeader(`📖 Aurora Story (${doneSet.size}/8)`),
       renderRainbowBar(doneIds),
+      el('p', {
+        style: { margin: '0', fontSize: '0.84rem', color: 'var(--ink-muted)', fontWeight: '700', lineHeight: '1.35' },
+        text: 'Start chapters here (or from the top 📖 Story card) to recover Sapphires! Free-roam quests & games earn Gems without changing your Story.',
+      }),
     ];
 
     if (active) {
@@ -175,7 +179,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
     for (const ch of STORY_CHAPTERS) {
       const done = doneSet.has(ch.id);
       const isCurrent = active?.id === ch.id;
-      const badgeText = done ? '✓ Recovered' : isCurrent ? '✨ Active' : '🔒 Next';
+      const badgeText = done ? '✓ Recovered' : isCurrent ? '✨ Active' : '◇ Unfinished';
       const watchRowBtn = el('button', {
         type: 'button',
         className: 'ui-btn ui-btn-sm',
@@ -190,6 +194,23 @@ export function initStoryModal(dialogEl, callbacks = {}) {
         callbacks.onWatchChapter?.(ch);
       });
 
+      const rowActions = [watchRowBtn];
+      if (!done) {
+        const playRowBtn = el('button', {
+          type: 'button',
+          className: `ui-btn ui-btn-sm${isCurrent ? ' ui-btn-primary' : ''}`,
+          style: { minHeight: '36px', padding: '0 10px', fontSize: '0.82rem' },
+          'aria-label': `Play ${ch.title}`,
+          text: '▶ Play',
+        });
+        playRowBtn.addEventListener('click', () => {
+          playSound('tap');
+          close();
+          callbacks.onStartChapterAction?.(ch);
+        });
+        rowActions.push(playRowBtn);
+      }
+
       list.appendChild(
         el('div', { className: `story-chapter-row${done ? ' is-done' : isCurrent ? ' is-current' : ''}` }, [
           el('span', { style: { fontSize: '1.25rem' }, 'aria-hidden': 'true', text: ch.shardEmoji }),
@@ -197,7 +218,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
             el('div', { style: { fontWeight: '800', fontSize: '0.9rem' }, text: ch.title }),
             el('div', { style: { fontSize: '0.78rem', color: 'var(--ink-muted)' }, text: ch.goalLabel }),
           ]),
-          watchRowBtn,
+          ...rowActions,
           el('span', { className: 'mg-pill', style: { fontSize: '0.76rem' }, text: badgeText }),
         ])
       );
@@ -233,9 +254,8 @@ export function initStoryModal(dialogEl, callbacks = {}) {
     });
     goBtn.addEventListener('click', () => {
       playSound('go');
-      const isCh1 = chapter.num === 1;
       close();
-      if (!isCh1) callbacks.onStartChapterAction?.(chapter);
+      callbacks.onStartChapterAction?.(chapter);
     });
 
     bodyEl.appendChild(

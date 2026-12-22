@@ -76,8 +76,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 20,
     rewardItemId: null,
     target: { kind: 'academy' },
-    isComplete(state) {
-      return (state?.questsCompleted || 0) >= 1;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'quest' && !run.isBondMission);
     },
   },
   {
@@ -99,8 +99,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 25,
     rewardItemId: null,
     target: { kind: 'minigame', gameId: 'melody' },
-    isComplete(state) {
-      return (state?.miniGames?.melodyBestRound || 0) >= 1;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'minigame' && run.gameId === 'melody' && (run.score || 0) >= 1);
     },
   },
   {
@@ -122,8 +122,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 25,
     rewardItemId: null,
     target: { kind: 'biome', biomeId: 'woods', subject: 'word' },
-    isComplete(state) {
-      return (state?.stats?.word || 0) >= 1;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'quest' && !run.isBondMission && run.subject === 'word');
     },
   },
   {
@@ -145,8 +145,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 25,
     rewardItemId: null,
     target: { kind: 'minigame', gameId: 'race' },
-    isComplete(state) {
-      return state?.miniGames?.raceBestSec !== null && state?.miniGames?.raceBestSec !== undefined;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'minigame' && run.gameId === 'race' && run.won);
     },
   },
   {
@@ -168,8 +168,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 25,
     rewardItemId: null,
     target: { kind: 'biome', biomeId: 'tinker', subject: 'adst' },
-    isComplete(state) {
-      return (state?.stats?.adst || 0) + (state?.stats?.science || 0) >= 1;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'quest' && !run.isBondMission && (run.subject === 'adst' || run.subject === 'science'));
     },
   },
   {
@@ -191,8 +191,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 30,
     rewardItemId: null,
     target: { kind: 'minigame', gameId: 'hoops' },
-    isComplete(state) {
-      return (state?.miniGames?.hoopsBest || 0) >= 4;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'minigame' && run.gameId === 'hoops' && (run.score || 0) >= 4);
     },
   },
   {
@@ -214,8 +214,8 @@ export const STORY_CHAPTERS = [
     rewardGems: 30,
     rewardItemId: null,
     target: { kind: 'minigame', gameId: 'stars' },
-    isComplete(state) {
-      return (state?.miniGames?.starsBest || 0) >= 5;
+    isRunComplete(run) {
+      return Boolean(run && run.kind === 'minigame' && run.gameId === 'stars' && (run.score || 0) >= 5);
     },
   },
   {
@@ -237,9 +237,9 @@ export const STORY_CHAPTERS = [
     rewardGems: 50,
     rewardItemId: 'auroraButterfly',
     target: { kind: 'finale' },
-    isComplete(state) {
+    isRunComplete(run, state) {
       const bondOk = (state?.bondLevel || 1) >= 2;
-      const questOk = (state?.stats?.artsPhe || 0) + (state?.stats?.world || 0) >= 1;
+      const questOk = Boolean(run && run.kind === 'quest' && !run.isBondMission && (run.subject === 'artsPhe' || run.subject === 'world'));
       return bondOk && questOk;
     },
   },
@@ -254,7 +254,7 @@ export const MISSION_BRIEFINGS = {
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
     shortWhy: '🌻 Power up the golden number stones to brighten Sunbeam Meadow and earn sunny styles!',
-    incentiveBadge: '✨ +22 First-Clear Gems · 💛 Sunbeam Sapphire & Golden Styles!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 🌻 Golden Styles & BC Math Mastery!',
     text: 'Welcome to Sunbeam Meadow! The winter gust scrambled the golden number stones and dimmed the meadow’s light. Solve Math quests here to power the crystals, earn Gems, and unlock sunny rainbow styles!',
   },
   woods: {
@@ -264,8 +264,8 @@ export const MISSION_BRIEFINGS = {
     title: 'Whispering Woods Shrine',
     speaker: 'Professor Cedar',
     speakerEmoji: '🦉',
-    shortWhy: '🌲 Restore the lost storybook words to wake Whispering Woods and recover the Whispering Sapphire!',
-    incentiveBadge: '✨ +22 First-Clear Gems · 📖 Whispering Sapphire & Fairy Wings!',
+    shortWhy: '🌲 Restore the lost storybook words to wake Whispering Woods and earn woodland styles!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 🧚 Fairy Wings & Woodland Styles!',
     text: 'Hoo-hoo! The ancient story trees in Whispering Woods lost their magical words in the frost! Solve Reading quests here to recover the Whispering Sapphire and unlock Fairy Wings and woodland styles!',
   },
   glacier: {
@@ -275,8 +275,8 @@ export const MISSION_BRIEFINGS = {
     title: 'Glacier Cove Shrine',
     speaker: 'Professor Cedar',
     speakerEmoji: '🦉',
-    shortWhy: '🧊 Melt the frozen waterfall to free Glacier Cove’s spring magic and forge the Maker Sapphire!',
-    incentiveBadge: '✨ +22 First-Clear Gems · 💎 Maker Sapphire & Glacier Styles!',
+    shortWhy: '🧊 Melt the frozen waterfall to free Glacier Cove’s spring magic and earn glacier styles!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 🧊 Pegasus Wings & Glacier Styles!',
     text: 'Brrr — look at Glacier Cove! The frozen waterfall is blocking the island’s spring water and trapping magic inside the ice! Solve Science quests here to melt the freeze, forge the Maker Sapphire, and earn Pegasus Wings and Glacier styles!',
   },
   tinker: {
@@ -287,7 +287,7 @@ export const MISSION_BRIEFINGS = {
     speaker: 'Professor Cedar',
     speakerEmoji: '🦉',
     shortWhy: '⚙️ Test clever BC engineering designs to rebuild the island’s broken rainbow bridge!',
-    incentiveBadge: '✨ +22 First-Clear Gems · ⚙️ Maker Sapphire & Bridge Rebuild!',
+    incentiveBadge: '✨ +22 First-Clear Gems · ⚙️ Bridge Rebuild & ADST Mastery!',
     text: 'Our wooden rainbow bridge broke in the winter storm! Help me test clever engineering designs at Tinker Timber Workshop to forge the Maker Sapphire and rebuild the island’s pathways!',
   },
   glade: {
@@ -297,8 +297,8 @@ export const MISSION_BRIEFINGS = {
     title: 'Rainbow Wellness Glade',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
-    shortWhy: '🎨 Brighten the island’s colour and music magic to prepare for the Aurora Crown Sapphire!',
-    incentiveBadge: '✨ +22 First-Clear Gems · 👑 Aurora Crown Sapphire & Aurora Styles!',
+    shortWhy: '🎨 Brighten the island’s colour and music magic to earn aurora styles!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 🎨 Aurora Styles & Wellness Mastery!',
     text: 'Rainbow Wellness Glade gives every unicorn on the island its colour and sparkle! Complete Arts and Wellness quests here to brighten the glade and prepare for the Aurora Crown Sapphire!',
   },
   summit: {
@@ -308,8 +308,8 @@ export const MISSION_BRIEFINGS = {
     title: 'Aurora Summit Shrine',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
-    shortWhy: '🌌 Honour BC communities at the highest peak to unite the Aurora Crown Sapphire!',
-    incentiveBadge: '✨ +22 First-Clear Gems · 👑 Aurora Crown Sapphire & Galaxy Styles!',
+    shortWhy: '🌌 Honour BC communities at the highest peak and unlock galaxy styles!',
+    incentiveBadge: '✨ +22 First-Clear Gems · 🌌 Galaxy Styles & Social Studies!',
     text: 'We made it to Aurora Summit, the highest lookout on Unicorn Island! Solve Social Studies quests here to honour our communities, unite the Aurora Crown Sapphire, and unlock Starlight Galaxy styles!',
   },
   bond: {
@@ -325,29 +325,15 @@ export const MISSION_BRIEFINGS = {
   },
 };
 
-export function getStoryChapterForMission({ biomeId = null, subject = null, gameId = null } = {}, state = {}) {
+export function getStoryChapterById(chapterId, state = {}) {
+  if (!chapterId) return null;
   const done = new Set(state?.story?.completedChapters || []);
-  const pending = (id) => STORY_CHAPTERS.find((ch) => ch.id === id && !done.has(ch.id)) || null;
+  return STORY_CHAPTERS.find((ch) => ch.id === chapterId && !done.has(ch.id)) || null;
+}
 
-  if (gameId) {
-    return STORY_CHAPTERS.find(
-      (ch) => !done.has(ch.id) && ch.target?.kind === 'minigame' && ch.target.gameId === gameId
-    ) || null;
-  }
-
-  if ((state?.questsCompleted || 0) === 0 && pending('ch1_sunbeam')) {
-    return pending('ch1_sunbeam');
-  }
-  if ((biomeId === 'woods' || subject === 'word') && pending('ch3_woods')) {
-    return pending('ch3_woods');
-  }
-  if ((biomeId === 'tinker' || biomeId === 'glacier' || subject === 'adst' || subject === 'science') && pending('ch5_maker')) {
-    return pending('ch5_maker');
-  }
-  if ((biomeId === 'glade' || biomeId === 'summit' || subject === 'artsPhe' || subject === 'world') && pending('ch8_finale')) {
-    return pending('ch8_finale');
-  }
-  return null;
+export function getStoryChapterForMission({ storyChapterId = null } = {}, state = {}) {
+  if (!storyChapterId) return null;
+  return getStoryChapterById(storyChapterId, state);
 }
 
 export const CUTSCENE_VOICE_SCRIPTS = [

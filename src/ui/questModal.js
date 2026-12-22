@@ -117,6 +117,8 @@ export function initQuestModal(dialogEl, callbacks = {}) {
         newBondLevel: win.newBondLevel,
         subject: currentQuest.subject,
         topicName: currentQuest.topicName,
+        storyChapterId: null,
+        biomeId: context.biomeId || null,
       };
 
       render();
@@ -168,6 +170,8 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       newBondLevel: win.newBondLevel,
       subject: currentQuest.subject,
       topicName: currentQuest.topicName,
+      storyChapterId: context.storyChapterId || null,
+      biomeId: context.biomeId || null,
     };
 
     render();
@@ -375,7 +379,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     const linkedChapter =
       ctx.mode === 'bondMission'
         ? null
-        : getStoryChapterForMission({ biomeId: ctx.biomeId, subject: questObj.subject }, state);
+        : getStoryChapterForMission({ storyChapterId: ctx.storyChapterId || null }, state);
 
     let whyText = '✨ Power up Unicorn Island’s magic crystals and build your BC skills!';
     if (ctx.mode === 'bondMission') {
@@ -416,7 +420,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       pills.push(`🗺️ Opens ${biome.emoji} ${biome.name}`);
     }
     if (linkedChapter) {
-      pills.push(`💎 Story: ${linkedChapter.shardEmoji} ${linkedChapter.shardName} (+${linkedChapter.rewardGems} ✨)`);
+      pills.push(`📖 Story Ch ${linkedChapter.num}: ${linkedChapter.shardEmoji} ${linkedChapter.shardName} (+${linkedChapter.rewardGems} ✨)`);
     }
     if (ctx.mode !== 'bondMission' && !ctx.unlockItem) {
       const locked = getAllCatalogItems().filter((it) => !isItemUnlocked(it.id) && it.unlockCost > 0);
@@ -490,9 +494,10 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     headerActions.push(closeBtn);
 
     const headingTitle = context.title || currentQuest.title || 'Crystal Quest';
-    const badgeLabel = context.mode === 'bondMission'
+    const baseBadgeLabel = context.mode === 'bondMission'
       ? `🌈 Bond Mission · Q${missionStepIdx + 1}/${missionSubjects.length} · ${currentQuest.badge} Gr ${currentQuest.grade}`
       : `${currentQuest.badge} · Grade ${currentQuest.grade}`;
+    const badgeLabel = context.storyChapterId ? `📖 Story · ${baseBadgeLabel}` : baseBadgeLabel;
     const header = el('div', { className: 'dialog-header' }, [
       el('div', { style: { display: 'grid', gap: '4px' } }, [
         el('span', { className: 'hud-badge', style: { width: 'fit-content', fontSize: '0.8rem' }, text: badgeLabel }),

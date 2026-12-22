@@ -175,6 +175,8 @@ function bootstrap() {
   let manualGuideIndex = -1;
   let pendingStoryCelebration = null;
   let pendingTutorialAfterIntro = false;
+  let activeMiniGameStoryChapterId = null;
+  let lastMiniGameStoryChapterId = null;
 
   const BC_SUBJECT_LABELS = {
     math: 'BC Math',
@@ -200,15 +202,91 @@ function bootstrap() {
     return candidates[0].id;
   }
 
-  function startRecommendedQuest() {
+  function startRecommendedQuest(opts = {}) {
     const subj = getNextRecommendedSubject();
     const b = BIOMES.find((item) => item.subject === subj) || BIOMES.find((item) => item.id === 'meadow');
     const s = gameState.getState();
     quest.open({
       subject: subj,
       biomeId: b?.id === 'sanctuary' ? null : b?.id,
-      title: `Grade ${s.gradeMode} ${subj === 'word' ? 'Reading' : subj.charAt(0).toUpperCase() + subj.slice(1)} Quest`,
+      title: opts?.title || `Grade ${s.gradeMode} ${subj === 'word' ? 'Reading' : subj.charAt(0).toUpperCase() + subj.slice(1)} Quest`,
+      storyChapterId: opts?.storyChapterId || null,
     });
+  }
+
+  function startStoryChapter(chapter) {
+    if (!chapter?.target) return;
+    const t = chapter.target;
+    if (t.kind === 'minigame' && t.gameId) {
+      startMiniGame(t.gameId, { storyChapterId: chapter.id });
+      return;
+    }
+    if (t.kind === 'academy') {
+      startRecommendedQuest({
+        storyChapterId: chapter.id,
+        title: `${chapter.shardEmoji} ${chapter.title}`,
+      });
+      return;
+    }
+    if (t.kind === 'biome') {
+      const b = BIOMES.find((item) => item.id === t.biomeId);
+      const qOpts = {
+        biomeId: b?.id || t.biomeId || null,
+        subject: t.subject || b?.subject || 'math',
+        title: `${chapter.shardEmoji} ${chapter.title}`,
+        storyChapterId: chapter.id,
+        skipBriefing: true,
+      };
+      const previewKey = `story_${chapter.id}`;
+      if (!gameState.hasSeenBriefing(previewKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+        gameState.markBriefingSeen(previewKey);
+        cutsceneDirector.playChapterPreview(
+          chapter,
+          gameState.getState(),
+          () => quest.open(qOpts),
+          {
+            cancellable: true,
+            ctaLabel: '✨ Start Chapter!',
+            badge: `💎 Win ${chapter.shardEmoji} ${chapter.shardName} · +${chapter.rewardGems} ✨`,
+          }
+        );
+        return;
+      }
+      quest.open(qOpts);
+      return;
+    }
+    if (t.kind === 'finale') {
+      const s = gameState.getState();
+      if ((s.bondLevel || 1) < 2) {
+        hud?.showToast('🌈 Reach Bond Lv 2 with Starlight first, then come back for the Ch 8 Story Finale!');
+        startBondMission();
+        return;
+      }
+      const b = BIOMES.find((item) => item.id === 'glade') || BIOMES.find((item) => item.id === 'summit');
+      const qOpts = {
+        biomeId: b?.id || 'glade',
+        subject: 'artsPhe',
+        title: `${chapter.shardEmoji} ${chapter.title}`,
+        storyChapterId: chapter.id,
+        skipBriefing: true,
+      };
+      const previewKey = `story_${chapter.id}`;
+      if (!gameState.hasSeenBriefing(previewKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+        gameState.markBriefingSeen(previewKey);
+        cutsceneDirector.playChapterPreview(
+          chapter,
+          s,
+          () => quest.open(qOpts),
+          {
+            cancellable: true,
+            ctaLabel: '👑 Start Finale!',
+            badge: `💎 Win ${chapter.shardEmoji} ${chapter.shardName} · +${chapter.rewardGems} ✨`,
+          }
+        );
+        return;
+      }
+      quest.open(qOpts);
+    }
   }
 
   function openQuestWithBriefing(questOpts = {}) {
@@ -274,6 +352,7 @@ function bootstrap() {
     if (t.kind === 'academy') {
       return {
         id: `story_${chapter.id}`,
+        storyChapterId: chapter.id,
         kind: 'academy',
         x: sceneManager.biomes.academyCrystalPos.x,
         z: sceneManager.biomes.academyCrystalPos.z,
@@ -288,6 +367,7 @@ function bootstrap() {
       if (!gm) return null;
       return {
         id: `story_${chapter.id}`,
+        storyChapterId: chapter.id,
         kind: 'minigame',
         gameId: gm.id,
         x: gm.start.x,
@@ -306,6 +386,7 @@ function bootstrap() {
       const subjLabel = BC_SUBJECT_LABELS[b.subject] || 'BC Quest';
       return {
         id: `story_${chapter.id}`,
+        storyChapterId: chapter.id,
         kind: 'biome',
         x: gatePos ? gatePos.x : b.x,
         z: gatePos ? gatePos.z : b.z,
@@ -320,6 +401,7 @@ function bootstrap() {
       if ((s.bondLevel || 1) < 2) {
         return {
           id: `story_${chapter.id}`,
+          storyChapterId: null,
           kind: 'bondMission',
           x: 0,
           z: -2.2,
@@ -334,6 +416,7 @@ function bootstrap() {
       const gatePos = b && !unlocked ? sceneManager.biomes.gates?.[b.id]?.position : null;
       return {
         id: `story_${chapter.id}`,
+        storyChapterId: chapter.id,
         kind: 'biome',
         x: gatePos ? gatePos.x : b?.x || 0,
         z: gatePos ? gatePos.z : b?.z || -12,
@@ -346,36 +429,32 @@ function bootstrap() {
     return null;
   }
 
-  function syncExistingStoryChaptersSilently() {
-    let guard = 0;
-    while (guard < STORY_CHAPTERS.length) {
-      guard += 1;
-      const s = gameState.getState();
-      const ch = getActiveChapter(s);
-      if (!ch || !ch.isComplete(s)) break;
-      gameState.completeStoryChapter(ch.id, 0, null, { silent: true });
-    }
-  }
-
-  function checkStoryProgression({ fromMiniGame = false } = {}) {
+  function checkStoryProgression({ storyChapterId = null, run = null, fromMiniGame = false } = {}) {
+    if (!storyChapterId || !run) return null;
     const s = gameState.getState();
-    const ch = getActiveChapter(s);
-    if (!ch || !ch.isComplete(s)) return null;
+    if (s.story?.completedChapters?.includes(storyChapterId)) return null;
+    const ch = STORY_CHAPTERS.find((item) => item.id === storyChapterId);
+    if (!ch || !ch.isRunComplete(run, s)) return null;
+
     const rewardInfo = gameState.completeStoryChapter(ch.id, ch.rewardGems, ch.rewardItemId);
     if (!rewardInfo.newlyCompleted) return null;
 
-    if (ch.id === 'ch8_finale') {
+    const updatedState = gameState.getState();
+    const allRecovered = (updatedState.story?.completedChapters?.length || 0) >= STORY_CHAPTERS.length;
+
+    if (rewardInfo.unlockedItemId === 'auroraButterfly') {
+      gameState.setAppearance('unicorn', { tattoo: 'auroraButterfly' });
+      syncEntitiesFromState();
+      controller.triggerMagicBurst();
+    }
+    if (allRecovered) {
       sceneManager.setSkyMode('aurora');
       gameState.setOption('skyMode', 'aurora');
-      if (rewardInfo.unlockedItemId === 'auroraButterfly') {
-        gameState.setAppearance('unicorn', { tattoo: 'auroraButterfly' });
-        syncEntitiesFromState();
-      }
       controller.triggerMagicBurst();
     }
 
     const nextChapter = getActiveChapter(gameState.getState());
-    const bundle = { chapter: ch, rewardInfo, nextChapter };
+    const bundle = { chapter: ch, rewardInfo, nextChapter, isGrandFinale: allRecovered };
     pendingStoryCelebration = bundle;
     updateGuideTarget({ advance: true });
     hud?.render();
@@ -391,7 +470,7 @@ function bootstrap() {
     const bundle = pendingStoryCelebration;
     pendingStoryCelebration = null;
     const s = gameState.getState();
-    if (bundle.chapter.id === 'ch8_finale' && cutsceneDirector) {
+    if (bundle.isGrandFinale && cutsceneDirector) {
       cutsceneDirector.playFinale(bundle.chapter, bundle.rewardInfo, s, () => {
         updateGuideTarget({ advance: true });
         hud?.render();
@@ -413,14 +492,18 @@ function bootstrap() {
     const s = gameState.getState();
     const bond = gameState.getBondLevel();
     if (tutorial?.getStep() === 'quest' || s.questsCompleted === 0) {
+      const ch1Pending = !s.story?.completedChapters?.includes('ch1_sunbeam');
       return [
         {
-          id: 'academy',
+          id: ch1Pending ? 'story_ch1_sunbeam' : 'academy',
+          storyChapterId: ch1Pending ? 'ch1_sunbeam' : null,
           kind: 'academy',
           x: sceneManager.biomes.academyCrystalPos.x,
           z: sceneManager.biomes.academyCrystalPos.z,
-          label: '✨ BC Quest Crystal',
-          cardText: 'Tap the ✨ BC Quest Crystal for your first BC quest!',
+          label: ch1Pending ? '💛 Ch 1: BC Quest' : '✨ BC Quest Crystal',
+          cardText: ch1Pending
+            ? 'Ch 1: The Sunbeam Spark — Solve your first BC Quest!'
+            : 'Tap the ✨ BC Quest Crystal for a BC quest!',
           subject: getNextRecommendedSubject(),
           biomeId: null,
         },
@@ -553,6 +636,13 @@ function bootstrap() {
       startRecommendedQuest();
       return;
     }
+    if (currentGuideGoal.storyChapterId) {
+      const ch = STORY_CHAPTERS.find((item) => item.id === currentGuideGoal.storyChapterId);
+      if (ch) {
+        startStoryChapter(ch);
+        return;
+      }
+    }
     if (currentGuideGoal.kind === 'minigame' && currentGuideGoal.gameId) {
       startMiniGame(currentGuideGoal.gameId);
       return;
@@ -607,26 +697,43 @@ function bootstrap() {
     updateInputState();
   }
 
-  function startMiniGame(gameId) {
+  function startMiniGame(gameId, { storyChapterId = null } = {}) {
     const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
     if (!meta) return;
-    const mgKey = `mg_${gameId}`;
-    const storyCh = STORY_CHAPTERS.find(
-      (ch) => ch.target?.kind === 'minigame' && ch.target.gameId === gameId
-    );
-    if (storyCh && !gameState.hasSeenBriefing(mgKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
-      gameState.markBriefingSeen(mgKey);
-      cutsceneDirector.playChapterPreview(
-        storyCh,
-        gameState.getState(),
-        () => launchMiniGameNow(gameId),
-        {
-          cancellable: true,
-          ctaLabel: '🎮 Start Game!',
-          badge: `💎 Win ${storyCh.shardEmoji} ${storyCh.shardName} · +${storyCh.rewardGems} ✨`,
-        }
-      );
-      return;
+
+    const doneChapters = new Set(gameState.getState().story?.completedChapters || []);
+    const storyCh = storyChapterId
+      ? STORY_CHAPTERS.find(
+          (ch) => ch.id === storyChapterId && !doneChapters.has(ch.id) && ch.target?.kind === 'minigame' && ch.target.gameId === gameId
+        ) || null
+      : null;
+
+    activeMiniGameStoryChapterId = storyCh ? storyCh.id : null;
+    lastMiniGameStoryChapterId = storyCh ? storyCh.id : null;
+
+    if (storyCh) {
+      const mgKey = `mg_${gameId}`;
+      if (!gameState.hasSeenBriefing(mgKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+        gameState.markBriefingSeen(mgKey);
+        cutsceneDirector.playChapterPreview(
+          storyCh,
+          gameState.getState(),
+          () => launchMiniGameNow(gameId),
+          {
+            cancellable: true,
+            ctaLabel: '🎮 Start Game!',
+            badge: `💎 Win ${storyCh.shardEmoji} ${storyCh.shardName} · +${storyCh.rewardGems} ✨`,
+          }
+        );
+        // Clear pending tag if user cancels the preview cutscene without starting
+        const origOnEnd = window.setTimeout(() => {
+          if (!miniGames.isActive() && !cutsceneDirector.isPlaying()) {
+            activeMiniGameStoryChapterId = null;
+          }
+        }, 400);
+        void origOnEnd;
+        return;
+      }
     }
     launchMiniGameNow(gameId);
   }
@@ -931,6 +1038,8 @@ function bootstrap() {
     confirmBtn.addEventListener('click', () => {
       playSound('retry');
       gameState.resetAll();
+      activeMiniGameStoryChapterId = null;
+      lastMiniGameStoryChapterId = null;
       isRiding = false;
       controller.setRiding(false);
       hud?.setRidingState(false);
@@ -962,7 +1071,12 @@ function bootstrap() {
 
   // 6. Initialize UI Modules
   tutorial = initTutorialOverlay(tutorialRoot, {
-    onStartFirstQuest: startRecommendedQuest,
+    onStartFirstQuest() {
+      const ch1Pending = !gameState.getState().story?.completedChapters?.includes('ch1_sunbeam');
+      startRecommendedQuest({
+        storyChapterId: ch1Pending ? 'ch1_sunbeam' : null,
+      });
+    },
     onStepChange(stepId) {
       controller.setGuidePersistent(stepId === 'quest');
       updateGuideTarget();
@@ -1137,7 +1251,16 @@ function bootstrap() {
         hud.showToast(`🎁 Unlocked & Equipped ${item.emoji} ${item.name}!`);
       }
       tutorial?.notifyQuestComplete();
-      checkStoryProgression({ fromMiniGame: false });
+      checkStoryProgression({
+        storyChapterId: rewardInfo.storyChapterId || null,
+        run: {
+          kind: 'quest',
+          isBondMission: Boolean(rewardInfo.isBondMission),
+          subject: rewardInfo.subject,
+          biomeId: rewardInfo.biomeId || null,
+        },
+        fromMiniGame: false,
+      });
       updateGuideTarget({ advance: true });
       hud.render();
     },
@@ -1204,6 +1327,7 @@ function bootstrap() {
 
   miniGameHud = initMiniGameHud(miniGameHudRoot, {
     onQuit() {
+      activeMiniGameStoryChapterId = null;
       miniGames.stopGame();
       controller.setGuidePersistent(false);
       controller.hideGuide();
@@ -1216,12 +1340,18 @@ function bootstrap() {
       miniGames.replayMelody();
     },
     onPlayAgain(gameId) {
-      startMiniGame(gameId);
+      const done = new Set(gameState.getState().story?.completedChapters || []);
+      const retryStoryId =
+        lastMiniGameStoryChapterId && !done.has(lastMiniGameStoryChapterId)
+          ? lastMiniGameStoryChapterId
+          : null;
+      startMiniGame(gameId, { storyChapterId: retryStoryId });
     },
     onClaimStoryChapter() {
       openPendingStoryCelebration();
     },
     onDone() {
+      activeMiniGameStoryChapterId = null;
       controller.setGuidePersistent(false);
       controller.hideGuide();
       if (tutorial?.isActive() && tutorialRoot) tutorialRoot.hidden = false;
@@ -1243,6 +1373,9 @@ function bootstrap() {
       updateInputState();
     },
     onEnd() {
+      if (!miniGames.isActive()) {
+        activeMiniGameStoryChapterId = null;
+      }
       updateInputState();
       hud?.render();
     },
@@ -1250,18 +1383,7 @@ function bootstrap() {
 
   storyModal = initStoryModal(storyDialog, {
     onStartChapterAction(chapter) {
-      const goal = getStoryGuideGoal(chapter);
-      if (goal) {
-        currentGuideGoal = goal;
-        controller.setGuideTarget({ x: goal.x, z: goal.z, label: goal.label });
-        hud?.render();
-        if (goal.kind === 'minigame' && goal.gameId) {
-          startMiniGame(goal.gameId);
-        } else {
-          controller.summonGuide(10.0, { face: true });
-          launchCurrentGuideGoal();
-        }
-      }
+      startStoryChapter(chapter);
     },
     onWatchIntro() {
       cutsceneDirector.playIntro(gameState.getState(), () => {
@@ -1385,7 +1507,6 @@ function bootstrap() {
 
   // Show Onboarding or Live World HUD based on saved state
   if (initialState.onboardingComplete) {
-    syncExistingStoryChaptersSilently();
     controller.setStudioCamera(false);
     hudRoot.hidden = false;
     onboardingRoot.hidden = true;
@@ -1460,7 +1581,19 @@ function bootstrap() {
       });
       playSound('levelup');
       controller.triggerMagicBurst();
-      const storyCleared = checkStoryProgression({ fromMiniGame: true });
+      const finishedStoryChId = activeMiniGameStoryChapterId;
+      activeMiniGameStoryChapterId = null;
+      const storyCleared = checkStoryProgression({
+        storyChapterId: finishedStoryChId,
+        run: {
+          kind: 'minigame',
+          gameId: mg.finishedResult.gameId,
+          score: mg.finishedResult.score || 0,
+          won: Boolean(mg.finishedResult.won),
+          timeSec: mg.finishedResult.timeSec ?? null,
+        },
+        fromMiniGame: true,
+      });
       miniGameHud.showVictory({
         ...mg.finishedResult,
         gemsEarned: rec.gemsEarned,
