@@ -207,11 +207,12 @@ function bootstrap() {
     const subj = getNextRecommendedSubject();
     const b = BIOMES.find((item) => item.subject === subj) || BIOMES.find((item) => item.id === 'meadow');
     const s = gameState.getState();
-    quest.open({
+    openQuestWithBriefing({
       subject: subj,
       biomeId: b?.id === 'sanctuary' ? null : b?.id,
       title: opts?.title || `Grade ${s.gradeMode} ${subj === 'word' ? 'Reading' : subj.charAt(0).toUpperCase() + subj.slice(1)} Quest`,
       storyChapterId: opts?.storyChapterId || null,
+      skipBriefing: Boolean(opts?.skipBriefing),
     });
   }
 
@@ -223,10 +224,27 @@ function bootstrap() {
       return;
     }
     if (t.kind === 'academy') {
-      startRecommendedQuest({
-        storyChapterId: chapter.id,
-        title: `${chapter.shardEmoji} ${chapter.title}`,
-      });
+      const launchCh1 = () =>
+        startRecommendedQuest({
+          storyChapterId: chapter.id,
+          title: `${chapter.shardEmoji} ${chapter.title}`,
+          skipBriefing: true,
+        });
+      if (cutsceneDirector && !cutsceneDirector.isPlaying()) {
+        gameState.markBriefingSeen(`story_${chapter.id}`);
+        cutsceneDirector.playChapterPreview(
+          chapter,
+          gameState.getState(),
+          launchCh1,
+          {
+            cancellable: true,
+            ctaLabel: '✨ Start Chapter!',
+            badge: `💎 Win ${chapter.shardEmoji} ${chapter.shardName} · +${chapter.rewardGems} ✨`,
+          }
+        );
+        return;
+      }
+      launchCh1();
       return;
     }
     if (t.kind === 'biome') {
@@ -239,7 +257,7 @@ function bootstrap() {
         skipBriefing: true,
       };
       const previewKey = `story_${chapter.id}`;
-      if (!gameState.hasSeenBriefing(previewKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+      if (cutsceneDirector && !cutsceneDirector.isPlaying()) {
         gameState.markBriefingSeen(previewKey);
         cutsceneDirector.playChapterPreview(
           chapter,
@@ -272,7 +290,7 @@ function bootstrap() {
         skipBriefing: true,
       };
       const previewKey = `story_${chapter.id}`;
-      if (!gameState.hasSeenBriefing(previewKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+      if (cutsceneDirector && !cutsceneDirector.isPlaying()) {
         gameState.markBriefingSeen(previewKey);
         cutsceneDirector.playChapterPreview(
           chapter,
@@ -301,17 +319,22 @@ function bootstrap() {
       briefingKey &&
       !questOpts.skipBriefing &&
       !questOpts.unlockItem &&
-      !gameState.hasSeenBriefing(briefingKey) &&
       cutsceneDirector &&
       !cutsceneDirector.isPlaying()
     ) {
+      const briefing = MISSION_BRIEFINGS[briefingKey];
+      const alreadyCleared = briefingKey !== 'bond' && gameState.hasClearedShrine(briefingKey);
+      const badge = alreadyCleared && briefing.incentiveBadge
+        ? briefing.incentiveBadge.replace('+22 First-Clear Gems', '+12 Quest Gems')
+        : undefined;
       gameState.markBriefingSeen(briefingKey);
       cutsceneDirector.playMissionBriefing(
-        MISSION_BRIEFINGS[briefingKey],
+        briefing,
         gameState.getState(),
         () => {
           quest.open(questOpts);
-        }
+        },
+        badge ? { badge } : {}
       );
       return;
     }
@@ -684,9 +707,11 @@ function bootstrap() {
     startRecommendedQuest();
   }
 
-  function launchMiniGameNow(gameId) {
+  function launchMiniGameNow(gameId, storyChId = null) {
     const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
     if (!meta) return;
+    activeMiniGameStoryChapterId = storyChId || null;
+    lastMiniGameStoryChapterId = storyChId || null;
     if (customizerDialog?.open) customizerDialog.close();
     if (questDialog?.open) questDialog.close();
     if (mapDialog?.open) mapDialog.close();
@@ -713,7 +738,7 @@ function bootstrap() {
     updateInputState();
   }
 
-  function startMiniGame(gameId, { storyChapterId = null } = {}) {
+  function startMiniGame(gameId, { storyChapterId = null, skipBriefing = false } = {}) {
     const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
     if (!meta) return;
 
@@ -724,34 +749,21 @@ function bootstrap() {
         ) || null
       : null;
 
-    activeMiniGameStoryChapterId = storyCh ? storyCh.id : null;
-    lastMiniGameStoryChapterId = storyCh ? storyCh.id : null;
-
-    if (storyCh) {
-      const mgKey = `mg_${gameId}`;
-      if (!gameState.hasSeenBriefing(mgKey) && cutsceneDirector && !cutsceneDirector.isPlaying()) {
-        gameState.markBriefingSeen(mgKey);
-        cutsceneDirector.playChapterPreview(
-          storyCh,
-          gameState.getState(),
-          () => launchMiniGameNow(gameId),
-          {
-            cancellable: true,
-            ctaLabel: '🎮 Start Game!',
-            badge: `💎 Win ${storyCh.shardEmoji} ${storyCh.shardName} · +${storyCh.rewardGems} ✨`,
-          }
-        );
-        // Clear pending tag if user cancels the preview cutscene without starting
-        const origOnEnd = window.setTimeout(() => {
-          if (!miniGames.isActive() && !cutsceneDirector.isPlaying()) {
-            activeMiniGameStoryChapterId = null;
-          }
-        }, 400);
-        void origOnEnd;
-        return;
-      }
+    if (storyCh && !skipBriefing && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+      gameState.markBriefingSeen(`mg_${gameId}`);
+      cutsceneDirector.playChapterPreview(
+        storyCh,
+        gameState.getState(),
+        () => launchMiniGameNow(gameId, storyCh.id),
+        {
+          cancellable: true,
+          ctaLabel: '🎮 Start Game!',
+          badge: `💎 Win ${storyCh.shardEmoji} ${storyCh.shardName} · +${storyCh.rewardGems} ✨`,
+        }
+      );
+      return;
     }
-    launchMiniGameNow(gameId);
+    launchMiniGameNow(gameId, storyCh ? storyCh.id : null);
   }
 
   function renderFairyEdgeHint(hint) {
@@ -842,9 +854,8 @@ function bootstrap() {
       if (it.subject === 'next') {
         label = '✨ Start BC Quest! (+Gems)';
       } else if (it.biomeId && MISSION_BRIEFINGS[it.biomeId]) {
-        if (!gameState.hasSeenBriefing(it.biomeId)) label = `🎬 ${it.name} — Story & +22 ✨!`;
-        else if (!gameState.hasClearedShrine(it.biomeId)) label = `✨ ${it.name} (+22 ✨ Bonus!)`;
-        else label = `✨ ${it.name} (+12 ✨)`;
+        if (!gameState.hasClearedShrine(it.biomeId)) label = `🎬 ${it.name} — Story & +22 ✨!`;
+        else label = `🎬 ${it.name} (+12 ✨)`;
       } else {
         label = `✨ ${it.name}!`;
       }
@@ -965,7 +976,7 @@ function bootstrap() {
         }
         if (!gameState.isBiomeUnlocked(biomeId)) {
           const b = BIOMES.find((item) => item.id === biomeId);
-          quest.open({
+          openQuestWithBriefing({
             biomeId,
             subject: b?.subject || subject || 'math',
             title: `Unlock ${b?.name || 'New Land'}`,
@@ -986,7 +997,7 @@ function bootstrap() {
         const b = BIOMES.find((item) => item.id === biomeId);
         playSound('retry');
         hud.showToast(`🔒 ${b?.name || 'Gate'} is sealed! Solve 1 quest to shatter it open!`);
-        quest.open({
+        openQuestWithBriefing({
           biomeId,
           subject: b?.subject || 'math',
           title: `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
@@ -1095,6 +1106,7 @@ function bootstrap() {
       const ch1Pending = !gameState.getState().story?.completedChapters?.includes('ch1_sunbeam');
       startRecommendedQuest({
         storyChapterId: ch1Pending ? 'ch1_sunbeam' : null,
+        skipBriefing: true,
       });
     },
     onStepChange(stepId) {
@@ -1367,7 +1379,7 @@ function bootstrap() {
         lastMiniGameStoryChapterId && !done.has(lastMiniGameStoryChapterId)
           ? lastMiniGameStoryChapterId
           : null;
-      startMiniGame(gameId, { storyChapterId: retryStoryId });
+      startMiniGame(gameId, { storyChapterId: retryStoryId, skipBriefing: true });
     },
     onClaimStoryChapter() {
       openPendingStoryCelebration();
