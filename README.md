@@ -1,32 +1,36 @@
-# Unicorn Island Quest 🦄🏔️❄️
+# Unicorn Island 3D — Unicorn Academy × BC Grade 2 & 3 Quest 🦄🏔️✨
 
-An open-source, offline-first web app designed for 7-year-old explorers to play independently over winter break — aligned with the **British Columbia (BC) Grade 2 & Grade 3 Curriculum**!
+An open-source, browser-based **3D open-world Unicorn Academy game** built with **Three.js + Vite + WebGL2 PBR shaders**, designed so a 7-year-old can explore independently while practicing the **British Columbia (BC) Grade 2 & Grade 3 Curriculum**!
 
-**Live site:** [https://unicorns.nimhq.com](https://unicorns.nimhq.com)
+**GitHub:** [https://github.com/nimeetshah0/unicorn-island-quest](https://github.com/nimeetshah0/unicorn-island-quest)  
+**Target Live URL:** [https://unicorns.nimhq.com](https://unicorns.nimhq.com)
 
-## Features
+## Highlights
 
-- **Guided 3-Step Onboarding:** Pick a unicorn or BC animal buddy (*Starlight*, *Aurora*, *Frosty*, *Coral*, *Spirit Bear*, *Snowy Owl*), enter your name, choose Grade 2 or Grade 3, and enter your snowy Unicorn Island.
-- **🔊 Read-to-Me Audio Support:** Built-in browser speech buttons on prompts and stories so early readers can play without adult help.
-- **Unicorn Island Gamification:**
-  - **8 Collectible Hatchable Unicorns:** Every **3 wins** in any lodge charges a **Mystery Unicorn Egg** — tap to hatch a brand-new unicorn and welcome it onto your island!
-  - **Magic Gems (`✨`), Streaks (`🔥` / `🌈`), & 6 Keeper Levels:** Correct streaks earn bonus Gems; Keeper Level tracks *lifetime* Gems earned so feeding treats never drops your level.
-  - **Unicorn Stables:** Spend Magic Gems on **Starlight Apples**, **Maple Carrots**, and **Rainbow Cupcakes** to fill Friendship Hearts (5 hearts earns a golden crown on the island!).
-  - **14-Day Winter Adventure Map & 12 Island Decorations** tucked cleanly inside accessible modals.
-- **4 Focused BC Curriculum Lodges (one mini-game on screen at a time):**
-  - **🔢 Math Lodge:** *Number Magic* (Double Ten-Frames & Base-10 Blocks), *Cocoa Shop* (real Canadian coins, no penny!), *Patterns & Balance Scale*, *Berry Pies & Cookie Arrays*.
-  - **📖 Story Cabin:** *Story Maker* (with Save & Read Aloud), *Word Snowflakes* (word families, compound sentences, prefixes/suffixes, complex sentences), *Story Detective* (clue highlighting).
-  - **🔬 Science Lab:** *Animal Life Cycles* (metamorphic vs non-metamorphic), *Kitchen Changes* (physical vs chemical), *Ice to Steam* thermometer, *Water Cycle*, *Sled Forces*.
-  - **🧭 World & Inventor:** *Canada Postcards*, *Indigenous Innovations* (respectful BC & global Indigenous engineering), *Winter Inventor* (ADST design missions).
-- **☕ Grown-Ups Corner:** Switch Grade 2/3 mode, toggle Snowy Day / Cozy Night theme, replay kid welcome, browse everyday conversation starters (Car, Grocery, Kitchen, Walk, Bedtime, Play), review BC’s 4-point Proficiency Scale & curriculum roadmap, and print a 1-page fridge cheat sheet.
+- **High-Craft Browser 3D World (`Three.js` WebGL2 PBR + Custom GLSL Shaders):**
+  - Atmospheric Day ↔ Magical Twilight / Aurora sky dome with twinkling stars and Northern Lights ribbons.
+  - Stylized animated coastal inlet water with Fresnel reflections, ripples, sun/moon sparkles, and shoreline foam.
+  - Luminous translucent rainbow arch, soft GPU snowfall, ACES filmic tone mapping, `RoomEnvironment` PBR lighting, soft sun shadows, and calibrated `UnrealBloomPass` + `OutputPass`.
+- **5 Explorable Biomes & Quest-Gated Rainbow Gates:**
+  1. **Unicorn Sanctuary & Stables** `(0, 0)` — Cozy cedar cabin with glowing amber windows & chimney smoke, open-air stables, crystal fountain, and wardrobe crystal.
+  2. **Whispering Math Meadow** `(-26, 12)` — Golden number monoliths, Canadian Cocoa Stand, and Math Quest Shrine.
+  3. **Starlight Story Woods** `(28, 10)` — Giant lantern-lit Storybook Cedar Tree & Story Quest Shrine *(unlock via Bond Lv 2 or 2 quests)*.
+  4. **Glacier Science Peaks** `(-22, -28)` — Ice crystals, waterfall ribbon, thermal spring & Science Quest Shrine *(unlock via Bond Lv 3 or 4 quests)*.
+  5. **Crystal Summit** `(24, -30)` — Crystal pavilion, rainbow sky-bridge, cedar canoe dock, Inukshuk landmark & World/ADST Quest Shrine *(unlock via Bond Lv 4 or 6 quests)*.
+- **Unicorn Academy Bonding, Care & Customization:**
+  - Create **your own 3D kid avatar** (6 skin tones, 5 hairstyles, 8 hair colours incl. rainbow tips, 6 winter outfits, 6 accessories) and **your 3D unicorn pet** (7 coats, 7 layered manes, 4 gleaming horns, 7 accessories incl. flapping Pegasus wings!).
+  - **Starter set free — deluxe upgrades gated behind BC Grade 2 & 3 puzzles** (or Magic Gems earned by playing!).
+  - **Care & Bond Levels (Lv 1 → Lv 5):** Feed tossed 3D apples (unicorn trots over to eat!), brush, pet, watch it autonomously dip down to graze on snow-clover, unlock **Mount & Ride (Lv 2)**, **Sky Glide Jump (Lv 3)**, **Rainbow Magic Burst (Lv 4)**, and **Golden Royal Halo (Lv 5)**!
+- **Built-in `☕ Grown-Ups` Corner:** Switch Grade 2/3 mode, toggle Alpine Day / Twilight Aurora sky, replay the 3D Welcome Studio, browse the everyday conversation deck, BC 4-point Proficiency Scale, Grade 2 → 3 curriculum roadmap, and print a 1-page fridge cheat sheet.
 
-## Run Locally (No Build Step!)
+## Run Locally & Build
 
-1. Double-click `index.html` in Finder/Explorer — works 100% offline with progress saved in `localStorage`.
-2. Or serve locally with Python:
-   ```bash
-   python3 -m http.server 8000
-   ```
+```bash
+npm install
+npm run dev      # local dev server
+npm run build    # outputs production dist/
+npm run preview  # preview dist/ locally
+```
 
 ## Deploy to Firebase Hosting
 

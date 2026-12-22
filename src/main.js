@@ -1,0 +1,563 @@
+/* =====================================================================
+   Unicorn Island 3D — Main Application Entry & Module Orchestrator
+   Wires WebGL2 PBR scene, Kid Avatar, Unicorn Pet, Controller & UI.
+   ===================================================================== */
+
+import { BIOMES } from './data/catalog.js';
+import * as gameState from './state/gameState.js';
+import { playSound, stopSpeaking } from './audio/sound.js';
+import { createSceneManager } from './world/sceneManager.js';
+import { createKidAvatar } from './entities/kidAvatar.js';
+import { createUnicornPet } from './entities/unicornPet.js';
+import { createWorldController } from './entities/controller.js';
+import { initOnboardingStudio } from './ui/onboardingStudio.js';
+import { initHud } from './ui/hud.js';
+import { initCustomizerModal } from './ui/customizerModal.js';
+import { initQuestModal } from './ui/questModal.js';
+import { initParentCorner, initMapModal } from './ui/parentCorner.js';
+
+function attachDialogFallback(dialogEl) {
+  if (!dialogEl) return;
+  let pressedOutside = false;
+
+  dialogEl.addEventListener('pointerdown', (e) => {
+    const rect = dialogEl.getBoundingClientRect();
+    const inside =
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom;
+    pressedOutside = !inside && e.target === dialogEl;
+  });
+
+  dialogEl.addEventListener('pointerup', (e) => {
+    if (!pressedOutside) return;
+    pressedOutside = false;
+    const rect = dialogEl.getBoundingClientRect();
+    const inside =
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom;
+    if (!inside && e.target === dialogEl && dialogEl.open) {
+      dialogEl.close();
+    }
+  });
+
+  dialogEl.addEventListener('close', () => {
+    dialogEl.returnValue = '';
+  });
+}
+
+function bootstrap() {
+  const canvasHost = document.getElementById('game-canvas-host');
+  const hudRoot = document.getElementById('hud-root');
+  const onboardingRoot = document.getElementById('onboarding-root');
+  const customizerDialog = document.getElementById('customizer-dialog');
+  const questDialog = document.getElementById('quest-dialog');
+  const mapDialog = document.getElementById('map-dialog');
+  const parentDialog = document.getElementById('parent-dialog');
+  const confirmResetDialog = document.getElementById('confirm-reset-dialog');
+
+  // Safari / older-browser closedby="any" backdrop fallback & returnValue reset
+  [customizerDialog, questDialog, mapDialog, parentDialog, confirmResetDialog].forEach(
+    attachDialogFallback
+  );
+
+  // 1. Initialize Three.js WebGL2 PBR Scene Manager
+  const sceneManager = createSceneManager(canvasHost);
+  const initialState = gameState.getState();
+  sceneManager.setSkyMode(initialState.skyMode || 'day');
+
+  // Sync already-unlocked gates immediately on load
+  for (const biome of BIOMES) {
+    if (!biome.alwaysOpen && gameState.isBiomeUnlocked(biome.id)) {
+      sceneManager.biomes.setGateUnlocked(biome.id, true);
+    }
+  }
+
+  // Respect prefers-reduced-motion gracefully
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  sceneManager.setMotionPaused(motionQuery.matches);
+  motionQuery.addEventListener?.('change', (ev) => {
+    sceneManager.setMotionPaused(ev.matches);
+  });
+
+  // 2. Instantiate 3D Kid Avatar & Unicorn Pet
+  const initialBond = gameState.getBondLevel().level;
+  const avatar = createKidAvatar(initialState.appearance.avatar);
+  const unicorn = createUnicornPet(initialState.appearance.unicorn, initialBond);
+  sceneManager.scene.add(avatar.group);
+  sceneManager.scene.add(unicorn.group);
+
+  // Local runtime flags
+  let isPaused = false;
+  let isRiding = false;
+  let activeApple = null; // { id, x, z }
+  let careDecayAccum = 0;
+
+  function syncEntitiesFromState() {
+    const s = gameState.getState();
+    const bond = gameState.getBondLevel().level;
+    avatar.applyAppearance(s.appearance.avatar);
+    unicorn.applyAppearance(s.appearance.unicorn, bond);
+  }
+
+  function anyModalOpen() {
+    return Boolean(
+      customizerDialog?.open ||
+        questDialog?.open ||
+        mapDialog?.open ||
+        parentDialog?.open ||
+        confirmResetDialog?.open
+    );
+  }
+
+  function updateInputState() {
+    const s = gameState.getState();
+    controller.setInputEnabled(Boolean(s.onboardingComplete) && !isPaused && !anyModalOpen());
+  }
+
+  // Forward-declared modal handles
+  let hud;
+  let onboarding;
+  let customizer;
+  let quest;
+  let map;
+  let parent;
+
+  // 3. Pet / Care helper
+  function handleCare(type) {
+    const res = gameState.careAction(type);
+    if (!res.ok) return;
+
+    const uName = gameState.getState().unicornName || 'Starlight';
+    const pos = unicorn.group.position;
+
+    if (type === 'feed') {
+      const yaw = avatar.group.rotation.y;
+      const dropX = avatar.group.position.x + Math.sin(yaw) * 1.35;
+      const dropZ = avatar.group.position.z + Math.cos(yaw) * 1.35;
+      if (activeApple) {
+        sceneManager.biomes.removeApple(activeApple.id);
+        activeApple = null;
+      }
+      const spawned = sceneManager.biomes.spawnDroppedApple(dropX, dropZ);
+      activeApple = { id: spawned.id, x: spawned.position.x, z: spawned.position.z };
+      unicorn.setTargetApple(activeApple);
+      hud.showBubble(`🍎 Yummy! ${uName} trots over for a crisp apple!`);
+      sceneManager.spawnBurst({ x: dropX, y: spawned.position.y + 0.4, z: dropZ }, 0xfb7185, 10);
+    } else if (type === 'brush') {
+      unicorn.setState('groom');
+      avatar.setAnimationState('pet');
+      sceneManager.spawnBurst({ x: pos.x, y: pos.y + 1.15, z: pos.z }, 0xfde047, 18);
+      hud.showBubble(`✨ Sparkling clean! ${uName} loves a cozy brush!`);
+    } else if (type === 'pet') {
+      unicorn.setState('pet');
+      avatar.setAnimationState('pet');
+      sceneManager.spawnBurst({ x: pos.x, y: pos.y + 1.25, z: pos.z }, 0xf472b6, 16);
+      hud.showBubble(`💖 ${uName} nuzzles you happily!`);
+    }
+
+    if (res.leveledUp) {
+      playSound('levelup');
+      syncEntitiesFromState();
+      controller.triggerMagicBurst();
+      hud.showToast(`🌈 Bond Level Up! You reached Bond Lv ${res.newBondLevel}!`);
+    }
+
+    if (res.newlyUnlockedBiomes?.length) {
+      for (const bid of res.newlyUnlockedBiomes) {
+        sceneManager.biomes.shatterGate(bid);
+        const b = BIOMES.find((item) => item.id === bid);
+        hud.showToast(`🗺️ ${b ? b.emoji + ' ' + b.name : bid} gate shattered open!`);
+      }
+    }
+
+    hud.render();
+  }
+
+  // 4. World Controller
+  const controller = createWorldController({
+    camera: sceneManager.camera,
+    domElement: sceneManager.renderer.domElement,
+    avatar,
+    unicorn,
+    world: sceneManager,
+    stateApi: gameState,
+    callbacks: {
+      onPetUnicorn() {
+        playSound('pet');
+        handleCare('pet');
+      },
+      onOpenShrine(biomeId, subject) {
+        if (!gameState.isBiomeUnlocked(biomeId)) {
+          const b = BIOMES.find((item) => item.id === biomeId);
+          quest.open({
+            biomeId,
+            subject: b?.subject || subject || 'math',
+            title: `Unlock ${b?.name || 'New Land'}`,
+          });
+          return;
+        }
+        const b = BIOMES.find((item) => item.id === biomeId);
+        quest.open({
+          biomeId,
+          subject: subject || b?.subject || 'math',
+          title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
+        });
+      },
+      onBlockedGate(biomeId) {
+        const b = BIOMES.find((item) => item.id === biomeId);
+        playSound('retry');
+        hud.showToast(`🔒 ${b?.name || 'Gate'} is sealed! Solve 1 quest to shatter it open!`);
+        quest.open({
+          biomeId,
+          subject: b?.subject || 'math',
+          title: `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
+        });
+      },
+      onOpenCustomizer() {
+        playSound('tap');
+        customizer.open('avatar');
+      },
+      onCollectCrystal(item) {
+        if (!item || item.collected) return;
+        item.collected = true;
+        if (item.mesh) item.mesh.visible = false;
+        playSound('coin');
+        const value = item.value || 2;
+        const win = gameState.awardQuestWin(null, value, 4, null);
+        // Keep questsCompleted accurate for crystals (awardQuestWin bumps questsCompleted)
+        // Use sparkle burst & toast
+        const p = item.position || item.mesh?.position || controller.getPlayerPos();
+        sceneManager.spawnBurst({ x: p.x, y: p.y + 0.3, z: p.z }, 0x38bdf8, 14);
+        hud.showToast(`✨ +${value} Stardust Gems!`);
+        if (win.leveledUp) {
+          syncEntitiesFromState();
+          hud.showToast(`🌈 Bond Lv ${win.newBondLevel}!`);
+        }
+        hud.render();
+      },
+    },
+  });
+
+  // 5. Confirm Reset Dialog
+  function renderConfirmReset() {
+    const body = document.getElementById('confirm-reset-dialog-body');
+    if (!body) return;
+    body.textContent = '';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'dialog-inner';
+
+    const title = document.createElement('h2');
+    title.id = 'confirm-reset-dialog-title';
+    title.textContent = 'Reset Island Progress?';
+
+    const msg = document.createElement('p');
+    msg.style.margin = '0';
+    msg.style.lineHeight = '1.45';
+    msg.textContent = 'This clears unlocked items, Bond XP, Gems, and names so you can start fresh.';
+
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.gap = '10px';
+    row.style.justifyContent = 'flex-end';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'ui-btn';
+    cancelBtn.textContent = 'Keep Playing';
+    cancelBtn.addEventListener('click', () => {
+      playSound('tap');
+      confirmResetDialog.close();
+    });
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'ui-btn ui-btn-danger';
+    confirmBtn.textContent = 'Reset Everything';
+    confirmBtn.addEventListener('click', () => {
+      playSound('retry');
+      gameState.resetAll();
+      isRiding = false;
+      controller.setRiding(false);
+      sceneManager.setSkyMode('day');
+      syncEntitiesFromState();
+      confirmResetDialog.close();
+      parent?.close();
+      hudRoot.hidden = true;
+      controller.setStudioCamera(true);
+      onboarding.show();
+      updateInputState();
+    });
+
+    row.append(cancelBtn, confirmBtn);
+    wrap.append(title, msg, row);
+    body.appendChild(wrap);
+  }
+
+  function openResetConfirm() {
+    renderConfirmReset();
+    if (confirmResetDialog && !confirmResetDialog.open) {
+      confirmResetDialog.showModal();
+    }
+  }
+
+  // 6. Initialize UI Modules
+  hud = initHud(hudRoot, {
+    onCare: handleCare,
+    onToggleRide() {
+      isRiding = !isRiding;
+      controller.setRiding(isRiding);
+      const uName = gameState.getState().unicornName || 'Starlight';
+      hud.showBubble(isRiding ? `🦄 Wheee! Riding ${uName}!` : `✨ Safely dismounted beside ${uName}.`);
+      return isRiding;
+    },
+    onJump() {
+      controller.triggerJump();
+    },
+    onMagic() {
+      controller.triggerMagicBurst();
+      hud.showBubble('🌈 Rainbow Magic Burst!');
+    },
+    onOpenCustomizer(tab = 'avatar') {
+      customizer.open(tab);
+    },
+    onOpenMap() {
+      map.open();
+    },
+    onOpenParent() {
+      parent.open();
+    },
+    onTogglePause(paused) {
+      isPaused = Boolean(paused);
+      updateInputState();
+    },
+    onToggleSound() {
+      const nextMuted = !gameState.getState().muted;
+      gameState.setOption('muted', nextMuted);
+      if (nextMuted) stopSpeaking();
+      else playSound('tap');
+    },
+  });
+
+  customizer = initCustomizerModal(customizerDialog, {
+    onAppearanceChange() {
+      syncEntitiesFromState();
+      const pos = controller.getPlayerPos();
+      sceneManager.spawnBurst({ x: pos.x + 0.5, y: pos.y + 1.2, z: pos.z }, 0xf472b6, 12);
+    },
+    onLaunchUnlockQuest(item) {
+      quest.open({
+        subject: item.questSubject || 'math',
+        unlockItem: item,
+        title: `Unlock ${item.emoji} ${item.name}`,
+      });
+    },
+    onClose() {
+      if (gameState.getState().onboardingComplete) {
+        controller.setStudioCamera(false);
+      }
+      updateInputState();
+      hud.render();
+    },
+  });
+
+  const origCustomizerOpen = customizer.open;
+  customizer.open = (tab = 'avatar') => {
+    controller.setStudioCamera(true);
+    origCustomizerOpen(tab);
+    updateInputState();
+  };
+
+  quest = initQuestModal(questDialog, {
+    onQuestComplete(rewardInfo) {
+      syncEntitiesFromState();
+      controller.triggerMagicBurst();
+      for (const biome of BIOMES) {
+        if (!biome.alwaysOpen && gameState.isBiomeUnlocked(biome.id)) {
+          sceneManager.biomes.shatterGate(biome.id);
+        }
+      }
+      if (rewardInfo.unlockedItem) {
+        // Equip newly unlocked item onto avatar/unicorn immediately!
+        const item = rewardInfo.unlockedItem;
+        const catToField = {
+          hairStyle: ['avatar', 'hairStyle'],
+          hairColor: ['avatar', 'hairColor'],
+          outfit: ['avatar', 'outfit'],
+          avatarAccessory: ['avatar', 'accessory'],
+          unicornCoat: ['unicorn', 'coat'],
+          unicornMane: ['unicorn', 'mane'],
+          unicornHorn: ['unicorn', 'horn'],
+          unicornAccessory: ['unicorn', 'accessory'],
+        };
+        const mapping = catToField[item.category];
+        if (mapping) {
+          gameState.setAppearance(mapping[0], { [mapping[1]]: item.id });
+          syncEntitiesFromState();
+        }
+        hud.showToast(`🎁 Unlocked & Equipped ${item.emoji} ${item.name}!`);
+      }
+      hud.render();
+    },
+    onClose() {
+      updateInputState();
+      hud.render();
+    },
+  });
+
+  map = initMapModal(mapDialog, {
+    onTravel(biome) {
+      controller.teleportTo(biome.x, biome.z + 4.0);
+      hud.showBubble(`${biome.emoji} Welcome to ${biome.name}!`);
+      if (biome.subject) {
+        hud.setStatus(`Near ${biome.emoji} ${biome.name} — tap the glowing crystal to quest!`);
+      } else {
+        hud.setStatus('');
+      }
+    },
+    onLaunchBiomeQuest(biome) {
+      quest.open({
+        biomeId: biome.id,
+        subject: biome.subject || 'math',
+        title: `Unlock ${biome.emoji} ${biome.name}`,
+      });
+    },
+    onClose() {
+      updateInputState();
+    },
+  });
+
+  parent = initParentCorner(parentDialog, {
+    onSkyChange(skyId) {
+      sceneManager.setSkyMode(skyId);
+    },
+    onReplayOnboarding() {
+      hudRoot.hidden = true;
+      controller.setStudioCamera(true);
+      onboarding.show();
+      updateInputState();
+    },
+    onOpenReset: openResetConfirm,
+    onClose() {
+      updateInputState();
+    },
+  });
+
+  onboarding = initOnboardingStudio(onboardingRoot, {
+    onAppearanceChange() {
+      syncEntitiesFromState();
+      const pos = controller.getPlayerPos();
+      sceneManager.spawnBurst({ x: pos.x + 0.5, y: pos.y + 1.15, z: pos.z }, 0xfde047, 10);
+    },
+    onOpenParent() {
+      parent.open();
+    },
+    onFinish() {
+      controller.setStudioCamera(false);
+      hudRoot.hidden = false;
+      hud.render();
+      controller.triggerMagicBurst();
+      const pName = gameState.getState().playerName || 'Vaani';
+      const uName = gameState.getState().unicornName || 'Starlight';
+      hud.showBubble(`🌈 Welcome to Unicorn Island, ${pName} & ${uName}!`);
+      updateInputState();
+    },
+  });
+
+  // Subscribe UI to state updates
+  gameState.subscribe((state, reason) => {
+    if (reason === 'option:skyMode') {
+      sceneManager.setSkyMode(state.skyMode);
+    }
+    if (hud && !hudRoot.hidden && reason !== 'care-decay') {
+      hud.render();
+    }
+  });
+
+  // Show Onboarding or Live World HUD based on saved state
+  if (initialState.onboardingComplete) {
+    controller.setStudioCamera(false);
+    hudRoot.hidden = false;
+    onboardingRoot.hidden = true;
+    hud.render();
+  } else {
+    controller.setStudioCamera(true);
+    hudRoot.hidden = true;
+    onboarding.show();
+  }
+  updateInputState();
+
+  // Window resize listener
+  window.addEventListener('resize', () => sceneManager.resize());
+
+  // Main Animation Loop (clamping dt <= 0.05)
+  let lastTime = performance.now();
+  let elapsed = 0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const rawDt = (now - lastTime) / 1000;
+    lastTime = now;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+
+    if (!isPaused) {
+      elapsed += dt;
+      if (gameState.getState().onboardingComplete && !anyModalOpen()) {
+        careDecayAccum += dt;
+        if (careDecayAccum >= 45) {
+          careDecayAccum = 0;
+          if (gameState.tickCareDecay() && !hudRoot.hidden) {
+            hud.render();
+          }
+        }
+      }
+    }
+
+    const ctrl = controller.update(isPaused ? 0 : dt, elapsed);
+
+    unicorn.update(isPaused ? 0 : dt, elapsed, {
+      playerPos: ctrl.studioMode ? null : ctrl.playerPos,
+      playerYaw: ctrl.playerYaw,
+      isMoving: ctrl.studioMode ? false : ctrl.isMoving,
+      isRiding: ctrl.isRiding,
+      getTerrainHeight: sceneManager.getTerrainHeight,
+      activeApple: ctrl.studioMode ? null : activeApple,
+      onEatApple(eatenId) {
+        if (activeApple && activeApple.id === eatenId) {
+          sceneManager.biomes.removeApple(eatenId);
+          activeApple = null;
+        }
+        playSound('munch');
+        const hp = unicorn.getHeadWorldPos();
+        sceneManager.spawnBurst(hp, 0xfb7185, 14);
+        sceneManager.spawnBurst(hp, 0xfde047, 10);
+      },
+    });
+
+    sceneManager.renderFrame(dt, elapsed, gameState.getState().unlockedBiomes);
+  }
+
+  requestAnimationFrame(animate);
+
+  // Clean debug handle for smoke testing
+  window.UnicornApp = {
+    sceneManager,
+    controller,
+    avatar,
+    unicorn,
+    state: gameState,
+    hud,
+    customizer,
+    quest,
+    map,
+    parent,
+    onboarding,
+    openResetConfirm,
+  };
+}
+
+bootstrap();

@@ -1,0 +1,432 @@
+/* =====================================================================
+   Unicorn Island 3D — 3-Step Kid-First Onboarding Studio
+   Floating side-card keeping the live 3D Kid Avatar & Unicorn visible.
+   ===================================================================== */
+
+import {
+  SKIN_TONES,
+  HAIR_STYLES,
+  HAIR_COLORS,
+  OUTFITS,
+  UNICORN_COATS,
+  UNICORN_MANES,
+} from '../data/catalog.js';
+import { getState, setAppearance, setOption } from '../state/gameState.js';
+import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, val] of Object.entries(attrs)) {
+    if (val === undefined || val === null || val === false) continue;
+    if (key === 'className') {
+      node.className = val;
+    } else if (key === 'style' && typeof val === 'object') {
+      Object.assign(node.style, val);
+    } else if (key === 'dataset' && typeof val === 'object') {
+      Object.assign(node.dataset, val);
+    } else if (key === 'text') {
+      node.textContent = val;
+    } else {
+      node.setAttribute(key, val === true ? '' : String(val));
+    }
+  }
+  for (const child of children) {
+    if (child == null || child === false) continue;
+    node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+
+export function initOnboardingStudio(rootEl, callbacks = {}) {
+  let step = 1;
+
+  function renderSwatchGroup(labelText, items, currentId, onSelect) {
+    const grid = el('div', { className: 'swatch-grid', role: 'group', 'aria-label': labelText });
+    for (const item of items) {
+      const btn = el(
+        'button',
+        {
+          type: 'button',
+          className: 'swatch-btn',
+          'aria-pressed': String(item.id === currentId),
+        },
+        [
+          el('span', {
+            className: 'swatch-dot',
+            style: { backgroundColor: item.color },
+            'aria-hidden': 'true',
+          }),
+          el('span', { text: `${item.emoji} ${item.name}` }),
+        ]
+      );
+      btn.addEventListener('click', () => {
+        playSound('tap');
+        onSelect(item);
+      });
+      grid.appendChild(btn);
+    }
+    return el('div', { style: { display: 'grid', gap: '6px' } }, [
+      el('span', { className: 'field-label', text: labelText }),
+      grid,
+    ]);
+  }
+
+  function renderStepIndicator() {
+    const labels = ['1. You', '2. Unicorn', '3. Ready!'];
+    const row = el('div', {
+      className: 'hud-pill-row',
+      style: { justifyContent: 'space-between' },
+      'aria-label': `Step ${step} of 3`,
+    });
+    labels.forEach((lbl, idx) => {
+      const s = idx + 1;
+      const pill = el('span', {
+        className: 'hud-badge',
+        style:
+          s === step
+            ? {
+                background: 'var(--accent)',
+                color: 'var(--on-accent)',
+                borderColor: 'transparent',
+              }
+            : s < step
+              ? { borderColor: 'var(--accent-teal)', color: 'var(--accent-teal)' }
+              : { opacity: '0.68' },
+        text: s < step ? `✓ ${lbl}` : lbl,
+      });
+      row.appendChild(pill);
+    });
+    return row;
+  }
+
+  function renderStep1(state) {
+    const nameInput = el('input', {
+      id: 'onboarding-player-name',
+      className: 'field-input',
+      type: 'text',
+      maxlength: '18',
+      value: state.playerName || 'Vaani',
+      placeholder: 'Vaani',
+      autocomplete: 'given-name',
+    });
+    nameInput.addEventListener('input', () => {
+      const val = nameInput.value.trim();
+      setOption('playerName', val || 'Vaani');
+    });
+
+    const nameField = el('div', { style: { display: 'grid', gap: '6px' } }, [
+      el('label', { className: 'field-label', for: 'onboarding-player-name', text: 'Your Explorer Name' }),
+      nameInput,
+    ]);
+
+    const gradeRow = el('div', {
+      style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' },
+      role: 'group',
+      'aria-label': 'Choose your grade',
+    });
+    for (const g of [2, 3]) {
+      const active = Number(state.gradeMode) === g;
+      const btn = el(
+        'button',
+        {
+          type: 'button',
+          className: `swatch-btn`,
+          'aria-pressed': String(active),
+          style: { minHeight: '60px' },
+        },
+        [
+          el('span', { style: { fontSize: '1.1rem' }, text: g === 2 ? '🌟 Grade 2' : '🚀 Grade 3' }),
+          el('span', {
+            style: { color: 'var(--ink-muted)', fontWeight: '700' },
+            text: g === 2 ? 'BC Grade 2 Quests' : 'BC Grade 3 Quests',
+          }),
+        ]
+      );
+      btn.addEventListener('click', () => {
+        playSound('tap');
+        setOption('gradeMode', g);
+        render();
+      });
+      gradeRow.appendChild(btn);
+    }
+
+    const gradeField = el('div', { style: { display: 'grid', gap: '6px' } }, [
+      el('span', { className: 'field-label', text: 'Choose Your Grade' }),
+      gradeRow,
+    ]);
+
+    const skins = renderSwatchGroup(
+      'Skin Tone',
+      SKIN_TONES,
+      state.appearance.avatar.skinTone,
+      (item) => {
+        setAppearance('avatar', { skinTone: item.id });
+        callbacks.onAppearanceChange?.();
+        render();
+      }
+    );
+
+    const starterHairs = HAIR_STYLES.filter((h) => h.unlockedByDefault);
+    const hairStyles = renderSwatchGroup(
+      'Starter Hair Style',
+      starterHairs,
+      state.appearance.avatar.hairStyle,
+      (item) => {
+        setAppearance('avatar', { hairStyle: item.id });
+        callbacks.onAppearanceChange?.();
+        render();
+      }
+    );
+
+    const starterHairColors = HAIR_COLORS.filter((c) => c.unlockedByDefault);
+    const hairColors = renderSwatchGroup(
+      'Hair Colour',
+      starterHairColors,
+      state.appearance.avatar.hairColor,
+      (item) => {
+        setAppearance('avatar', { hairColor: item.id });
+        callbacks.onAppearanceChange?.();
+        render();
+      }
+    );
+
+    const starterOutfits = OUTFITS.filter((o) => o.unlockedByDefault);
+    const outfits = renderSwatchGroup(
+      'Starter Cozy Jacket',
+      starterOutfits,
+      state.appearance.avatar.outfit,
+      (item) => {
+        setAppearance('avatar', { outfit: item.id });
+        callbacks.onAppearanceChange?.();
+        render();
+      }
+    );
+
+    const nextBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-primary',
+      style: { width: '100%' },
+      text: 'Next: Meet Your Unicorn! →',
+    });
+    nextBtn.addEventListener('click', () => {
+      playSound('success');
+      step = 2;
+      render();
+    });
+
+    return [
+      el('h1', { tabindex: '-1', text: '✨ Create You!' }),
+      el('p', {
+        style: { margin: '0', color: 'var(--ink-muted)', fontSize: '0.94rem', lineHeight: '1.4' },
+        text: 'Design your island explorer! Watch your 3D avatar update right beside you.',
+      }),
+      nameField,
+      gradeField,
+      skins,
+      hairStyles,
+      hairColors,
+      outfits,
+      nextBtn,
+    ];
+  }
+
+  function renderStep2(state) {
+    const unicornInput = el('input', {
+      id: 'onboarding-unicorn-name',
+      className: 'field-input',
+      type: 'text',
+      maxlength: '18',
+      value: state.unicornName || 'Starlight',
+      placeholder: 'Starlight',
+    });
+    unicornInput.addEventListener('input', () => {
+      const val = unicornInput.value.trim();
+      setOption('unicornName', val || 'Starlight');
+    });
+
+    const unicornNameField = el('div', { style: { display: 'grid', gap: '6px' } }, [
+      el('label', { className: 'field-label', for: 'onboarding-unicorn-name', text: 'Your Unicorn’s Name' }),
+      unicornInput,
+    ]);
+
+    const starterCoats = UNICORN_COATS.filter((c) => c.unlockedByDefault);
+    const coats = renderSwatchGroup(
+      'Starter Coat',
+      starterCoats,
+      state.appearance.unicorn.coat,
+      (item) => {
+        setAppearance('unicorn', { coat: item.id });
+        callbacks.onAppearanceChange?.();
+        render();
+      }
+    );
+
+    const starterManes = UNICORN_MANES.filter((m) => m.unlockedByDefault);
+    const manes = renderSwatchGroup(
+      'Starter Mane',
+      starterManes,
+      state.appearance.unicorn.mane,
+      (item) => {
+        setAppearance('unicorn', { mane: item.id });
+        callbacks.onAppearanceChange?.();
+        render();
+      }
+    );
+
+    const backBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn',
+      text: '← Back',
+    });
+    backBtn.addEventListener('click', () => {
+      playSound('tap');
+      step = 1;
+      render();
+    });
+
+    const nextBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-primary',
+      style: { flex: '1' },
+      text: 'Next: Ready! →',
+    });
+    nextBtn.addEventListener('click', () => {
+      playSound('success');
+      step = 3;
+      render();
+    });
+
+    return [
+      el('h1', { tabindex: '-1', text: '🦄 Meet Your Unicorn!' }),
+      el('p', {
+        style: { margin: '0', color: 'var(--ink-muted)', fontSize: '0.94rem', lineHeight: '1.4' },
+        text: 'Pick a magical starter look — you can unlock deluxe Wings, Rainbow Manes & Tiaras as you play!',
+      }),
+      unicornNameField,
+      coats,
+      manes,
+      el('div', { style: { display: 'flex', gap: '8px' } }, [backBtn, nextBtn]),
+    ];
+  }
+
+  function renderStep3(state) {
+    const pName = state.playerName || 'Vaani';
+    const uName = state.unicornName || 'Starlight';
+    const speechMsg = `Hi ${pName}! I’m ${uName}. Tap anywhere on the island to walk and explore together! Feed, brush, and pet me to grow our Rainbow Bond. Solve fun BC puzzles at glowing crystals to unlock Wings, deluxe outfits, and secret lands!`;
+
+    const readBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-teal',
+      text: '🔊 Read to me',
+    });
+    readBtn.addEventListener('click', () => {
+      playSound('tap');
+      speakText(speechMsg);
+    });
+
+    const tipsList = el('ul', {
+      style: {
+        margin: '0',
+        paddingLeft: '18px',
+        display: 'grid',
+        gap: '6px',
+        fontSize: '0.94rem',
+        lineHeight: '1.45',
+      },
+    }, [
+      el('li', { text: 'Tap or click the ground to walk & explore.' }),
+      el('li', { text: 'Feed, brush & pet to level up your Rainbow Bond (Ride at Lv 2!).' }),
+      el('li', { text: 'Solve BC Grade 2/3 crystal puzzles to earn Gems, Wings & secret biomes!' }),
+    ]);
+
+    const speechCard = el('div', { className: 'quest-story', style: { display: 'grid', gap: '10px' } }, [
+      el('p', { style: { margin: '0', fontWeight: '700' }, text: speechMsg }),
+      tipsList,
+      el('div', {}, [readBtn]),
+    ]);
+
+    const backBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn',
+      text: '← Back',
+    });
+    backBtn.addEventListener('click', () => {
+      playSound('tap');
+      stopSpeaking();
+      step = 2;
+      render();
+    });
+
+    const enterBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-primary',
+      style: {
+        width: '100%',
+        minHeight: '56px',
+        fontSize: '1.08rem',
+        boxShadow: '0 8px 24px rgba(109, 40, 217, 0.38)',
+      },
+      text: 'Enter Unicorn Island! 🦄',
+    });
+    enterBtn.addEventListener('click', () => {
+      playSound('levelup');
+      stopSpeaking();
+      setOption('onboardingComplete', true);
+      hide();
+      callbacks.onFinish?.();
+    });
+
+    return [
+      el('h1', { tabindex: '-1', text: '🌈 Ready for Unicorn Island!' }),
+      speechCard,
+      enterBtn,
+      el('div', { style: { display: 'flex', justifyContent: 'flex-start' } }, [backBtn]),
+    ];
+  }
+
+  function render() {
+    if (!rootEl) return;
+    const state = getState();
+    rootEl.textContent = '';
+
+    const parentBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { alignSelf: 'center', fontSize: '0.82rem' },
+      text: '☕ Grown-Ups',
+    });
+    parentBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenParent?.();
+    });
+
+    const topRow = el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } }, [
+      el('span', { className: 'hud-badge', text: '🦄 Unicorn Academy' }),
+      parentBtn,
+    ]);
+
+    const bodyNodes =
+      step === 1 ? renderStep1(state) : step === 2 ? renderStep2(state) : renderStep3(state);
+
+    const card = el('section', { className: 'onboarding-card', 'aria-label': 'Unicorn Island welcome studio' }, [
+      topRow,
+      renderStepIndicator(),
+      ...bodyNodes,
+    ]);
+
+    rootEl.appendChild(card);
+  }
+
+  function show() {
+    step = 1;
+    rootEl.hidden = false;
+    render();
+  }
+
+  function hide() {
+    stopSpeaking();
+    rootEl.hidden = true;
+  }
+
+  return { show, hide, render };
+}
