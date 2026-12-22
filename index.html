@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Unicorn Island Quest | BC Grade 2 &amp; 3 Adventure</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script defer src="js/data/curriculum-data.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/components/cabin-svg.js"></script>
+  <script defer src="js/games/math-lodge.js"></script>
+  <script defer src="js/games/word-cabin.js"></script>
+  <script defer src="js/games/science-lab.js"></script>
+  <script defer src="js/games/world-compass.js"></script>
+  <script defer src="js/games/parent-guide.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <div id="snow-layer" class="snow-layer" aria-hidden="true"></div>
+  <div id="sparkle-burst-layer" class="sparkle-burst-layer" aria-hidden="true"></div>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button type="button" id="open-profile-btn" class="pill-btn explorer-btn" aria-label="Change my name or buddy">
+          <span id="header-avatar" class="btn-icon" aria-hidden="true">🦄</span>
+          <span id="header-name">Vaani</span>
+        </button>
+
+        <button type="button" id="nav-back-btn" class="pill-btn back-home-btn" hidden>
+          <span aria-hidden="true">←</span>
+          <span id="nav-back-label">Back to Island</span>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <div class="star-pill" aria-label="Magic Gems earned">
+          <span aria-hidden="true">✨</span>
+          <span id="header-stars">0</span>
+          <span class="level-chip" id="header-level">Lv 1</span>
+        </div>
+
+        <button type="button" id="open-stables-btn" class="pill-btn unicorn-pill-btn">
+          <span aria-hidden="true">🦄</span>
+          <span class="hide-xs">Unicorns</span>
+          <span id="header-unicorn-count">1/8</span>
+        </button>
+
+        <button type="button" id="open-badges-btn" class="pill-btn utility-btn">
+          <span aria-hidden="true">🏅</span>
+          <span class="hide-xs">Badges</span>
+          <span id="header-badge-count">0/16</span>
+        </button>
+
+        <button type="button" id="toggle-sound-btn" class="pill-btn icon-only-btn" aria-pressed="true" aria-label="Toggle sound effects">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+        </button>
+
+        <button type="button" id="toggle-snow-btn" class="pill-btn utility-btn">
+          <span id="snow-icon" aria-hidden="true">⏸️</span>
+          <span id="snow-label" class="hide-xs">Pause Snow</span>
+        </button>
+
+        <button type="button" id="open-grownups-btn" class="pill-btn grownups-btn">
+          <span aria-hidden="true">☕</span>
+          <span>Grown-Ups</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-main" class="app-main"></main>
+
+  <footer class="site-footer">
+    <p>Unicorn Island Quest — Offline BC Grade 2 &amp; 3 Snowy Adventure. Progress is saved safely in this browser.</p>
+  </footer>
+
+  <div id="toast-stack" class="toast-stack" aria-hidden="true"></div>
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Profile Dialog -->
+  <dialog id="profile-dialog" class="quest-dialog" closedby="any" aria-labelledby="profile-dialog-title">
+    <div class="dialog-header">
+      <h1 id="profile-dialog-title">My Buddy &amp; Name</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close profile dialog">✕</button>
+      </form>
+    </div>
+    <form id="profile-form" method="dialog" class="dialog-body">
+      <div class="field-group">
+        <label for="explorer-name-input">What should I call you?</label>
+        <input id="explorer-name-input" type="text" class="text-input" maxlength="24" autocomplete="given-name" placeholder="e.g. Vaani" autofocus>
+      </div>
+      <fieldset class="avatar-fieldset">
+        <legend>Choose Your Unicorn Island Buddy</legend>
+        <div id="avatar-picker-grid" class="avatar-grid"></div>
+      </fieldset>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary">Cancel</button>
+        <button type="submit" value="save" class="btn btn-primary">Save! ✓</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Unicorn Stables Dialog -->
+  <dialog id="stables-dialog" class="quest-dialog quest-dialog-wide" closedby="any" aria-labelledby="stables-dialog-title">
+    <div class="dialog-header">
+      <h1 id="stables-dialog-title">🦄 My Unicorn Stables</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close unicorn stables" autofocus>✕</button>
+      </form>
+    </div>
+    <div id="stables-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Mystery Unicorn Egg Hatch Dialog -->
+  <dialog id="hatch-dialog" class="quest-dialog" closedby="any" aria-labelledby="hatch-dialog-title">
+    <div class="dialog-header">
+      <h1 id="hatch-dialog-title">🥚 Mystery Unicorn Egg!</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close egg hatching dialog">✕</button>
+      </form>
+    </div>
+    <div id="hatch-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Keeper Level-Up Celebration Dialog -->
+  <dialog id="levelup-dialog" class="quest-dialog" closedby="any" aria-labelledby="levelup-dialog-title">
+    <div class="dialog-header">
+      <h1 id="levelup-dialog-title">🎉 Level Up!</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close level up celebration">✕</button>
+      </form>
+    </div>
+    <div id="levelup-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Decorate Island Dialog -->
+  <dialog id="cabin-dialog" class="quest-dialog quest-dialog-wide" closedby="any" aria-labelledby="cabin-dialog-title">
+    <div class="dialog-header">
+      <h1 id="cabin-dialog-title">Decorate Unicorn Island</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close island decorator">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-intro">Tap any unlocked treasure to add it to your snowy Unicorn Island!</p>
+      <div id="cabin-decor-grid" class="decor-grid"></div>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" value="close" class="btn btn-primary" autofocus>Done! ✓</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- 14-Day Adventure Map Dialog -->
+  <dialog id="calendar-dialog" class="quest-dialog quest-dialog-wide" closedby="any" aria-labelledby="calendar-dialog-title">
+    <div class="dialog-header">
+      <h1 id="calendar-dialog-title">14-Day Unicorn Island Map</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close adventure map">✕</button>
+      </form>
+    </div>
+    <div id="calendar-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Badges Showcase Dialog -->
+  <dialog id="badges-dialog" class="quest-dialog quest-dialog-wide" closedby="any" aria-labelledby="badges-dialog-title">
+    <div class="dialog-header">
+      <h1 id="badges-dialog-title">My Unicorn Island Badges</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close badges showcase">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <p id="badges-summary" class="dialog-intro">Play quick games to earn all 16 badges!</p>
+      <div id="badges-grid" class="badges-grid"></div>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" value="close" class="btn btn-primary" autofocus>Keep Playing!</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Confirm Reset Dialog -->
+  <dialog id="confirm-reset-dialog" class="quest-dialog" closedby="any" aria-labelledby="confirm-reset-title">
+    <div class="dialog-header">
+      <h1 id="confirm-reset-title">Reset All Progress?</h1>
+      <form method="dialog">
+        <button type="submit" class="icon-close-btn" aria-label="Close reset confirmation">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <p>This clears all Magic Gems, hatched unicorns, saved stories, badges, daily quests, and island treasures on this browser. This cannot be undone.</p>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel &amp; Keep Progress</button>
+        <button type="submit" value="reset" class="btn btn-danger">Yes, Reset Everything</button>
+      </form>
+    </div>
+  </dialog>
+</body>
+</html>
