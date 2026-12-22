@@ -64,6 +64,8 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
   let activeTab = 'avatar';
   let selectedLockedItem = null;
   let feedbackMsg = '';
+  let feedbackEl = null;
+  let lockedPanelEl = null;
 
   const bodyEl = dialogEl?.querySelector('#customizer-dialog-body') || dialogEl;
 
@@ -71,6 +73,8 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     dialogEl.returnValue = '';
     selectedLockedItem = null;
     feedbackMsg = '';
+    feedbackEl = null;
+    lockedPanelEl = null;
     callbacks.onClose?.();
   });
 
@@ -78,6 +82,45 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     if (dialogEl?.open) {
       dialogEl.close();
     }
+  }
+
+  function updateFeedbackNode() {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = feedbackMsg;
+    feedbackEl.hidden = !feedbackMsg;
+  }
+
+  function createWearingBadge() {
+    return el('span', {
+      dataset: { wearingBadge: 'true' },
+      style: { fontSize: '0.72rem', color: 'var(--accent-2)' },
+      text: '✓ Wearing',
+    });
+  }
+
+  function applyItemInPlace(target, fieldKey, item, grid, activeBtn) {
+    setAppearance(target, { [fieldKey]: item.id });
+    playSound('coin');
+    feedbackMsg = `Equipped ${item.emoji} ${item.name}!`;
+    updateFeedbackNode();
+    if (selectedLockedItem) {
+      selectedLockedItem = null;
+      if (lockedPanelEl) {
+        lockedPanelEl.remove();
+        lockedPanelEl = null;
+      }
+    }
+    for (const sibling of grid.querySelectorAll('button.swatch-btn')) {
+      const isSelected = sibling === activeBtn;
+      sibling.setAttribute('aria-pressed', String(isSelected));
+      const existingBadge = sibling.querySelector('[data-wearing-badge="true"]');
+      if (isSelected && !existingBadge) {
+        sibling.appendChild(createWearingBadge());
+      } else if (!isSelected && existingBadge) {
+        existingBadge.remove();
+      }
+    }
+    callbacks.onAppearanceChange?.();
   }
 
   function applyItem(target, fieldKey, item) {
@@ -163,14 +206,14 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
           el('span', { text: `${item.emoji} ${item.name}` }),
           unlocked
             ? equipped
-              ? el('span', { style: { fontSize: '0.72rem', color: 'var(--accent-2)' }, text: '✓ Wearing' })
+              ? createWearingBadge()
               : null
             : el('span', { style: { fontSize: '0.72rem', color: 'var(--accent-gold)' }, text: `🔒 ${item.unlockCost} ✨` }),
         ]
       );
       btn.addEventListener('click', () => {
         if (unlocked) {
-          applyItem(target, section.key, item);
+          applyItemInPlace(target, section.key, item, grid, btn);
         } else {
           playSound('tap');
           selectedLockedItem = { target, fieldKey: section.key, item };
@@ -189,6 +232,11 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
 
   function render() {
     if (!bodyEl) return;
+    const prevDialogScrollTop = dialogEl ? dialogEl.scrollTop : 0;
+    const prevBodyScrollTop = bodyEl.scrollTop;
+    const prevInner = bodyEl.querySelector('.dialog-inner');
+    const prevInnerScrollTop = prevInner ? prevInner.scrollTop : 0;
+
     const state = getState();
     bodyEl.textContent = '';
 
@@ -248,21 +296,25 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
 
     const innerChildren = [header, tabRow];
 
-    if (feedbackMsg) {
-      innerChildren.push(
-        el('div', { className: 'quest-feedback', style: { borderColor: 'var(--accent-teal)' }, text: feedbackMsg })
-      );
-    }
+    feedbackEl = el('div', {
+      className: 'quest-feedback',
+      role: 'status',
+      'aria-live': 'polite',
+      hidden: !feedbackMsg,
+      style: { borderColor: 'var(--accent-teal)' },
+      text: feedbackMsg,
+    });
+    innerChildren.push(feedbackEl);
 
+    lockedPanelEl = null;
     if (selectedLockedItem && selectedLockedItem.target === activeTab) {
-      innerChildren.push(
-        renderLockedPanel(
-          selectedLockedItem.target,
-          selectedLockedItem.fieldKey,
-          selectedLockedItem.item,
-          state
-        )
+      lockedPanelEl = renderLockedPanel(
+        selectedLockedItem.target,
+        selectedLockedItem.fieldKey,
+        selectedLockedItem.item,
+        state
       );
+      innerChildren.push(lockedPanelEl);
     }
 
     for (const sec of sections) {
@@ -281,7 +333,12 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     });
     innerChildren.push(doneBtn);
 
-    bodyEl.appendChild(el('div', { className: 'dialog-inner' }, innerChildren));
+    const inner = el('div', { className: 'dialog-inner' }, innerChildren);
+    bodyEl.appendChild(inner);
+
+    if (dialogEl) dialogEl.scrollTop = prevDialogScrollTop;
+    bodyEl.scrollTop = prevBodyScrollTop;
+    inner.scrollTop = prevInnerScrollTop;
   }
 
   function open(tab = 'avatar') {

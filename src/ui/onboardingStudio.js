@@ -39,6 +39,7 @@ function el(tag, attrs = {}, children = []) {
 
 export function initOnboardingStudio(rootEl, callbacks = {}) {
   let step = 1;
+  let lastRenderedStep = null;
 
   function renderSwatchGroup(labelText, items, currentId, onSelect) {
     const grid = el('div', { className: 'swatch-grid', role: 'group', 'aria-label': labelText });
@@ -61,6 +62,9 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       );
       btn.addEventListener('click', () => {
         playSound('tap');
+        for (const sibling of grid.querySelectorAll('button.swatch-btn')) {
+          sibling.setAttribute('aria-pressed', String(sibling === btn));
+        }
         onSelect(item);
       });
       grid.appendChild(btn);
@@ -145,7 +149,9 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       btn.addEventListener('click', () => {
         playSound('tap');
         setOption('gradeMode', g);
-        render();
+        for (const sibling of gradeRow.querySelectorAll('button.swatch-btn')) {
+          sibling.setAttribute('aria-pressed', String(sibling === btn));
+        }
       });
       gradeRow.appendChild(btn);
     }
@@ -162,7 +168,6 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       (item) => {
         setAppearance('avatar', { skinTone: item.id });
         callbacks.onAppearanceChange?.();
-        render();
       }
     );
 
@@ -174,7 +179,6 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       (item) => {
         setAppearance('avatar', { hairStyle: item.id });
         callbacks.onAppearanceChange?.();
-        render();
       }
     );
 
@@ -186,7 +190,6 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       (item) => {
         setAppearance('avatar', { hairColor: item.id });
         callbacks.onAppearanceChange?.();
-        render();
       }
     );
 
@@ -198,7 +201,6 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       (item) => {
         setAppearance('avatar', { outfit: item.id });
         callbacks.onAppearanceChange?.();
-        render();
       }
     );
 
@@ -257,7 +259,6 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       (item) => {
         setAppearance('unicorn', { coat: item.id });
         callbacks.onAppearanceChange?.();
-        render();
       }
     );
 
@@ -269,7 +270,6 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       (item) => {
         setAppearance('unicorn', { mane: item.id });
         callbacks.onAppearanceChange?.();
-        render();
       }
     );
 
@@ -384,8 +384,13 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
     ];
   }
 
-  function render() {
+  function render(resetScroll = false) {
     if (!rootEl) return;
+    const shouldReset = resetScroll || lastRenderedStep !== step;
+    const prevCard = rootEl.querySelector('.onboarding-card');
+    const prevCardScrollTop = !shouldReset && prevCard ? prevCard.scrollTop : 0;
+    const prevRootScrollTop = !shouldReset ? rootEl.scrollTop : 0;
+
     const state = getState();
     rootEl.textContent = '';
 
@@ -415,12 +420,21 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
     ]);
 
     rootEl.appendChild(card);
+    lastRenderedStep = step;
+
+    if (shouldReset) {
+      card.scrollTop = 0;
+      rootEl.scrollTop = 0;
+    } else {
+      card.scrollTop = prevCardScrollTop;
+      rootEl.scrollTop = prevRootScrollTop;
+    }
   }
 
   function show() {
     step = 1;
     rootEl.hidden = false;
-    render();
+    render(true);
   }
 
   function hide() {

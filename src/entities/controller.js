@@ -8,8 +8,9 @@ import { BIOMES } from '../data/catalog.js';
 
 const MAX_ISLAND_RADIUS = 48;
 const GRAVITY = 19.5;
-const RIDE_SEAT_OFFSET_Y = 0.86;
+const RIDE_SEAT_OFFSET_Y = 0.88;
 const RIDE_SEAT_OFFSET_Z = -0.02;
+const STUDIO_PLAYER_YAW = 0.22;
 
 function lerpAngle(a, b, t) {
   const diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -54,7 +55,7 @@ export function createWorldController(opts = {}) {
 
   // Player position & kinematics
   const playerPos = new THREE.Vector3(0, getTerrainHeight(0, 6.5), 6.5);
-  let playerYaw = Math.PI; // Facing Sanctuary cabin on start
+  let playerYaw = Math.PI; // Facing Sanctuary cabin on start (turns to 0.22 in studioMode)
   let velocityY = 0;
   let isGrounded = true;
   let isGliding = false;
@@ -97,7 +98,7 @@ export function createWorldController(opts = {}) {
 
   // Camera orbit parameters
   let camYaw = 0.25;
-  let camPitch = 0.42;
+  let camPitch = 0.24;
   let camDist = 9.5;
   const camTarget = new THREE.Vector3();
   const desiredCamPos = new THREE.Vector3();
@@ -359,6 +360,9 @@ export function createWorldController(opts = {}) {
     if (studioMode) {
       waypoint = null;
       waypointGroup.visible = false;
+      // Face Vaani warmly toward the +Z portrait camera immediately on entering studio mode
+      playerYaw = STUDIO_PLAYER_YAW;
+      if (avatar?.group) avatar.group.rotation.y = playerYaw;
     }
   }
 
@@ -475,6 +479,9 @@ export function createWorldController(opts = {}) {
       playerPos.z = checked.z;
       const targetYaw = Math.atan2(moveX, moveZ);
       playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 11);
+    } else if (studioMode) {
+      // Rotate playerYaw directly toward +Z 3/4 portrait so we always see Vaani's smiling face
+      playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, clampedDt * 8);
     }
 
     // Vertical physics + Bond Lv 3+ Wing Glide Jump
@@ -534,24 +541,26 @@ export function createWorldController(opts = {}) {
     // Camera framing
     if (camera) {
       if (studioMode) {
-        // Warm flattering side-by-side close-up of Vaani and Starlight framed clear of right side-card
-        const midX = playerPos.x + 1.35;
-        const midZ = playerPos.z - 0.15;
-        const midY = playerPos.y + 0.85;
+        // Adapt framing for both wide (1280x800) and narrow (~780x820) split panes
+        // so Vaani and Starlight stand fully visible in the left ~52% clear of the right card
+        const aspect = camera.aspect || 1.6;
+        const isNarrow = aspect < 1.2;
+        const midX = isNarrow ? playerPos.x + 1.95 : playerPos.x + 1.42;
+        const midZ = isNarrow ? playerPos.z - 0.12 : playerPos.z - 0.1;
+        const midY = isNarrow ? playerPos.y + 0.92 : playerPos.y + 0.88;
+        const studioDist = isNarrow ? 6.0 : 4.85;
         desiredLookAt.set(midX, midY, midZ);
-        desiredCamPos.set(midX - 0.15, midY + 0.55, midZ + 4.45);
+        desiredCamPos.set(midX - 0.12, midY + (isNarrow ? 0.50 : 0.44), midZ + studioDist);
 
-        // Gently turn Vaani & Unicorn toward camera in studio mode
-        if (avatar?.group) {
-          avatar.group.rotation.y = lerpAngle(avatar.group.rotation.y, 0.18, clampedDt * 6);
-        }
+        // Pose Starlight warmly beside Vaani facing into the portrait
         if (unicorn?.group && !isRiding) {
-          const sx = playerPos.x + 1.38;
-          const sz = playerPos.z + 0.15;
+          const sx = isNarrow ? playerPos.x + 1.22 : playerPos.x + 1.34;
+          const sz = isNarrow ? playerPos.z - 0.12 : playerPos.z + 0.08;
+          const targetStarYaw = isNarrow ? -0.42 : -0.48;
           unicorn.group.position.x += (sx - unicorn.group.position.x) * Math.min(1, clampedDt * 6);
           unicorn.group.position.z += (sz - unicorn.group.position.z) * Math.min(1, clampedDt * 6);
           unicorn.group.position.y = getTerrainHeight(unicorn.group.position.x, unicorn.group.position.z);
-          unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, -0.45, clampedDt * 6);
+          unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 6);
         }
       } else {
         const horizDist = Math.cos(camPitch) * camDist;

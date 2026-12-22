@@ -168,9 +168,227 @@ function buildQuestShrine(biome, stoneMat) {
   };
 }
 
+function createCedarBarkTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#4e3524';
+  ctx.fillRect(0, 0, size, size);
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 64; i++) {
+    const x = (i / 64) * size;
+    const w = 2 + Math.random() * 4;
+    const shade = 52 + Math.floor(Math.random() * 38);
+    ctx.fillStyle = `rgb(${shade + 18}, ${shade}, ${Math.floor(shade * 0.72)})`;
+    ctx.fillRect(x, 0, w, size);
+
+    const bShade = 40 + Math.floor(Math.random() * 140);
+    bCtx.fillStyle = `rgb(${bShade},${bShade},${bShade})`;
+    bCtx.fillRect(x, 0, w, size);
+  }
+  // Vertical bark fissures
+  for (let i = 0; i < 120; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const h = 18 + Math.random() * 54;
+    ctx.fillStyle = 'rgba(28, 16, 10, 0.52)';
+    ctx.fillRect(x, y, 1.8, h);
+    bCtx.fillStyle = '#181818';
+    bCtx.fillRect(x, y, 2, h);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+function createLodgeLogTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  ctx.fillStyle = '#8b522c';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#8c8c8c';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Fine organic Western red cedar grain lines
+  for (let y = 0; y < size; y += 2) {
+    const wave = Math.sin(y * 0.085) * 14 + Math.cos(y * 0.21) * 7;
+    const r = Math.max(84, Math.min(176, Math.floor(136 + wave)));
+    const g = Math.max(46, Math.min(118, Math.floor(82 + wave * 0.62)));
+    const b = Math.max(24, Math.min(72, Math.floor(44 + wave * 0.35)));
+    ctx.strokeStyle = `rgba(${r},${g},${b},0.65)`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= size; x += 32) {
+      ctx.lineTo(x, y + Math.sin(x * 0.025 + y * 0.05) * 2.4);
+    }
+    ctx.stroke();
+
+    const bv = Math.max(55, Math.min(205, Math.floor(132 + wave * 2.2)));
+    bCtx.strokeStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.lineTo(size, y);
+    bCtx.stroke();
+  }
+
+  // Subtle cedar knots
+  for (let k = 0; k < 6; k++) {
+    const kx = 48 + Math.random() * (size - 96);
+    const ky = 32 + Math.random() * (size - 64);
+    const kr = 6 + Math.random() * 8;
+    const grad = ctx.createRadialGradient(kx, ky, 1, kx, ky, kr * 2);
+    grad.addColorStop(0, 'rgba(54, 26, 12, 0.85)');
+    grad.addColorStop(0.55, 'rgba(84, 44, 20, 0.45)');
+    grad.addColorStop(1, 'rgba(136, 82, 44, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(kx, ky, kr * 1.9, kr, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+function createSoftShadowDiscTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(26, 48, 78, 0.46)');
+  grad.addColorStop(0.55, 'rgba(34, 60, 96, 0.22)');
+  grad.addColorStop(1, 'rgba(34, 60, 96, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
 /**
- * Helper: Build a cozy Cedar Cabin with snow-laden roof, glowing windows,
- * porch, fairy lights, and animated chimney smoke.
+ * Create an organic drooping spruce bough tier with scalloped irregular branch tips.
+ */
+function createDroopingBoughGeometry(radius, height, radialSegs = 14, seed = 0) {
+  const geo = new THREE.ConeGeometry(radius, height, radialSegs, 3);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const t = 1 - (y + height * 0.5) / height; // 0 = apex, 1 = bottom skirt
+    if (t > 0.15) {
+      const ang = Math.atan2(z, x);
+      const lobe = Math.sin(ang * 5.0 + seed) * 0.18 + Math.cos(ang * 8.0 - seed * 1.4) * 0.10;
+      const radialScale = 1 + lobe * t;
+      x *= radialScale;
+      z *= radialScale;
+      // Droop outer branch tips gently downward
+      y -= (0.14 + Math.max(0, lobe) * 0.55) * t * height;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Create a soft rounded snow pillow geometry resting naturally on top of a spruce tier.
+ */
+function createSnowPillowGeometry(radius, height, radialSegs = 12, seed = 0) {
+  const geo = new THREE.SphereGeometry(radius, radialSegs, 5, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    const puff = 1 + Math.sin(ang * 5.0 + seed) * 0.14 + Math.cos(ang * 3.0 - seed) * 0.08;
+    x *= puff;
+    z *= puff;
+    y *= height / radius;
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Create a sculpted mossy snow-capped granite boulder.
+ */
+function buildGraniteBoulder(radius, seed, rockMat, snowMat, mossMat) {
+  const g = new THREE.Group();
+  const geo = new THREE.IcosahedronGeometry(radius, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const n = 1.0
+      + Math.sin(x * 2.4 + seed) * 0.16
+      + Math.cos(z * 2.9 - seed * 1.3) * 0.14
+      + Math.sin(y * 3.1 + seed * 0.7) * 0.10;
+    pos.setXYZ(i, x * n * 1.15, y * n * 0.72, z * n);
+  }
+  geo.computeVertexNormals();
+  const rock = new THREE.Mesh(geo, rockMat);
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  g.add(rock);
+
+  // Rounded snow cap hugging the top face
+  const capGeo = createSnowPillowGeometry(radius * 0.92, radius * 0.36, 10, seed);
+  const cap = new THREE.Mesh(capGeo, snowMat);
+  cap.position.y = radius * 0.36;
+  cap.scale.set(1.06, 1.0, 0.92);
+  cap.receiveShadow = true;
+  g.add(cap);
+
+  // Subtle olive moss patch on sheltered lower flank
+  const moss = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 0.42, 8, 6),
+    mossMat
+  );
+  moss.position.set(radius * 0.52, -radius * 0.08, radius * 0.28);
+  moss.scale.set(0.95, 0.52, 0.85);
+  g.add(moss);
+
+  return g;
+}
+
+/**
+ * Helper: Build a handcrafted Whistler-style Cedar Lodge Cabin with
+ * stacked rounded cedar logs & notched corners, high-res wood grain,
+ * river-stone foundation & chimney, recessed multi-pane glowing windows,
+ * thick snow-drifted roof eaves with crystal icicles, porch posts/railings,
+ * brass hanging lantern, fairy lights, and curling chimney smoke.
  */
 function buildCedarCabin(woodMat, stoneMat) {
   const cabin = new THREE.Group();
@@ -181,139 +399,351 @@ function buildCedarCabin(woodMat, stoneMat) {
   cabin.position.set(cx, cy, cz);
   cabin.rotation.y = 0.52;
 
-  // Stone foundation
-  const found = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.5, 4.6), stoneMat);
-  found.position.y = 0.25;
+  const lodgeTex = createLodgeLogTexture();
+  const logMat = new THREE.MeshStandardMaterial({
+    color: 0xa86438,
+    map: lodgeTex.map,
+    bumpMap: lodgeTex.bumpMap,
+    bumpScale: 0.08,
+    roughness: 0.72,
+    metalness: 0.03,
+  });
+  const logEndMat = new THREE.MeshStandardMaterial({
+    color: 0xc89566,
+    roughness: 0.86,
+  });
+  const timberDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x432616,
+    map: lodgeTex.map,
+    bumpMap: lodgeTex.bumpMap,
+    bumpScale: 0.05,
+    roughness: 0.78,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.84 });
+  const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.64 });
+  const icicleMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6f6ff,
+    roughness: 0.06,
+    metalness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    transmission: 0.68,
+    ior: 1.31,
+    thickness: 0.25,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a44a,
+    roughness: 0.28,
+    metalness: 0.85,
+  });
+
+  // River-stone foundation with stepped plinth lip
+  const found = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.56, 4.7), stoneMat);
+  found.position.y = 0.28;
   found.castShadow = true;
   found.receiveShadow = true;
   cabin.add(found);
 
-  // Main cedar walls
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.0, 4.1), woodMat);
-  walls.position.y = 2.0;
-  walls.castShadow = true;
-  walls.receiveShadow = true;
-  cabin.add(walls);
+  const plinthLip = new THREE.Mesh(new THREE.BoxGeometry(5.96, 0.14, 4.86), stoneMat);
+  plinthLip.position.y = 0.54;
+  plinthLip.receiveShadow = true;
+  cabin.add(plinthLip);
 
-  // Pitched roof (2 angled planes / prism) + thick snow layer
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x4b2e1e, roughness: 0.85 });
-  const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.72 });
+  // Dark interior wall backing so seams between rounded logs look richly chinked
+  const chinkCore = new THREE.Mesh(
+    new THREE.BoxGeometry(5.1, 2.86, 4.0),
+    new THREE.MeshStandardMaterial({ color: 0x2d1a0f, roughness: 0.95 })
+  );
+  chinkCore.position.y = 2.02;
+  cabin.add(chinkCore);
 
-  const leftSlope = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.22, 2.95), roofMat);
-  leftSlope.position.set(0, 4.05, -1.05);
+  // Stacked horizontal rounded cedar logs with notched protruding corners
+  const logR = 0.155;
+  const logRows = 10;
+  const frontBackGeo = new THREE.CylinderGeometry(logR, logR, 6.08, 12);
+  frontBackGeo.rotateZ(Math.PI / 2);
+  const sideGeo = new THREE.CylinderGeometry(logR, logR, 4.98, 12);
+  sideGeo.rotateX(Math.PI / 2);
+  const capGeo = new THREE.CircleGeometry(logR * 0.96, 12);
+
+  for (let r = 0; r < logRows; r++) {
+    const ly = 0.72 + r * 0.275;
+    // Front & back logs
+    for (const lz of [-2.02, 2.02]) {
+      const log = new THREE.Mesh(frontBackGeo, logMat);
+      log.position.set(0, ly, lz);
+      log.castShadow = true;
+      log.receiveShadow = true;
+      cabin.add(log);
+      for (const side of [-1, 1]) {
+        const cap = new THREE.Mesh(capGeo, logEndMat);
+        cap.position.set(side * 3.042, ly, lz);
+        cap.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        cabin.add(cap);
+      }
+    }
+    // Side logs offset by half-course for authentic notched saddle corners
+    const sy = ly + 0.135;
+    if (sy < 3.4) {
+      for (const lx of [-2.56, 2.56]) {
+        const sLog = new THREE.Mesh(sideGeo, logMat);
+        sLog.position.set(lx, sy, 0);
+        sLog.castShadow = true;
+        sLog.receiveShadow = true;
+        cabin.add(sLog);
+        for (const end of [-1, 1]) {
+          const cap = new THREE.Mesh(capGeo, logEndMat);
+          cap.position.set(lx, sy, end * 2.492);
+          cap.rotation.y = end > 0 ? 0 : Math.PI;
+          cabin.add(cap);
+        }
+      }
+    }
+  }
+
+  // Pitched timber roof with generous Whistler overhang
+  const leftSlope = new THREE.Mesh(new THREE.BoxGeometry(6.55, 0.24, 3.25), roofMat);
+  leftSlope.position.set(0, 4.18, -1.12);
   leftSlope.rotation.x = 0.56;
   leftSlope.castShadow = true;
+  leftSlope.receiveShadow = true;
   cabin.add(leftSlope);
 
-  const leftSnow = new THREE.Mesh(new THREE.BoxGeometry(5.95, 0.24, 3.0), snowRoofMat);
-  leftSnow.position.set(0, 4.22, -1.08);
+  const rightSlope = new THREE.Mesh(new THREE.BoxGeometry(6.55, 0.24, 3.25), roofMat);
+  rightSlope.position.set(0, 4.18, 1.12);
+  rightSlope.rotation.x = -0.56;
+  rightSlope.castShadow = true;
+  rightSlope.receiveShadow = true;
+  cabin.add(rightSlope);
+
+  // Ridge beam
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(6.75, 0.26, 0.28), timberDarkMat);
+  ridgeBeam.position.set(0, 5.06, 0);
+  ridgeBeam.castShadow = true;
+  cabin.add(ridgeBeam);
+
+  // Thick snow-drifted roof slabs + rounded overhanging snow eaves
+  const leftSnow = new THREE.Mesh(new THREE.BoxGeometry(6.65, 0.28, 3.32), snowRoofMat);
+  leftSnow.position.set(0, 4.38, -1.16);
   leftSnow.rotation.x = 0.56;
   leftSnow.receiveShadow = true;
   cabin.add(leftSnow);
 
-  const rightSlope = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.22, 2.95), roofMat);
-  rightSlope.position.set(0, 4.05, 1.05);
-  rightSlope.rotation.x = -0.56;
-  rightSlope.castShadow = true;
-  cabin.add(rightSlope);
-
-  const rightSnow = new THREE.Mesh(new THREE.BoxGeometry(5.95, 0.24, 3.0), snowRoofMat);
-  rightSnow.position.set(0, 4.22, 1.08);
+  const rightSnow = new THREE.Mesh(new THREE.BoxGeometry(6.65, 0.28, 3.32), snowRoofMat);
+  rightSnow.position.set(0, 4.38, 1.16);
   rightSnow.rotation.x = -0.56;
   rightSnow.receiveShadow = true;
   cabin.add(rightSnow);
 
-  // Gable fill triangles
-  const gableGeo = new THREE.ConeGeometry(2.05, 1.45, 4);
-  const gable = new THREE.Mesh(gableGeo, woodMat);
+  // Sculpted rounded snow drift rolls along front and back eaves
+  const eaveRollGeo = new THREE.CapsuleGeometry(0.18, 6.28, 6, 12);
+  eaveRollGeo.rotateZ(Math.PI / 2);
+  const frontRoll = new THREE.Mesh(eaveRollGeo, snowRoofMat);
+  frontRoll.position.set(0, 3.45, 2.66);
+  cabin.add(frontRoll);
+  const backRoll = new THREE.Mesh(eaveRollGeo, snowRoofMat);
+  backRoll.position.set(0, 3.45, -2.66);
+  cabin.add(backRoll);
+
+  // Gleaming translucent crystal icicles hanging from front & back snow eaves
+  const icicleGeo = new THREE.ConeGeometry(0.048, 0.42, 7);
+  icicleGeo.rotateX(Math.PI);
+  for (let i = 0; i < 19; i++) {
+    const t = i / 18;
+    const ix = -3.0 + t * 6.0;
+    const lenScale = 0.55 + Math.abs(Math.sin(i * 2.17)) * 1.15;
+    const icFront = new THREE.Mesh(icicleGeo, icicleMat);
+    icFront.position.set(ix, 3.30 - (lenScale - 1) * 0.21, 2.74);
+    icFront.scale.set(0.85 + Math.abs(Math.cos(i * 1.7)) * 0.3, lenScale, 0.85);
+    cabin.add(icFront);
+
+    if (i % 2 === 0) {
+      const icBack = new THREE.Mesh(icicleGeo, icicleMat);
+      icBack.position.set(ix, 3.30 - (lenScale - 1) * 0.18, -2.74);
+      icBack.scale.set(0.8, lenScale * 0.85, 0.8);
+      cabin.add(icBack);
+    }
+  }
+
+  // Timber gable fills
+  const gableGeo = new THREE.ConeGeometry(2.05, 1.55, 4);
+  const gable = new THREE.Mesh(gableGeo, logMat);
   gable.rotation.y = Math.PI / 4;
-  gable.scale.set(2.55, 1.0, 1.42);
-  gable.position.y = 4.18;
+  gable.scale.set(2.55, 1.0, 1.44);
+  gable.position.y = 4.24;
   cabin.add(gable);
 
-  // Porch deck + steps + posts
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.24, 1.6), woodMat);
-  porch.position.set(0, 0.42, 2.8);
+  // Extended Whistler Porch deck + steps + sturdy timber posts + knee braces + railings
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.26, 1.75), timberDarkMat);
+  porch.position.set(0, 0.46, 2.86);
   porch.castShadow = true;
   porch.receiveShadow = true;
   cabin.add(porch);
 
-  const step = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 0.6), woodMat);
-  step.position.set(0, 0.16, 3.85);
-  step.receiveShadow = true;
-  cabin.add(step);
+  const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.56), timberDarkMat);
+  step1.position.set(0, 0.24, 3.92);
+  step1.receiveShadow = true;
+  cabin.add(step1);
+  const step2 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.56), stoneMat);
+  step2.position.set(0, 0.08, 4.38);
+  step2.receiveShadow = true;
+  cabin.add(step2);
 
-  for (const px of [-2.4, -1.0, 1.0, 2.4]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 0.18), woodMat);
-    post.position.set(px, 1.65, 3.4);
+  // Front porch eave header beam
+  const porchHeader = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 0.22), timberDarkMat);
+  porchHeader.position.set(0, 3.04, 3.55);
+  porchHeader.castShadow = true;
+  cabin.add(porchHeader);
+
+  // Porch posts & diagonal knee braces
+  for (const px of [-2.55, -1.08, 1.08, 2.55]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.58, 10), timberDarkMat);
+    post.position.set(px, 1.76, 3.55);
     post.castShadow = true;
     cabin.add(post);
+
+    // Decorative diagonal brace on outer posts
+    if (Math.abs(px) > 2.0) {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.09), timberDarkMat);
+      brace.position.set(px - Math.sign(px) * 0.24, 2.74, 3.55);
+      brace.rotation.z = Math.sign(px) * 0.72;
+      cabin.add(brace);
+    }
   }
 
-  // Door
+  // Porch log railings (left & right wings)
+  for (const side of [-1, 1]) {
+    const rx = side * 1.82;
+    const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.48, 8), logMat);
+    topRail.rotation.z = Math.PI / 2;
+    topRail.position.set(rx, 1.24, 3.55);
+    cabin.add(topRail);
+    const midRail = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.48, 8), logMat);
+    midRail.rotation.z = Math.PI / 2;
+    midRail.position.set(rx, 0.88, 3.55);
+    cabin.add(midRail);
+    for (const bx of [-0.42, 0, 0.42]) {
+      const baluster = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.62, 6), timberDarkMat);
+      baluster.position.set(rx + bx, 0.9, 3.55);
+      cabin.add(baluster);
+    }
+  }
+
+  // Handcrafted arched-panel timber door with brass handle
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.24, 2.18, 0.22), timberDarkMat);
+  doorFrame.position.set(0, 1.62, 2.14);
+  cabin.add(doorFrame);
   const door = new THREE.Mesh(
-    new THREE.BoxGeometry(1.05, 2.0, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.65 })
+    new THREE.BoxGeometry(1.02, 2.02, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x6f2812, roughness: 0.58 })
   );
-  door.position.set(0, 1.5, 2.08);
+  door.position.set(0, 1.56, 2.21);
   cabin.add(door);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), brassMat);
+  knob.position.set(0.36, 1.48, 2.31);
+  cabin.add(knob);
 
-  // Warm glowing amber windows
+  // Recessed multi-pane timber window frames with warm glowing amber interior
   const glowWinMat = new THREE.MeshStandardMaterial({
-    color: 0xfde68a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 1.45,
-    roughness: 0.2,
+    color: 0xffe4a1,
+    emissive: 0xffa62b,
+    emissiveIntensity: 1.65,
+    roughness: 0.18,
   });
-  for (const wx of [-1.65, 1.65]) {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.1), glowWinMat);
-    win.position.set(wx, 2.05, 2.08);
-    cabin.add(win);
-    const frameH = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.14), roofMat);
-    frameH.position.set(wx, 2.05, 2.09);
-    cabin.add(frameH);
-    const frameV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.14), roofMat);
-    frameV.position.set(wx, 2.05, 2.09);
-    cabin.add(frameV);
+  function addWindow(wx, wy, wz, rotY = 0) {
+    const wg = new THREE.Group();
+    wg.position.set(wx, wy, wz);
+    wg.rotation.y = rotY;
+    // Outer deep timber casing
+    const casing = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.16, 0.16), timberDarkMat);
+    wg.add(casing);
+    // Warm recessed glass pane
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.94, 0.08), glowWinMat);
+    glass.position.z = 0.05;
+    wg.add(glass);
+    // Multi-pane mullions
+    const mH = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.065, 0.14), timberDarkMat);
+    mH.position.z = 0.08;
+    wg.add(mH);
+    const mV = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.98, 0.14), timberDarkMat);
+    mV.position.z = 0.08;
+    wg.add(mV);
+    // Projecting timber sill
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.09, 0.28), timberDarkMat);
+    sill.position.set(0, -0.58, 0.06);
+    wg.add(sill);
+    cabin.add(wg);
   }
-  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 1.0), glowWinMat);
-  sideWin.position.set(2.62, 2.05, 0);
-  cabin.add(sideWin);
+  addWindow(-1.68, 2.1, 2.17, 0);
+  addWindow(1.68, 2.1, 2.17, 0);
+  addWindow(2.68, 2.1, 0, Math.PI / 2);
+  addWindow(-2.68, 2.1, 0.4, -Math.PI / 2);
+
+  // Glowing brass hanging porch lantern suspended from front header beam
+  const lanternGroup = new THREE.Group();
+  lanternGroup.position.set(0.76, 2.74, 3.55);
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.28, 6), brassMat);
+  chain.position.y = 0.14;
+  lanternGroup.add(chain);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 6), brassMat);
+  cap.position.y = 0.0;
+  lanternGroup.add(cap);
+  const core = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.09, 0.24, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3c4,
+      emissive: 0xffb347,
+      emissiveIntensity: 2.2,
+      roughness: 0.15,
+    })
+  );
+  core.position.y = -0.18;
+  lanternGroup.add(core);
+  const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.06, 6), brassMat);
+  basePlate.position.y = -0.32;
+  lanternGroup.add(basePlate);
+  cabin.add(lanternGroup);
 
   // Twinkling fairy lights along front eave
   const fairyLights = [];
   const lightColors = [0xfef08a, 0xf9a8d4, 0x7dd3fc, 0x6ee7b7];
-  const bulbGeo = new THREE.SphereGeometry(0.085, 8, 8);
+  const bulbGeo = new THREE.SphereGeometry(0.08, 8, 8);
   for (let i = 0; i < 11; i++) {
     const t = i / 10;
     const lx = -2.6 + t * 5.2;
-    const sag = Math.sin(t * Math.PI) * 0.22;
+    const sag = Math.sin(t * Math.PI) * 0.18;
     const bulbMat = new THREE.MeshBasicMaterial({ color: lightColors[i % lightColors.length] });
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-    bulb.position.set(lx, 3.05 - sag, 3.45);
+    bulb.position.set(lx, 2.98 - sag, 3.68);
     cabin.add(bulb);
     fairyLights.push({ mesh: bulb, phase: i * 0.9 });
   }
 
-  // Stone chimney + animated rising smoke puffs
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.6, 0.82), stoneMat);
-  chimney.position.set(-1.7, 4.5, -1.2);
+  // Cobblestone chimney with stone cap + curling soft translucent smoke puffs
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.92, 3.1, 0.92), stoneMat);
+  chimney.position.set(-1.7, 4.7, -1.2);
   chimney.castShadow = true;
   cabin.add(chimney);
+  const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.18, 1.12), stoneMat);
+  chimneyCap.position.set(-1.7, 6.28, -1.2);
+  cabin.add(chimneyCap);
 
   const smokePuffs = [];
   const puffGeo = new THREE.SphereGeometry(0.32, 10, 10);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     const puffMat = new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9,
+      color: 0xeaf0f6,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.42,
       roughness: 1.0,
+      depthWrite: false,
     });
     const puff = new THREE.Mesh(puffGeo, puffMat);
-    puff.position.set(-1.7, 6.0 + i * 0.55, -1.2);
+    puff.position.set(-1.7, 6.5 + i * 0.52, -1.2);
     cabin.add(puff);
-    smokePuffs.push({ mesh: puff, offset: i / 6 });
+    smokePuffs.push({ mesh: puff, offset: i / 7 });
   }
 
   return { group: cabin, fairyLights, smokePuffs, worldPos: new THREE.Vector3(cx, cy + 2.5, cz) };
@@ -991,7 +1421,7 @@ export function createBiomes(scene) {
   dock.add(canoe);
   group.add(dock);
 
-  // --- 6. SNOW-DUSTED BC PINES (Instanced) ---
+  // --- 6. REALISTIC BC SPRUCE/FIR TREES (Instanced, 6 drooping tiers + snow pillows + grounded shadows) ---
   const pinePositions = [];
   const goldenAngle = 2.3999632;
   for (let i = 0; i < 82; i++) {
@@ -1015,55 +1445,135 @@ export function createBiomes(scene) {
     pinePositions.push({ x: px, y: py, z: pz, scale: 0.8 + (i % 5) * 0.18, phase: i * 0.7 });
   }
 
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.8, 6);
-  const cone1Geo = new THREE.ConeGeometry(1.55, 2.6, 7);
-  const cone2Geo = new THREE.ConeGeometry(1.15, 2.2, 7);
-  const snowCapGeo = new THREE.ConeGeometry(0.76, 1.35, 7);
+  const barkTex = createCedarBarkTexture();
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: 0x6e4f3a,
+    map: barkTex.map,
+    bumpMap: barkTex.bumpMap,
+    bumpScale: 0.12,
+    roughness: 0.92,
+  });
+  const spruceDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x163b2d,
+    roughness: 0.88,
+    flatShading: true,
+  });
+  const spruceMidMat = new THREE.MeshStandardMaterial({
+    color: 0x1f4f3c,
+    roughness: 0.84,
+    flatShading: true,
+  });
+  const snowPillowMat = new THREE.MeshStandardMaterial({
+    color: 0xf0f6fc,
+    roughness: 0.64,
+    metalness: 0.02,
+  });
+  const shadowDiscTex = createSoftShadowDiscTexture();
+  const shadowDiscMat = new THREE.MeshBasicMaterial({
+    map: shadowDiscTex,
+    transparent: true,
+    depthWrite: false,
+  });
+
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.30, 2.2, 8);
+  const shadowDiscGeo = new THREE.CircleGeometry(2.15, 16);
+  shadowDiscGeo.rotateX(-Math.PI / 2);
+
+  // 6 irregular organic drooping bough tiers + matching snow pillows
+  const tierDefs = [
+    { y: 1.75, r: 1.85, h: 1.45, mat: spruceDarkMat, pillowR: 1.15, pillowH: 0.34, seed: 0.4 },
+    { y: 2.55, r: 1.58, h: 1.38, mat: spruceDarkMat, pillowR: 0.98, pillowH: 0.30, seed: 1.7 },
+    { y: 3.30, r: 1.32, h: 1.30, mat: spruceMidMat, pillowR: 0.82, pillowH: 0.28, seed: 2.9 },
+    { y: 4.00, r: 1.06, h: 1.22, mat: spruceMidMat, pillowR: 0.66, pillowH: 0.25, seed: 4.2 },
+    { y: 4.65, r: 0.78, h: 1.12, mat: spruceMidMat, pillowR: 0.48, pillowH: 0.22, seed: 5.5 },
+    { y: 5.28, r: 0.48, h: 1.02, mat: spruceMidMat, pillowR: 0.30, pillowH: 0.20, seed: 6.8 },
+  ];
 
   const pineCount = pinePositions.length;
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, woodMat, pineCount);
-  const cone1Inst = new THREE.InstancedMesh(
-    cone1Geo,
-    new THREE.MeshStandardMaterial({ color: 0x1e5645, roughness: 0.86 }),
-    pineCount
-  );
-  const cone2Inst = new THREE.InstancedMesh(
-    cone2Geo,
-    new THREE.MeshStandardMaterial({ color: 0x266b56, roughness: 0.84 }),
-    pineCount
-  );
-  const snowCapInst = new THREE.InstancedMesh(
-    snowCapGeo,
-    new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.72 }),
-    pineCount
-  );
-
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, pineCount);
+  const shadowInst = new THREE.InstancedMesh(shadowDiscGeo, shadowDiscMat, pineCount);
   trunkInst.castShadow = true;
-  cone1Inst.castShadow = true;
-  cone2Inst.castShadow = true;
+  trunkInst.receiveShadow = true;
+
+  const tierInsts = tierDefs.map((t) => {
+    const geo = createDroopingBoughGeometry(t.r, t.h, 14, t.seed);
+    const mesh = new THREE.InstancedMesh(geo, t.mat, pineCount);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  });
+
+  const pillowInsts = tierDefs.map((t) => {
+    const geo = createSnowPillowGeometry(t.pillowR, t.pillowH, 12, t.seed);
+    const mesh = new THREE.InstancedMesh(geo, snowPillowMat, pineCount);
+    mesh.receiveShadow = true;
+    return mesh;
+  });
 
   const dummy = new THREE.Object3D();
   pinePositions.forEach((p, idx) => {
-    dummy.position.set(p.x, p.y + 0.9 * p.scale, p.z);
+    dummy.position.set(p.x, p.y + 0.04, p.z);
     dummy.rotation.set(0, p.phase, 0);
     dummy.scale.setScalar(p.scale);
     dummy.updateMatrix();
+    shadowInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(p.x, p.y + 1.05 * p.scale, p.z);
+    dummy.updateMatrix();
     trunkInst.setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(p.x, p.y + 2.4 * p.scale, p.z);
-    dummy.updateMatrix();
-    cone1Inst.setMatrixAt(idx, dummy.matrix);
+    tierDefs.forEach((t, ti) => {
+      const twist = p.phase + ti * 0.85;
+      dummy.position.set(p.x, p.y + t.y * p.scale, p.z);
+      dummy.rotation.set(0, twist, 0);
+      dummy.scale.setScalar(p.scale);
+      dummy.updateMatrix();
+      tierInsts[ti].setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(p.x, p.y + 3.85 * p.scale, p.z);
-    dummy.updateMatrix();
-    cone2Inst.setMatrixAt(idx, dummy.matrix);
-
-    dummy.position.set(p.x, p.y + 4.95 * p.scale, p.z);
-    dummy.updateMatrix();
-    snowCapInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(p.x, p.y + (t.y + t.h * 0.24) * p.scale, p.z);
+      dummy.rotation.set(0, twist + 0.4, 0);
+      dummy.scale.setScalar(p.scale);
+      dummy.updateMatrix();
+      pillowInsts[ti].setMatrixAt(idx, dummy.matrix);
+    });
   });
 
-  group.add(trunkInst, cone1Inst, cone2Inst, snowCapInst);
+  group.add(shadowInst, trunkInst, ...tierInsts, ...pillowInsts);
+
+  // --- 6b. MOSSY SNOW-CAPPED GRANITE BOULDERS ---
+  const boulderRockMat = new THREE.MeshStandardMaterial({
+    color: 0x526071,
+    roughness: 0.9,
+    metalness: 0.05,
+    flatShading: true,
+  });
+  const boulderMossMat = new THREE.MeshStandardMaterial({
+    color: 0x3b593c,
+    roughness: 0.94,
+  });
+  const boulderPlacements = [
+    [-8.6, -3.8, 0.92, 0.3],
+    [-8.2, -8.4, 1.15, 1.4],
+    [8.8, -6.2, 0.84, 2.5],
+    [-11.8, 4.2, 1.05, 3.6],
+    [11.2, 3.4, 0.78, 4.7],
+    [-18.5, 17.5, 1.18, 5.1],
+    [-31.8, 16.4, 0.95, 6.2],
+    [22.4, 16.8, 1.02, 7.3],
+    [34.2, 5.6, 1.24, 8.4],
+    [-16.2, -23.5, 1.12, 9.5],
+    [-28.8, -32.2, 1.35, 10.6],
+    [18.2, -26.4, 0.96, 11.7],
+    [30.5, -24.5, 1.16, 12.8],
+  ];
+  boulderPlacements.forEach(([bx, bz, br, seed]) => {
+    const by = getTerrainHeight(bx, bz);
+    if (by < 0.3) return;
+    const boulder = buildGraniteBoulder(br, seed, boulderRockMat, snowPillowMat, boulderMossMat);
+    boulder.position.set(bx, by + br * 0.28, bz);
+    boulder.rotation.y = seed * 0.9;
+    group.add(boulder);
+  });
 
   // --- 7. GLOWING SNOW-CLOVER GRAZING PATCHES ---
   const cloverPositions = [
@@ -1323,14 +1833,14 @@ export function createBiomes(scene) {
       fl.mesh.scale.setScalar(s);
     });
     cabin.smokePuffs.forEach((sp) => {
-      const t = (elapsed * 0.28 + sp.offset) % 1;
+      const t = (elapsed * 0.24 + sp.offset) % 1;
       sp.mesh.position.set(
-        -1.7 + Math.sin(t * 5 + elapsed) * 0.35,
-        5.8 + t * 3.4,
-        -1.2 + Math.cos(t * 4) * 0.22
+        -1.7 + Math.sin(t * 4.5 + elapsed * 0.8) * 0.42 + t * 0.55,
+        6.4 + t * 3.8,
+        -1.2 + Math.cos(t * 3.8 + elapsed * 0.5) * 0.26
       );
-      sp.mesh.scale.setScalar(0.7 + t * 1.45);
-      sp.mesh.material.opacity = Math.sin(t * Math.PI) * 0.52;
+      sp.mesh.scale.setScalar(0.65 + t * 1.65);
+      sp.mesh.material.opacity = Math.sin(t * Math.PI) * 0.36;
     });
 
     // Woods lanterns sway

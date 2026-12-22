@@ -50,6 +50,11 @@ export function initParentCorner(dialogEl, callbacks = {}) {
 
   function render() {
     if (!bodyEl) return;
+    const prevDialogScrollTop = dialogEl ? dialogEl.scrollTop : 0;
+    const prevBodyScrollTop = bodyEl.scrollTop;
+    const prevInner = bodyEl.querySelector('.dialog-inner');
+    const prevInnerScrollTop = prevInner ? prevInner.scrollTop : 0;
+
     const state = getState();
     bodyEl.textContent = '';
 
@@ -272,17 +277,20 @@ export function initParentCorner(dialogEl, callbacks = {}) {
       window.print();
     });
 
-    bodyEl.appendChild(
-      el('div', { className: 'dialog-inner' }, [
-        header,
-        settingsCard,
-        sparkCard,
-        deckSection,
-        scaleSection,
-        roadmapSection,
-        printBtn,
-      ])
-    );
+    const inner = el('div', { className: 'dialog-inner' }, [
+      header,
+      settingsCard,
+      sparkCard,
+      deckSection,
+      scaleSection,
+      roadmapSection,
+      printBtn,
+    ]);
+    bodyEl.appendChild(inner);
+
+    if (dialogEl) dialogEl.scrollTop = prevDialogScrollTop;
+    bodyEl.scrollTop = prevBodyScrollTop;
+    inner.scrollTop = prevInnerScrollTop;
   }
 
   function open() {

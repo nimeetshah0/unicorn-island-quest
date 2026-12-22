@@ -83,12 +83,13 @@ export function getTerrainHeight(x, z) {
 }
 
 /**
- * Procedural Canvas PBR snow textures (map, roughnessMap, bumpMap).
+ * Procedural Canvas PBR snow textures (512x512 map, roughnessMap, bumpMap)
+ * with wind-sculpted sastrugi snow ripples and glittering diamond-dust flecks.
  */
 export function createSnowTextures() {
-  const size = 256;
+  const size = 512;
 
-  // Albedo map: soft crisp white-blue winter snow with delicate crystalline shimmer
+  // Albedo map: crisp sunlit alpine snow with soft cool-blue wind-ripple troughs
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
   colorCanvas.height = size;
@@ -96,55 +97,105 @@ export function createSnowTextures() {
   ctx.fillStyle = '#f2f7fc';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 950; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const rad = 1 + Math.random() * 5.5;
-    const cool = 232 + Math.floor(Math.random() * 23);
-    ctx.fillStyle = `rgba(${cool - 6}, ${cool}, 255, ${0.14 + Math.random() * 0.22})`;
-    ctx.beginPath();
-    ctx.arc(x, y, rad, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Separate bump canvas for deep wind-sculpted snow ripples
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+  bCtx.fillStyle = '#888888';
+  bCtx.fillRect(0, 0, size, size);
 
-  // Tiny sunlit sparkle flecks
-  for (let i = 0; i < 220; i++) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.fillRect(Math.random() * size, Math.random() * size, 1.5, 1.5);
-  }
-
-  // Roughness & bump canvas
+  // Separate roughness canvas for matte drifts + sparkling diamond-dust flecks
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = size;
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d');
-  rCtx.fillStyle = '#c8c8c8';
+  rCtx.fillStyle = '#b4b4b4';
   rCtx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 1200; i++) {
-    const v = 165 + Math.floor(Math.random() * 75);
-    rCtx.fillStyle = `rgb(${v},${v},${v})`;
-    rCtx.beginPath();
-    rCtx.arc(Math.random() * size, Math.random() * size, 1 + Math.random() * 3.5, 0, Math.PI * 2);
-    rCtx.fill();
+
+  // Seamless periodic wind-sculpted snow ripples (sastrugi)
+  const rippleImg = bCtx.getImageData(0, 0, size, size);
+  const colorImg = ctx.getImageData(0, 0, size, size);
+  const roughImg = rCtx.getImageData(0, 0, size, size);
+  const bd = rippleImg.data;
+  const cd = colorImg.data;
+  const rd = roughImg.data;
+
+  const twoPi = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * twoPi;
+      const w1 = Math.sin(nx * 2 + ny * 3 + Math.sin(nx * 1 - ny * 2) * 0.9);
+      const w2 = Math.sin(nx * 5 - ny * 2 + Math.cos(ny * 4) * 0.6) * 0.45;
+      const w3 = Math.cos(nx * 9 + ny * 7) * 0.2;
+      const hVal = 0.5 + (w1 + w2 + w3) * 0.24;
+      const grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+      const g = (grain < 0 ? grain + 1 : grain) - 0.5;
+
+      const idx = (y * size + x) * 4;
+      // Bump height
+      const bv = Math.max(0, Math.min(255, Math.floor((hVal + g * 0.08) * 255)));
+      bd[idx] = bv;
+      bd[idx + 1] = bv;
+      bd[idx + 2] = bv;
+      bd[idx + 3] = 255;
+
+      // Subtle cool-blue trough / warm-white crest shading on albedo
+      const shade = (hVal - 0.5) * 28 + g * 6;
+      cd[idx] = Math.max(210, Math.min(255, Math.floor(240 + shade)));
+      cd[idx + 1] = Math.max(220, Math.min(255, Math.floor(246 + shade * 0.78)));
+      cd[idx + 2] = Math.max(232, Math.min(255, Math.floor(253 + shade * 0.42)));
+      cd[idx + 3] = 255;
+
+      // Roughness variation: wind-packed crests slightly smoother, troughs slightly rougher
+      const rv = Math.max(96, Math.min(230, Math.floor(178 - (hVal - 0.5) * 58 + g * 24)));
+      rd[idx] = rv;
+      rd[idx + 1] = rv;
+      rd[idx + 2] = rv;
+      rd[idx + 3] = 255;
+    }
   }
-  // Sparkling low-roughness ice flecks
-  for (let i = 0; i < 180; i++) {
-    rCtx.fillStyle = '#282828';
-    rCtx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+  bCtx.putImageData(rippleImg, 0, 0);
+  ctx.putImageData(colorImg, 0, 0);
+  rCtx.putImageData(roughImg, 0, 0);
+
+  // Soft powder drift mottling
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const rx = 4 + Math.random() * 14;
+    const ry = 2 + Math.random() * 5;
+    const bright = Math.random() > 0.45;
+    ctx.fillStyle = bright ? 'rgba(255, 255, 255, 0.16)' : 'rgba(196, 218, 240, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Glittering diamond-dust crystalline flecks (low roughness + bright albedo pinpoints)
+  for (let i = 0; i < 1200; i++) {
+    const sx = Math.random() * size;
+    const sy = Math.random() * size;
+    const sz = Math.random() > 0.85 ? 2.0 : 1.3;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillRect(sx, sy, sz, sz);
+    rCtx.fillStyle = '#181818';
+    rCtx.fillRect(sx, sy, sz + 0.4, sz + 0.4);
   }
 
   const map = new THREE.CanvasTexture(colorCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(14, 14);
+  map.repeat.set(16, 16);
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(14, 14);
+  roughnessMap.repeat.set(16, 16);
 
-  const bumpMap = new THREE.CanvasTexture(roughCanvas);
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(14, 14);
+  bumpMap.repeat.set(16, 16);
 
   return { map, roughnessMap, bumpMap };
 }
@@ -250,25 +301,113 @@ export function createStoneTexture() {
 }
 
 /**
- * Build dramatic distant BC Coast Mountain ridge backdrop encircling the inlet.
+ * Build subtle snow-dusted stone flagstone stepping paths radiating
+ * from the Sanctuary toward each outer biome.
+ */
+function buildSteppingStonePaths() {
+  const stoneTex = createStoneTexture();
+  const stoneData = [];
+
+  for (let b = 1; b < BIOMES.length; b++) {
+    const biome = BIOMES[b];
+    const dist = Math.hypot(biome.x, biome.z);
+    const dirX = biome.x / dist;
+    const dirZ = biome.z / dist;
+    const perpX = -dirZ;
+    const perpZ = dirX;
+    const stepSpacing = 2.05;
+    const steps = Math.floor((dist - 8.5) / stepSpacing);
+
+    for (let s = 0; s < steps; s++) {
+      const d = 5.4 + s * stepSpacing;
+      const sway = Math.sin(s * 0.9 + b * 1.7) * 0.65;
+      const x = dirX * d + perpX * sway;
+      const z = dirZ * d + perpZ * sway;
+      const y = getTerrainHeight(x, z);
+      const scaleX = 0.72 + Math.abs(Math.sin(s * 2.3 + b)) * 0.42;
+      const scaleZ = 0.56 + Math.abs(Math.cos(s * 1.7 + b * 2)) * 0.34;
+      const rotY = Math.atan2(dirX, dirZ) + Math.sin(s * 3.1 + b) * 0.55;
+      const tone = 0.85 + Math.abs(Math.sin(s * 4.2 + b)) * 0.25;
+      stoneData.push({ x, y, z, scaleX, scaleZ, rotY, tone });
+
+      // Occasional companion pebble flagstone for organic width
+      if (s % 2 === 1) {
+        const side = Math.sin(s * 1.3 + b) >= 0 ? 1 : -1;
+        const px = x + perpX * side * (0.95 + Math.abs(Math.cos(s)) * 0.22);
+        const pz = z + perpZ * side * (0.95 + Math.abs(Math.cos(s)) * 0.22);
+        const py = getTerrainHeight(px, pz);
+        stoneData.push({
+          x: px,
+          y: py,
+          z: pz,
+          scaleX: 0.42 + Math.abs(Math.cos(s * 2.9)) * 0.26,
+          scaleZ: 0.36 + Math.abs(Math.sin(s * 2.1)) * 0.24,
+          rotY: rotY + side * 0.4,
+          tone: 0.8 + Math.abs(Math.cos(s * 3.3)) * 0.22,
+        });
+      }
+    }
+  }
+
+  const geo = new THREE.CylinderGeometry(0.68, 0.76, 0.14, 7);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: stoneTex.map,
+    bumpMap: stoneTex.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+
+  const inst = new THREE.InstancedMesh(geo, mat, stoneData.length);
+  inst.name = 'FlagstonePaths';
+  inst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color();
+  stoneData.forEach((st, i) => {
+    const hAhead = getTerrainHeight(st.x + 0.35, st.z);
+    const hRight = getTerrainHeight(st.x, st.z + 0.35);
+    const pitch = Math.atan2(st.y - hRight, 0.35) * 0.55;
+    const roll = Math.atan2(st.y - hAhead, 0.35) * 0.55;
+
+    dummy.position.set(st.x, st.y + 0.025, st.z);
+    dummy.rotation.set(pitch, st.rotY, roll);
+    dummy.scale.set(st.scaleX, 1.0, st.scaleZ);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+
+    // Subtle snow-dusted slate variation
+    c.setRGB(0.68 * st.tone, 0.73 * st.tone, 0.80 * st.tone);
+    inst.setColorAt(i, c);
+  });
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+
+  return inst;
+}
+
+/**
+ * Build craggy sculpted alpine granite Coast Mountains with slope-based
+ * dark slate rock faces (#475569) and bright sunlit snowpack (#eef5fc).
  */
 function buildCoastMountains() {
   const group = new THREE.Group();
   group.name = 'CoastMountains';
 
   const peakCount = 26;
-  const snowMat = new THREE.MeshStandardMaterial({
-    color: 0xeef5fc,
-    roughness: 0.78,
+  const mountainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.84,
     metalness: 0.04,
     flatShading: true,
   });
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x5c6d85,
-    roughness: 0.9,
-    metalness: 0.05,
-    flatShading: true,
-  });
+
+  const cRockDark = new THREE.Color(0x475569);
+  const cRockLight = new THREE.Color(0x64748b);
+  const cSnow = new THREE.Color(0xeef5fc);
+  const cSnowShade = new THREE.Color(0xc5daf0);
+  const cTmp = new THREE.Color();
+  const vNorm = new THREE.Vector3();
 
   for (let i = 0; i < peakCount; i++) {
     const angle = (i / peakCount) * Math.PI * 2 + (Math.sin(i * 3.1) * 0.06);
@@ -278,25 +417,81 @@ function buildCoastMountains() {
 
     // Taller dramatic peaks behind the northern shore (z < 0)
     const northBias = smoothstep(45, -90, z);
-    const height = 22 + northBias * 30 + (Math.abs(Math.sin(i * 1.9)) * 18);
-    const baseR = 16 + (Math.abs(Math.cos(i * 2.7)) * 10);
+    const height = 24 + northBias * 34 + (Math.abs(Math.sin(i * 1.9)) * 18);
+    const baseR = 17 + (Math.abs(Math.cos(i * 2.7)) * 11);
 
-    const coneGeo = new THREE.ConeGeometry(baseR, height, 6);
-    const peak = new THREE.Mesh(coneGeo, rockMat);
-    peak.position.set(x, height * 0.42 - 3.0, z);
+    // Subdivided cone sculpted into craggy alpine ridges
+    const geo = new THREE.ConeGeometry(baseR, height, 20, 12);
+    const pos = geo.attributes.position;
+    const seed = i * 3.71;
+
+    for (let v = 0; v < pos.count; v++) {
+      let vx = pos.getX(v);
+      let vy = pos.getY(v);
+      let vz = pos.getZ(v);
+      const t = (vy + height * 0.5) / height; // 0 base -> 1 summit
+      const ang = Math.atan2(vz, vx);
+      const rLen = Math.hypot(vx, vz);
+
+      if (rLen > 0.05) {
+        // Multi-noise arête ridges + gullies
+        const ridge1 = Math.abs(Math.sin(ang * 3.0 + seed)) * 0.28;
+        const ridge2 = Math.sin(ang * 5.0 - t * 3.2 + seed * 1.4) * 0.14;
+        const crag = Math.cos(ang * 8.0 + t * 5.5 - seed * 0.8) * 0.07;
+        const disp = 1.0 + (ridge1 + ridge2 + crag) * (1.0 - t * 0.35);
+
+        // Slight asymmetrical lean for natural alpine horn silhouette
+        const leanX = Math.sin(seed * 1.3) * t * baseR * 0.16;
+        const leanZ = Math.cos(seed * 1.1) * t * baseR * 0.14;
+
+        vx = vx * disp + leanX;
+        vz = vz * disp + leanZ;
+        // Vertical crag sculpting on mid slopes
+        vy += Math.sin(ang * 4.0 + seed) * Math.cos(t * 6.0) * (1.0 - t) * 2.1;
+      } else {
+        // Summit slightly offset
+        vx += Math.sin(seed * 1.3) * baseR * 0.16;
+        vz += Math.cos(seed * 1.1) * baseR * 0.14;
+        vy += Math.abs(Math.sin(seed)) * 1.8;
+      }
+
+      pos.setXYZ(v, vx, vy, vz);
+    }
+
+    geo.computeVertexNormals();
+    const norm = geo.attributes.normal;
+    const colors = new Float32Array(pos.count * 3);
+
+    for (let v = 0; v < pos.count; v++) {
+      const vy = pos.getY(v);
+      const t = (vy + height * 0.5) / height;
+      vNorm.set(norm.getX(v), norm.getY(v), norm.getZ(v));
+      const slope = Math.max(0, vNorm.y); // 1 = flat ridge, 0 = vertical cliff
+
+      // Noise-varied rock base (#475569 dark slate to #64748b lighter granite)
+      const rockMix = 0.5 + 0.5 * Math.sin(pos.getX(v) * 0.25 + pos.getZ(v) * 0.25 + seed);
+      cTmp.copy(cRockDark).lerp(cRockLight, rockMix * 0.55);
+
+      // Slope + altitude snowpack accumulation
+      const snowBySlope = smoothstep(0.46, 0.72, slope + t * 0.28);
+      const snowByAlt = smoothstep(0.28, 0.62, t);
+      const snowMask = Math.max(snowByAlt * 0.85, snowBySlope * smoothstep(0.16, 0.35, t));
+
+      const snowTone = cSnowShade.clone().lerp(cSnow, smoothstep(0.45, 0.9, slope + t * 0.2));
+      cTmp.lerp(snowTone, snowMask);
+
+      colors[v * 3] = cTmp.r;
+      colors[v * 3 + 1] = cTmp.g;
+      colors[v * 3 + 2] = cTmp.b;
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const peak = new THREE.Mesh(geo, mountainMat);
+    peak.position.set(x, height * 0.42 - 3.6, z);
     peak.rotation.y = angle + i * 0.7;
-    peak.scale.set(1.15, 1.0, 0.82);
+    peak.scale.set(1.18, 1.0, 0.85);
     group.add(peak);
-
-    // Snow cap
-    const capH = height * 0.42;
-    const capR = baseR * 0.44;
-    const capGeo = new THREE.ConeGeometry(capR, capH, 6);
-    const cap = new THREE.Mesh(capGeo, snowMat);
-    cap.position.set(x, height * 0.42 - 3.0 + height * 0.30, z);
-    cap.rotation.y = angle + i * 0.7;
-    cap.scale.set(1.16, 1.0, 0.83);
-    group.add(cap);
   }
 
   return group;
@@ -380,16 +575,20 @@ export function createTerrainAndSky(scene) {
     map: snowTex.map,
     roughnessMap: snowTex.roughnessMap,
     bumpMap: snowTex.bumpMap,
-    bumpScale: 0.08,
+    bumpScale: 0.14,
     vertexColors: true,
-    roughness: 0.78,
-    metalness: 0.02,
+    roughness: 0.52,
+    metalness: 0.04,
   });
 
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.name = 'IslandTerrain';
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);
+
+  // Subtle snow-dusted flagstone stepping paths radiating from Sanctuary
+  const flagstonePaths = buildSteppingStonePaths();
+  scene.add(flagstonePaths);
 
   // 3. Coastal Inlet Water
   const waterGeo = new THREE.PlaneGeometry(420, 420, 96, 96);
@@ -452,7 +651,7 @@ export function createTerrainAndSky(scene) {
 
     rainbowMat.uniforms.uTime.value = elapsed;
     rainbowMat.uniforms.uSkyFactor.value = skyFactor;
-    rainbowMat.uniforms.uOpacity.value = 0.34 + 0.08 * Math.sin(elapsed * 0.4);
+    rainbowMat.uniforms.uOpacity.value = 0.28 + 0.06 * Math.sin(elapsed * 0.4);
   }
 
   return { terrainMesh, waterMesh, skyDome, rainbowMesh, update };
