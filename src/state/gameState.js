@@ -39,6 +39,11 @@ function createDefaultState() {
       melodyBestRound: 0,
       totalPlayed: 0,
     },
+    story: {
+      completedChapters: [],
+      introSeen: false,
+      finaleCompleted: false,
+    },
     care: {
       hunger: 85,
       happiness: 85,
@@ -108,6 +113,13 @@ function mergeWithDefaults(parsed) {
       starsBest: Math.max(0, Math.round(Number(parsed.miniGames?.starsBest) || 0)),
       melodyBestRound: Math.max(0, Math.round(Number(parsed.miniGames?.melodyBestRound) || 0)),
       totalPlayed: Math.max(0, Math.round(Number(parsed.miniGames?.totalPlayed) || 0)),
+    },
+    story: {
+      completedChapters: Array.isArray(parsed.story?.completedChapters)
+        ? [...new Set(parsed.story.completedChapters)]
+        : [],
+      introSeen: Boolean(parsed.story?.introSeen),
+      finaleCompleted: Boolean(parsed.story?.finaleCompleted),
     },
     care: {
       hunger: clamp100(parsed.care?.hunger ?? def.care.hunger),
@@ -482,4 +494,35 @@ export function recordMiniGameResult(gameId, { score = 0, timeSec = null, won = 
   _state.care.sparkle = clamp100(_state.care.sparkle + 4);
   notify('minigame-win');
   return { isNewBest, gemsEarned, miniGames: { ...mg } };
+}
+
+export function markStoryIntroSeen() {
+  if (!_state.story) _state.story = createDefaultState().story;
+  if (_state.story.introSeen) return false;
+  _state.story.introSeen = true;
+  notify('story-intro');
+  return true;
+}
+
+export function completeStoryChapter(chapterId, rewardGems = 20, rewardItemId = null, { silent = false } = {}) {
+  if (!_state.story) _state.story = createDefaultState().story;
+  if (_state.story.completedChapters.includes(chapterId)) {
+    return { newlyCompleted: false, gemsEarned: 0, unlockedItemId: null };
+  }
+  _state.story.completedChapters.push(chapterId);
+  if (_state.story.completedChapters.length >= 8) {
+    _state.story.finaleCompleted = true;
+  }
+  let gemsEarned = 0;
+  let unlockedItemId = null;
+  if (!silent) {
+    gemsEarned = Math.max(0, Math.round(Number(rewardGems) || 0));
+    _state.gems += gemsEarned;
+    if (rewardItemId && !isItemUnlocked(rewardItemId) && findCatalogItem(rewardItemId)) {
+      _state.unlockedItems.push(rewardItemId);
+      unlockedItemId = rewardItemId;
+    }
+  }
+  notify('story-progress');
+  return { newlyCompleted: true, gemsEarned, unlockedItemId };
 }

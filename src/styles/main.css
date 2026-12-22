@@ -1346,3 +1346,136 @@ body:has(#minigame-hud-root:not([hidden])) .care-bar-group {
   gap: 6px;
   align-items: center;
 }
+
+/* =====================================================================
+   8-Chapter Story Plot ("Legend of the Shattered Aurora Rainbow")
+   ===================================================================== */
+.story-hud-btn {
+  background: linear-gradient(135deg, #7c3aed, #ec4899);
+  color: #ffffff;
+  border: 2px solid #fde047;
+}
+
+#story-dialog {
+  width: min(680px, calc(100% - 24px));
+}
+
+.story-rainbow-bar {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.story-shard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 14px;
+  border: 2px dashed #c4b5fd;
+  background: #f5f3ff;
+  color: #64748b;
+  font-weight: 800;
+}
+
+.story-shard.is-lit {
+  border-style: solid;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.28);
+}
+
+.story-shard-emoji {
+  font-size: 1.15rem;
+  line-height: 1.1;
+}
+
+.story-shard-num {
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.story-speaker-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #fdf4ff;
+  border: 2.5px solid #c084fc;
+}
+
+.story-speaker-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.story-speaker-avatar {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #a855f7;
+  font-size: 1.75rem;
+  flex-shrink: 0;
+}
+
+.story-chapter-kicker {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #7c3aed;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.story-speaker-name {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #1e1b4b;
+}
+
+.story-dialogue {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.48;
+  color: #1e1b4b;
+}
+
+.story-meta-row,
+.story-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.story-chapter-list {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.story-chapter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-tint);
+}
+
+.story-chapter-row.is-current {
+  border-color: #a855f7;
+  background: #fdf4ff;
+}
+
+.story-chapter-row.is-done {
+  border-color: #10b981;
+  background: #ecfdf5;
+}

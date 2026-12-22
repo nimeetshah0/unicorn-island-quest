@@ -127,7 +127,8 @@ export function initMiniGameHud(rootEl, callbacks = {}) {
     if (!rootEl) return;
 
     if (victoryState) {
-      const key = `victory|${victoryState.gameId}|${victoryState.title}|${victoryState.gemsEarned}|${victoryState.isNewBest}`;
+      const chId = victoryState.storyChapterCleared?.chapter?.id || '';
+      const key = `victory|${victoryState.gameId}|${victoryState.title}|${victoryState.gemsEarned}|${victoryState.isNewBest}|${chId}`;
       if (key === lastKey) return;
       lastKey = key;
       rootEl.hidden = false;
@@ -135,7 +136,7 @@ export function initMiniGameHud(rootEl, callbacks = {}) {
 
       const againBtn = el('button', {
         type: 'button',
-        className: 'ui-btn ui-btn-primary',
+        className: victoryState.storyChapterCleared ? 'ui-btn' : 'ui-btn ui-btn-primary',
         text: '↻ Play Again!',
       });
       againBtn.addEventListener('click', () => {
@@ -146,29 +147,56 @@ export function initMiniGameHud(rootEl, callbacks = {}) {
         callbacks.onPlayAgain?.(gid);
       });
 
-      const doneBtn = el('button', {
-        type: 'button',
-        className: 'ui-btn ui-btn-teal',
-        text: '✨ Keep Exploring',
-      });
-      doneBtn.addEventListener('click', () => {
-        playSound('tap');
-        victoryState = null;
-        lastKey = '';
-        rootEl.hidden = true;
-        rootEl.textContent = '';
-        callbacks.onDone?.();
-      });
+      const actionButtons = [againBtn];
+      if (victoryState.storyChapterCleared) {
+        const storyNextBtn = el('button', {
+          type: 'button',
+          className: 'ui-btn ui-btn-primary',
+          text: '📖 Next Story Chapter →',
+        });
+        storyNextBtn.addEventListener('click', () => {
+          playSound('levelup');
+          victoryState = null;
+          lastKey = '';
+          rootEl.hidden = true;
+          rootEl.textContent = '';
+          callbacks.onClaimStoryChapter?.();
+        });
+        actionButtons.unshift(storyNextBtn);
+      } else {
+        const doneBtn = el('button', {
+          type: 'button',
+          className: 'ui-btn ui-btn-teal',
+          text: '✨ Keep Exploring',
+        });
+        doneBtn.addEventListener('click', () => {
+          playSound('tap');
+          victoryState = null;
+          lastKey = '';
+          rootEl.hidden = true;
+          rootEl.textContent = '';
+          callbacks.onDone?.();
+        });
+        actionButtons.push(doneBtn);
+      }
+
+      const pills = [
+        el('span', { className: 'mg-pill', text: `✨ +${victoryState.gemsEarned} Gems!` }),
+        victoryState.isNewBest ? el('span', { className: 'mg-pill', text: '🏆 New Best!' }) : null,
+        victoryState.storyChapterCleared
+          ? el('span', {
+              className: 'mg-pill',
+              text: `💎 Recovered ${victoryState.storyChapterCleared.chapter.shardEmoji} ${victoryState.storyChapterCleared.chapter.shardName}!`,
+            })
+          : null,
+      ].filter(Boolean);
 
       rootEl.appendChild(
         el('div', { className: 'mg-victory-card' }, [
           el('h3', { className: 'mg-victory-title', text: victoryState.title }),
           el('p', { className: 'mg-victory-sub', text: victoryState.summary }),
-          el('div', { className: 'mg-stats', style: { justifyContent: 'center' } }, [
-            el('span', { className: 'mg-pill', text: `✨ +${victoryState.gemsEarned} Gems!` }),
-            victoryState.isNewBest ? el('span', { className: 'mg-pill', text: '🏆 New Best!' }) : null,
-          ]),
-          el('div', { className: 'mg-victory-actions' }, [againBtn, doneBtn]),
+          el('div', { className: 'mg-stats', style: { justifyContent: 'center' } }, pills),
+          el('div', { className: 'mg-victory-actions' }, actionButtons),
         ])
       );
       return;

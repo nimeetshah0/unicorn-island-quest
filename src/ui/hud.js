@@ -194,10 +194,25 @@ export function initHud(rootEl, callbacks = {}) {
       callbacks.onOpenParent?.();
     });
 
+    const storyDoneCount = state.story?.completedChapters?.length || 0;
+    const storyBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm story-hud-btn',
+      style: { minHeight: '42px', padding: '0 10px', fontSize: '0.82rem' },
+      title: 'Open Aurora Story Journal',
+      'aria-label': `Aurora Story progress ${storyDoneCount} of 8 chapters`,
+      text: `📖 Story ${storyDoneCount}/8`,
+    });
+    storyBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenStory?.();
+    });
+
     const topLeft = el('div', { className: 'hud-pill-row' }, [
       explorerBadge,
       gemBadge,
       bondPill,
+      storyBtn,
     ]);
 
     const topRight = el('div', { className: 'hud-pill-row' }, [
@@ -244,7 +259,12 @@ export function initHud(rootEl, callbacks = {}) {
       type: 'button',
       className: 'ui-btn ui-btn-primary ui-btn-sm',
       style: { minHeight: '42px', padding: '0 12px', fontSize: '0.85rem' },
-      text: activeGoal?.kind === 'bondMission' ? '🌈 Bond!' : '✨ Go!',
+      text:
+        activeGoal?.kind === 'bondMission'
+          ? '🌈 Bond!'
+          : activeGoal?.kind === 'minigame'
+            ? '🎮 Play!'
+            : '✨ Go!',
     });
     goGoalBtn.addEventListener('click', () => {
       playSound('tap');
