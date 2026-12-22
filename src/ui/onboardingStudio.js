@@ -312,7 +312,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
   function renderStep3(state) {
     const pName = state.playerName || 'Vaani';
     const uName = state.unicornName || 'Starlight';
-    const speechMsg = `Hi ${pName}! I’m ${uName}. Tap anywhere on the island to walk and explore together! Feed, brush, and pet me to grow our Rainbow Bond. Solve fun BC puzzles at glowing crystals to unlock Wings, deluxe outfits, and secret lands!`;
+    const speechMsg = `Hi ${pName}! I’m ${uName}. Use the left thumbstick (or WASD) to walk and run, and drag the screen to look around in 3rd-person view! Tap Ride anytime to hop on my back and Jump to leap. Solve BC puzzles at glowing crystals to unlock Wings, deluxe outfits, and secret lands!`;
 
     const readBtn = el('button', {
       type: 'button',
@@ -334,9 +334,9 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
         lineHeight: '1.45',
       },
     }, [
-      el('li', { text: 'Tap or click the ground to walk & explore.' }),
-      el('li', { text: 'Feed, brush & pet to level up your Rainbow Bond (Ride at Lv 2!).' }),
-      el('li', { text: 'Solve BC Grade 2/3 crystal puzzles to earn Gems, Wings & secret biomes!' }),
+      el('li', { text: 'Use the left thumbstick (or WASD) to move; drag the screen to look around.' }),
+      el('li', { text: 'Tap 🦄 Ride anytime to ride your unicorn & ↑ Jump to leap (pinch to zoom on iPad!).' }),
+      el('li', { text: 'Tap glowing crystals to solve BC Grade 2/3 puzzles & unlock deluxe gear!' }),
     ]);
 
     const speechCard = el('div', { className: 'quest-story', style: { display: 'grid', gap: '10px' } }, [

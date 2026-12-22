@@ -132,12 +132,51 @@ h1[tabindex="-1"]:focus:not(:focus-visible) {
   gap: 10px;
 }
 
+#hud-root > .hud-bottom {
+  pointer-events: none;
+}
+
 .hud-bottom {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
+  padding: 0 184px;
+}
+
+.hud-bottom > * {
+  pointer-events: auto;
+}
+
+.hud-bottom .hud-pill-row {
+  flex-wrap: nowrap;
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.hud-bottom .ui-btn {
+  padding: 0 12px;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .hud-bottom {
+    padding: 0 164px;
+  }
+  .hud-bottom .hud-pill-row {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-bottom {
+    padding: 0;
+    margin-bottom: 158px;
+  }
+  .hud-bottom .hud-pill-row {
+    flex-wrap: wrap;
+  }
 }
 
 .hud-panel {
@@ -694,5 +733,156 @@ dialog[open] {
   .boot-splash-bar span {
     animation: none;
     width: 65%;
+  }
+  .roblox-stick-knob,
+  .roblox-jump-btn,
+  .roblox-ride-btn {
+    transition: none;
+  }
+}
+
+/* =====================================================================
+   Roblox-on-iPad Persistent Touch Controls (Outside #hud-root)
+   ===================================================================== */
+#touch-controls-root {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.roblox-stick-zone {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 156px;
+  height: 156px;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: grid;
+  place-items: center;
+}
+
+.roblox-stick-base {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118px;
+  height: 118px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.28);
+  border: 2.5px solid rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.24), inset 0 0 18px rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.roblox-stick-zone.is-active .roblox-stick-base {
+  background: rgba(15, 23, 42, 0.42);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+.roblox-stick-knob {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.94), rgba(226, 232, 240, 0.72));
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.34);
+  transition: transform 90ms ease-out;
+  will-change: transform;
+}
+
+.roblox-stick-zone.is-active .roblox-stick-knob {
+  transition: none;
+}
+
+.roblox-action-pad {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.roblox-jump-btn,
+.roblox-ride-btn {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.72);
+  background: rgba(15, 23, 42, 0.34);
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+  font-family: var(--font-ui);
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 80ms ease, background 120ms ease;
+}
+
+.roblox-jump-btn {
+  width: 76px;
+  height: 76px;
+}
+
+.roblox-ride-btn {
+  width: 68px;
+  height: 68px;
+  margin-bottom: 14px;
+  background: rgba(109, 40, 217, 0.62);
+}
+
+.roblox-ride-btn.is-riding {
+  background: rgba(13, 148, 136, 0.85);
+  border-color: #99f6e4;
+  box-shadow: 0 8px 24px rgba(13, 148, 136, 0.42);
+}
+
+.roblox-jump-btn.is-pressed,
+.roblox-ride-btn.is-pressed {
+  transform: scale(0.91);
+  background: rgba(255, 255, 255, 0.48);
+  color: #0f172a;
+}
+
+.roblox-btn-icon {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.roblox-btn-label {
+  font-size: 0.72rem;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+
+@media (forced-colors: active) {
+  .roblox-stick-base,
+  .roblox-stick-knob,
+  .roblox-jump-btn,
+  .roblox-ride-btn {
+    border: 2px solid ButtonText;
+    background: Canvas;
+    color: CanvasText;
   }
 }

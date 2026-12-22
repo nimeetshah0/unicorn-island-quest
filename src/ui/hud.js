@@ -265,40 +265,7 @@ export function initHud(rootEl, callbacks = {}) {
       callbacks.onCare?.('pet');
     });
 
-    const canRide = bond.level >= 2;
-    const rideBtn = el('button', {
-      type: 'button',
-      className: `ui-btn${canRide && isRiding ? ' ui-btn-teal' : canRide ? ' ui-btn-primary' : ''}`,
-      'aria-disabled': canRide ? undefined : 'true',
-      style: canRide ? undefined : { opacity: '0.72' },
-      text: canRide ? (isRiding ? '🦄 Dismount' : '🦄 Ride') : '🦄 🔒 Lv 2',
-    });
-    rideBtn.addEventListener('click', () => {
-      if (!canRide) {
-        playSound('retry');
-        showToast('Reach Bond Lv 2 by caring or solving quests to Ride!');
-        return;
-      }
-      playSound('hop');
-      const result = callbacks.onToggleRide?.();
-      if (typeof result === 'boolean') {
-        isRiding = result;
-      } else {
-        isRiding = !isRiding;
-      }
-      render();
-    });
-
-    const dockButtons = [feedBtn, brushBtn, petBtn, rideBtn];
-
-    if (bond.level >= 3 && isRiding) {
-      const glideBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-teal', text: '✨ Glide' });
-      glideBtn.addEventListener('click', () => {
-        playSound('hop');
-        callbacks.onJump?.();
-      });
-      dockButtons.push(glideBtn);
-    }
+    const dockButtons = [feedBtn, brushBtn, petBtn];
 
     if (bond.level >= 4) {
       const magicBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-primary', text: '🌈 Magic' });
@@ -341,5 +308,9 @@ export function initHud(rootEl, callbacks = {}) {
     rootEl.appendChild(bottomBar);
   }
 
-  return { render, showBubble, showToast, setStatus };
+  function setRidingState(flag) {
+    isRiding = Boolean(flag);
+  }
+
+  return { render, showBubble, showToast, setStatus, setRidingState };
 }

@@ -12,6 +12,7 @@ import { createUnicornPet } from './entities/unicornPet.js';
 import { createWorldController } from './entities/controller.js';
 import { initOnboardingStudio } from './ui/onboardingStudio.js';
 import { initHud } from './ui/hud.js';
+import { initTouchControls } from './ui/touchControls.js';
 import { initCustomizerModal } from './ui/customizerModal.js';
 import { initQuestModal } from './ui/questModal.js';
 import { initParentCorner, initMapModal } from './ui/parentCorner.js';
@@ -54,6 +55,7 @@ function bootstrap() {
   const bootSplash = document.getElementById('boot-splash');
   const canvasHost = document.getElementById('game-canvas-host');
   const hudRoot = document.getElementById('hud-root');
+  const touchControlsRoot = document.getElementById('touch-controls-root');
   const onboardingRoot = document.getElementById('onboarding-root');
   const customizerDialog = document.getElementById('customizer-dialog');
   const questDialog = document.getElementById('quest-dialog');
@@ -118,16 +120,35 @@ function bootstrap() {
 
   function updateInputState() {
     const s = gameState.getState();
-    controller.setInputEnabled(Boolean(s.onboardingComplete) && !isPaused && !anyModalOpen());
+    const enabled = Boolean(s.onboardingComplete) && !isPaused && !anyModalOpen();
+    controller.setInputEnabled(enabled);
+    touchControls?.setVisible(enabled);
+    if (enabled && touchControls) {
+      touchControls.setRiding(isRiding);
+      touchControls.setGlideHint(isRiding && gameState.getBondLevel().level >= 3);
+    }
   }
 
   // Forward-declared modal handles
   let hud;
+  let touchControls;
   let onboarding;
   let customizer;
   let quest;
   let map;
   let parent;
+
+  function toggleRide() {
+    isRiding = !isRiding;
+    controller.setRiding(isRiding);
+    hud?.setRidingState(isRiding);
+    touchControls?.setRiding(isRiding);
+    touchControls?.setGlideHint(isRiding && gameState.getBondLevel().level >= 3);
+    playSound('hop');
+    const uName = gameState.getState().unicornName || 'Starlight';
+    hud?.showBubble(isRiding ? `🦄 Wheee! Riding ${uName}!` : `✨ Safely dismounted beside ${uName}.`);
+    return isRiding;
+  }
 
   // 3. Pet / Care helper
   function handleCare(type) {
@@ -242,6 +263,7 @@ function bootstrap() {
         }
         hud.render();
       },
+      onToggleRideShortcut: toggleRide,
     },
   });
 
@@ -286,6 +308,9 @@ function bootstrap() {
       gameState.resetAll();
       isRiding = false;
       controller.setRiding(false);
+      hud?.setRidingState(false);
+      touchControls?.setRiding(false);
+      touchControls?.setGlideHint(false);
       sceneManager.setSkyMode('day');
       syncEntitiesFromState();
       confirmResetDialog.close();
@@ -309,15 +334,20 @@ function bootstrap() {
   }
 
   // 6. Initialize UI Modules
+  touchControls = initTouchControls(touchControlsRoot, {
+    onMove(nx, ny) {
+      controller.setStickVector(nx, ny);
+    },
+    onJump() {
+      playSound('hop');
+      controller.triggerJump();
+    },
+    onToggleRide: toggleRide,
+  });
+
   hud = initHud(hudRoot, {
     onCare: handleCare,
-    onToggleRide() {
-      isRiding = !isRiding;
-      controller.setRiding(isRiding);
-      const uName = gameState.getState().unicornName || 'Starlight';
-      hud.showBubble(isRiding ? `🦄 Wheee! Riding ${uName}!` : `✨ Safely dismounted beside ${uName}.`);
-      return isRiding;
-    },
+    onToggleRide: toggleRide,
     onJump() {
       controller.triggerJump();
     },
@@ -575,6 +605,7 @@ function bootstrap() {
     unicorn,
     state: gameState,
     hud,
+    touchControls,
     customizer,
     quest,
     map,

@@ -156,8 +156,8 @@ export const BIOMES = [
 ];
 
 export const BOND_LEVELS = [
-  { level: 1, minXp: 0, title: 'Sparkle Seeker', perk: 'Feed, Brush & Pet your unicorn!', unlockBiome: 'meadow' },
-  { level: 2, minXp: 40, title: 'Rainbow Rider', perk: 'Ride Unicorn + Whispering Woods opens!', unlockBiome: 'woods' },
+  { level: 1, minXp: 0, title: 'Sparkle Seeker', perk: 'Feed, Brush, Pet & Ride your unicorn!', unlockBiome: 'meadow' },
+  { level: 2, minXp: 40, title: 'Rainbow Rider', perk: 'Turbo Gallop + Whispering Woods opens!', unlockBiome: 'woods' },
   { level: 3, minXp: 100, title: 'Sky Glider', perk: 'Sky Glide jump + Glacier Cove opens!', unlockBiome: 'glacier' },
   { level: 4, minXp: 180, title: 'Aurora Guardian', perk: 'Rainbow Burst + Aurora Summit opens!', unlockBiome: 'summit' },
   { level: 5, minXp: 280, title: 'Royal Unicorn Hero', perk: 'Golden Royal Halo!', unlockBiome: null },

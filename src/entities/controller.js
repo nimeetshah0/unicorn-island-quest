@@ -8,9 +8,12 @@ import { BIOMES } from '../data/catalog.js';
 
 const MAX_ISLAND_RADIUS = 48;
 const GRAVITY = 19.5;
-const RIDE_SEAT_OFFSET_Y = 0.88;
-const RIDE_SEAT_OFFSET_Z = -0.02;
+const RIDE_SEAT_OFFSET_Y = 0.56;
+const RIDE_SEAT_OFFSET_Z = 0.02;
 const STUDIO_PLAYER_YAW = 0.22;
+const DEFAULT_CAM_YAW = 0.0;
+const DEFAULT_CAM_PITCH = 0.28;
+const DEFAULT_CAM_DIST = 7.4;
 
 function lerpAngle(a, b, t) {
   const diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -55,7 +58,7 @@ export function createWorldController(opts = {}) {
 
   // Player position & kinematics
   const playerPos = new THREE.Vector3(0, getTerrainHeight(0, 6.5), 6.5);
-  let playerYaw = Math.PI; // Facing Sanctuary cabin on start (turns to 0.22 in studioMode)
+  let playerYaw = Math.PI; // Facing -Z away from 3rd-person camera toward cabin & island
   let velocityY = 0;
   let isGrounded = true;
   let isGliding = false;
@@ -63,58 +66,30 @@ export function createWorldController(opts = {}) {
   let studioMode = false;
   let inputEnabled = true;
 
+  // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
+  let stickX = 0;
+  let stickY = 0;
+
   avatar?.group.position.copy(playerPos);
   if (avatar?.group) avatar.group.rotation.y = playerYaw;
 
-  // Soft glowing click/tap waypoint ring
-  const waypointGroup = new THREE.Group();
-  const wpRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.45, 0.62, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide,
-    })
-  );
-  wpRing.rotation.x = -Math.PI / 2;
-  const wpInner = new THREE.Mesh(
-    new THREE.CircleGeometry(0.18, 20),
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.7,
-      side: THREE.DoubleSide,
-    })
-  );
-  wpInner.rotation.x = -Math.PI / 2;
-  wpInner.position.y = 0.01;
-  waypointGroup.add(wpRing, wpInner);
-  waypointGroup.visible = false;
-  world?.scene?.add(waypointGroup);
-
-  let waypoint = null; // { x, z }
   let blockedCooldown = 0;
 
-  // Camera orbit parameters
-  let camYaw = 0.25;
-  let camPitch = 0.24;
-  let camDist = 9.5;
+  // True Roblox 3rd-person over-the-back camera orbit parameters
+  let camYaw = DEFAULT_CAM_YAW;
+  let camPitch = DEFAULT_CAM_PITCH;
+  let camDist = DEFAULT_CAM_DIST;
   const camTarget = new THREE.Vector3();
   const desiredCamPos = new THREE.Vector3();
   const desiredLookAt = new THREE.Vector3();
 
-  // Keyboard & pointer input state
+  // Keyboard & multi-touch pointer input state
   const keys = new Set();
+  const activePointers = new Map(); // pointerId -> { x, y, startX, startY, button, moved }
+  let pinchStartDist = 0;
+  let pinchStartCamDist = DEFAULT_CAM_DIST;
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
-  let isDragging = false;
-  let dragButton = 0;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let lastPointerX = 0;
-  let lastPointerY = 0;
-  let movedDistance = 0;
   let collectCheckCooldown = 0;
   let celebrationTimer = 0;
 
@@ -188,19 +163,7 @@ export function createWorldController(opts = {}) {
         }
       }
     }
-
-    // 3. Fallback: terrain click → place waypoint & walk/ride there
-    const terrainMesh = world?.terrain?.terrainMesh;
-    if (terrainMesh) {
-      const tHits = raycaster.intersectObject(terrainMesh, false);
-      if (tHits.length > 0) {
-        const pt = tHits[0].point;
-        const clamped = clampToIsland(pt.x, pt.z);
-        waypoint = { x: clamped.x, z: clamped.z };
-        waypointGroup.position.set(clamped.x, getTerrainHeight(clamped.x, clamped.z) + 0.08, clamped.z);
-        waypointGroup.visible = true;
-      }
-    }
+    // No click-to-move: tapping empty terrain intentionally does nothing (Roblox-style controls).
   }
 
   function clampToIsland(x, z) {
@@ -224,8 +187,6 @@ export function createWorldController(opts = {}) {
           callbacks.onBlockedGate?.(biome.id);
           blockedCooldown = 1.6;
         }
-        waypoint = null;
-        waypointGroup.visible = false;
         return { x: pushedX, z: pushedZ, blocked: true };
       }
     }
@@ -250,9 +211,13 @@ export function createWorldController(opts = {}) {
     const tag = e.target?.tagName?.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     keys.add(e.code);
-    if (e.code === 'Space' && inputEnabled && !studioMode) {
+    if (!inputEnabled || studioMode) return;
+    if (e.code === 'Space') {
       e.preventDefault();
       triggerJump();
+    } else if ((e.code === 'KeyR' || e.code === 'KeyE') && !e.repeat) {
+      e.preventDefault();
+      callbacks.onToggleRideShortcut?.();
     }
   }
 
@@ -260,45 +225,71 @@ export function createWorldController(opts = {}) {
     keys.delete(e.code);
   }
 
+  function getTwoPointerDist() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   function onPointerDown(e) {
     if (!inputEnabled) return;
-    isDragging = true;
-    dragButton = e.button;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    lastPointerX = e.clientX;
-    lastPointerY = e.clientY;
-    movedDistance = 0;
+    activePointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      button: e.button,
+      moved: 0,
+    });
+    if (activePointers.size === 2) {
+      pinchStartDist = getTwoPointerDist();
+      pinchStartCamDist = camDist;
+    }
   }
 
   function onPointerMove(e) {
-    if (!isDragging || !inputEnabled || studioMode) return;
-    const dx = e.clientX - lastPointerX;
-    const dy = e.clientY - lastPointerY;
-    lastPointerX = e.clientX;
-    lastPointerY = e.clientY;
-    movedDistance += Math.hypot(dx, dy);
+    const entry = activePointers.get(e.pointerId);
+    if (!entry) return;
+    const dx = e.clientX - entry.x;
+    const dy = e.clientY - entry.y;
+    entry.x = e.clientX;
+    entry.y = e.clientY;
+    entry.moved += Math.hypot(dx, dy);
 
-    // Orbit gently with right-drag, middle-drag, or any pointer drag past 6px
-    if (dragButton === 2 || dragButton === 1 || movedDistance > 6) {
-      camYaw -= dx * 0.0065;
-      camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0048, 0.22, 0.92);
+    if (!inputEnabled || studioMode) return;
+
+    if (activePointers.size === 2) {
+      const currDist = getTwoPointerDist();
+      if (pinchStartDist > 12 && currDist > 12) {
+        camDist = THREE.MathUtils.clamp(pinchStartCamDist * (pinchStartDist / currDist), 4.2, 15.5);
+      }
+      return;
+    }
+
+    // Single-finger drag anywhere on the canvas orbits the 3rd-person camera (Roblox-style)
+    if (entry.button === 2 || entry.button === 1 || entry.moved > 4) {
+      camYaw -= dx * 0.0072;
+      camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0052, 0.08, 1.05);
     }
   }
 
   function onPointerUp(e) {
-    if (!isDragging) return;
-    const dist = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
-    const wasLeft = dragButton === 0;
-    isDragging = false;
-    if (wasLeft && dist < 7) {
+    const entry = activePointers.get(e.pointerId);
+    if (!entry) return;
+    const wasSingle = activePointers.size === 1;
+    const dist = Math.hypot(e.clientX - entry.startX, e.clientY - entry.startY);
+    const wasPrimary = entry.button === 0 || entry.button === undefined;
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinchStartDist = 0;
+
+    if (e.type === 'pointerup' && wasSingle && wasPrimary && dist < 8) {
       handleTapOrClick(e.clientX, e.clientY);
     }
   }
 
   function onWheel(e) {
     if (!inputEnabled || studioMode) return;
-    camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.006, 5.5, 16.5);
+    camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.006, 4.2, 15.5);
   }
 
   function onContextMenu(e) {
@@ -309,6 +300,7 @@ export function createWorldController(opts = {}) {
     domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     domElement.addEventListener('wheel', onWheel, { passive: true });
     domElement.addEventListener('contextmenu', onContextMenu);
   }
@@ -355,14 +347,34 @@ export function createWorldController(opts = {}) {
     }
   }
 
+  function setStickVector(x, y) {
+    const mag = Math.hypot(x, y);
+    if (mag < 0.08) {
+      stickX = 0;
+      stickY = 0;
+      return;
+    }
+    const clamped = Math.min(1, mag);
+    stickX = (x / mag) * clamped;
+    stickY = (y / mag) * clamped;
+  }
+
   function setStudioCamera(enabled) {
+    const wasStudio = studioMode;
     studioMode = Boolean(enabled);
     if (studioMode) {
-      waypoint = null;
-      waypointGroup.visible = false;
+      stickX = 0;
+      stickY = 0;
       // Face Vaani warmly toward the +Z portrait camera immediately on entering studio mode
       playerYaw = STUDIO_PLAYER_YAW;
       if (avatar?.group) avatar.group.rotation.y = playerYaw;
+    } else if (wasStudio) {
+      // Snap cleanly into classic Roblox 3rd-person over-the-back view facing the cabin & island
+      playerYaw = Math.PI;
+      camYaw = DEFAULT_CAM_YAW;
+      camPitch = DEFAULT_CAM_PITCH;
+      camDist = DEFAULT_CAM_DIST;
+      if (avatar?.group && !isRiding) avatar.group.rotation.y = playerYaw;
     }
   }
 
@@ -381,7 +393,12 @@ export function createWorldController(opts = {}) {
       unicorn?.group.position.set(sideX, getTerrainHeight(sideX, sideZ), sideZ);
       unicorn?.setState('follow');
     } else {
+      if (unicorn?.group) {
+        unicorn.group.position.copy(playerPos);
+        unicorn.group.rotation.y = playerYaw;
+      }
       avatar?.setAnimationState('ride');
+      world?.spawnBurst?.(new THREE.Vector3(playerPos.x, playerPos.y + 1.0, playerPos.z), 0xf472b6, 12);
     }
   }
 
@@ -392,8 +409,6 @@ export function createWorldController(opts = {}) {
     velocityY = 0;
     isGrounded = true;
     isGliding = false;
-    waypoint = null;
-    waypointGroup.visible = false;
     avatar?.group.position.copy(playerPos);
     if (unicorn?.group) {
       const ux = clamped.x + 1.55;
@@ -409,7 +424,12 @@ export function createWorldController(opts = {}) {
 
   function setInputEnabled(enabled) {
     inputEnabled = Boolean(enabled);
-    if (!inputEnabled) keys.clear();
+    if (!inputEnabled) {
+      keys.clear();
+      stickX = 0;
+      stickY = 0;
+      activePointers.clear();
+    }
   }
 
   function update(dt, elapsed) {
@@ -420,65 +440,46 @@ export function createWorldController(opts = {}) {
     let moveX = 0;
     let moveZ = 0;
     let isMoving = false;
+    let moveMag = 0;
 
     if (inputEnabled && !studioMode) {
-      // WASD / Arrow movement relative to camera yaw
+      // Combine Roblox analog thumbstick & WASD/Arrow keys relative to camera yaw
       const forwardX = -Math.sin(camYaw);
       const forwardZ = -Math.cos(camYaw);
       const rightX = Math.cos(camYaw);
       const rightZ = -Math.sin(camYaw);
 
-      let inputF = 0;
-      let inputR = 0;
+      let inputF = stickY;
+      let inputR = stickX;
       if (keys.has('KeyW') || keys.has('ArrowUp')) inputF += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inputF -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) inputR += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) inputR -= 1;
 
-      if (inputF !== 0 || inputR !== 0) {
-        waypoint = null;
-        waypointGroup.visible = false;
-        const len = Math.hypot(inputF, inputR);
-        inputF /= len;
-        inputR /= len;
+      const rawMag = Math.hypot(inputR, inputF);
+      if (rawMag > 0.08) {
+        moveMag = Math.min(1, rawMag);
+        inputF /= rawMag;
+        inputR /= rawMag;
         moveX = forwardX * inputF + rightX * inputR;
         moveZ = forwardZ * inputF + rightZ * inputR;
         isMoving = true;
-      } else if (waypoint) {
-        const dx = waypoint.x - playerPos.x;
-        const dz = waypoint.z - playerPos.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.35) {
-          moveX = dx / dist;
-          moveZ = dz / dist;
-          isMoving = true;
-        } else {
-          waypoint = null;
-          waypointGroup.visible = false;
-        }
       }
     }
 
-    // Pulse waypoint ring
-    if (waypointGroup.visible) {
-      const s = 1 + Math.sin(elapsed * 6) * 0.14;
-      wpRing.scale.set(s, s, 1);
-      wpRing.rotation.z = elapsed * 1.4;
-    }
-
-    const baseSpeed = isRiding ? 8.6 : 5.2;
-    const isRunning = isMoving && (isRiding || keys.has('ShiftLeft') || keys.has('ShiftRight') || Boolean(waypoint));
+    const baseSpeed = isRiding ? (getBondLevelNum() >= 2 ? 9.8 : 8.6) : 5.2;
+    const isRunning = isMoving && (isRiding || keys.has('ShiftLeft') || keys.has('ShiftRight') || moveMag >= 0.65);
     const speed = isRunning && !isRiding ? 6.4 : baseSpeed;
 
     if (isMoving) {
-      const nextX = playerPos.x + moveX * speed * clampedDt;
-      const nextZ = playerPos.z + moveZ * speed * clampedDt;
+      const nextX = playerPos.x + moveX * speed * moveMag * clampedDt;
+      const nextZ = playerPos.z + moveZ * speed * moveMag * clampedDt;
       const clamped = clampToIsland(nextX, nextZ);
       const checked = deflectFromLockedGates(clamped.x, clamped.z);
       playerPos.x = checked.x;
       playerPos.z = checked.z;
       const targetYaw = Math.atan2(moveX, moveZ);
-      playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 11);
+      playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 12);
     } else if (studioMode) {
       // Rotate playerYaw directly toward +Z 3/4 portrait so we always see Vaani's smiling face
       playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, clampedDt * 8);
@@ -508,9 +509,10 @@ export function createWorldController(opts = {}) {
       if (avatar?.group) {
         const seatOffsetX = Math.sin(playerYaw) * RIDE_SEAT_OFFSET_Z;
         const seatOffsetZ = Math.cos(playerYaw) * RIDE_SEAT_OFFSET_Z;
+        const gallopBounce = isMoving ? Math.abs(Math.sin(elapsed * 11.5)) * 0.07 : Math.sin(elapsed * 2.5) * 0.012;
         avatar.group.position.set(
           playerPos.x + seatOffsetX,
-          playerPos.y + RIDE_SEAT_OFFSET_Y,
+          playerPos.y + RIDE_SEAT_OFFSET_Y + gallopBounce,
           playerPos.z + seatOffsetZ
         );
         avatar.group.rotation.y = playerYaw;
@@ -563,14 +565,14 @@ export function createWorldController(opts = {}) {
           unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 6);
         }
       } else {
-        const horizDist = Math.cos(camPitch) * camDist;
-        const vertDist = Math.sin(camPitch) * camDist + (isRiding ? 1.0 : 0.6);
-        desiredCamPos.set(
-          playerPos.x + Math.sin(camYaw) * horizDist,
-          Math.max(getTerrainHeight(playerPos.x + Math.sin(camYaw) * horizDist, playerPos.z + Math.cos(camYaw) * horizDist) + 1.35, playerPos.y + vertDist),
-          playerPos.z + Math.cos(camYaw) * horizDist
-        );
-        desiredLookAt.set(playerPos.x, playerPos.y + (isRiding ? 1.65 : 1.15), playerPos.z);
+        const activeDist = isRiding ? Math.max(camDist, 8.2) : camDist;
+        const horizDist = Math.cos(camPitch) * activeDist;
+        const vertDist = Math.sin(camPitch) * activeDist + (isRiding ? 1.15 : 0.75);
+        const cx = playerPos.x + Math.sin(camYaw) * horizDist;
+        const cz = playerPos.z + Math.cos(camYaw) * horizDist;
+        const minCamY = getTerrainHeight(cx, cz) + 0.95;
+        desiredCamPos.set(cx, Math.max(minCamY, playerPos.y + vertDist), cz);
+        desiredLookAt.set(playerPos.x, playerPos.y + (isRiding ? 1.75 : 1.32), playerPos.z);
       }
 
       const camSmooth = Math.min(1, clampedDt * (studioMode ? 5.5 : 7.0));
@@ -587,16 +589,12 @@ export function createWorldController(opts = {}) {
       domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       domElement.removeEventListener('wheel', onWheel);
       domElement.removeEventListener('contextmenu', onContextMenu);
     }
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
-    if (waypointGroup.parent) waypointGroup.parent.remove(waypointGroup);
-    wpRing.geometry.dispose();
-    wpRing.material.dispose();
-    wpInner.geometry.dispose();
-    wpInner.material.dispose();
   }
 
   // Expose biome helper safely
@@ -606,6 +604,7 @@ export function createWorldController(opts = {}) {
     update,
     setStudioCamera,
     setRiding,
+    setStickVector,
     teleportTo,
     triggerJump,
     triggerMagicBurst,
