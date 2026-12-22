@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getDeviceProfile } from '../utils/device.js';
 
 /**
  * Custom GLSL atmospheric sky dome shader.
@@ -242,8 +243,13 @@ export function createWaterNormalMap() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
+  if (getDeviceProfile().useDataTextureMipmaps) {
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+  } else {
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+  }
   tex.needsUpdate = true;
   return tex;
 }
@@ -798,6 +804,94 @@ export function createRainbowArchMaterial() {
 
         float alpha = edgeY * edgeX * shimmer * uOpacity * moodAlpha;
         gl_FragColor = vec4(col * 0.88, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Single-pass animated alpine water shader for iOS / iPadOS Safari.
+ * Eliminates expensive planar-reflection FBO double-scene-renders while
+ * preserving crisp dual-octave scrolling wave normals, Fresnel sky/aurora
+ * reflection, specular sun glints, and exponential fog blending.
+ * Exposes matching `time`, `waterColor`, and `sunColor` uniforms for drop-in
+ * compatibility with THREE.Water update loops.
+ */
+export function createFastAlpineWaterMaterial(options = {}) {
+  const alpha = options.alpha ?? 0.94;
+  return new THREE.ShaderMaterial({
+    name: 'UnicornFastAlpineWaterShader',
+    transparent: alpha < 1,
+    depthWrite: alpha >= 0.99,
+    fog: true,
+    uniforms: {
+      time: { value: 0 },
+      waterColor: { value: new THREE.Color(options.waterColor ?? 0x073850) },
+      sunColor: { value: new THREE.Color(options.sunColor ?? 0xfff0cc) },
+      uSkyFactor: { value: 0 },
+      uSunDir: { value: (options.sunDirection ? options.sunDirection.clone() : new THREE.Vector3(44, 28, 42)).normalize() },
+      uNormalMap: { value: options.waterNormals || null },
+      uRippleScale: { value: options.rippleScale ?? 0.085 },
+      uAlpha: { value: alpha },
+      uSunSpec: { value: options.sunSpec ?? 1.25 },
+      ...THREE.UniformsLib.fog,
+    },
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mvPosition = viewMatrix * worldPos;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform float time;
+      uniform vec3 waterColor;
+      uniform vec3 sunColor;
+      uniform float uSkyFactor;
+      uniform vec3 uSunDir;
+      uniform sampler2D uNormalMap;
+      uniform float uRippleScale;
+      uniform float uAlpha;
+      uniform float uSunSpec;
+      varying vec3 vWorldPos;
+
+      void main() {
+        vec2 uv1 = vWorldPos.xz * uRippleScale + vec2(time * 0.042, time * 0.026);
+        vec2 uv2 = vWorldPos.xz * (uRippleScale * 1.62) + vec2(-time * 0.031, time * 0.038);
+
+        vec3 n1 = texture2D(uNormalMap, uv1).rgb * 2.0 - 1.0;
+        vec3 n2 = texture2D(uNormalMap, uv2).rgb * 2.0 - 1.0;
+        vec2 tilt = (n1.xy + n2.xy) * 0.24;
+        vec3 N = normalize(vec3(tilt.x, 1.0, tilt.y));
+
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        vec3 R = reflect(-V, N);
+
+        // Schlick Fresnel sky reflection blending alpine day <-> twilight aurora
+        float fresnel = 0.08 + 0.92 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+        vec3 daySkyLow = vec3(0.72, 0.86, 0.96);
+        vec3 daySkyHigh = vec3(0.24, 0.56, 0.84);
+        vec3 twSkyLow = vec3(0.18, 0.28, 0.48);
+        vec3 twSkyHigh = vec3(0.08, 0.34, 0.42);
+        vec3 skyDay = mix(daySkyLow, daySkyHigh, clamp(R.y, 0.0, 1.0));
+        vec3 skyTw = mix(twSkyLow, twSkyHigh, clamp(R.y, 0.0, 1.0));
+        vec3 skyRefl = mix(skyDay, skyTw, uSkyFactor);
+
+        // Crisp specular sun glints + soft broad sheen
+        float sunDot = max(dot(R, L), 0.0);
+        float glint = pow(sunDot, 96.0) * 1.45 + pow(sunDot, 18.0) * 0.24;
+
+        vec3 col = mix(waterColor, skyRefl, clamp(fresnel * 0.82, 0.08, 0.88));
+        col += sunColor * glint * uSunSpec;
+
+        gl_FragColor = vec4(col, uAlpha);
+        #include <fog_fragment>
       }
     `,
   });

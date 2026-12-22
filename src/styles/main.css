@@ -59,9 +59,14 @@
 html, body {
   margin: 0;
   padding: 0;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   font-family: var(--font-ui);
   color: var(--ink);
   background: #c7e5ff;
@@ -436,6 +441,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible) {
 /* Native <dialog> modals */
 dialog {
   width: min(680px, calc(100% - 24px));
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   padding: 0;
   border: 2px solid var(--border-strong);
@@ -486,7 +492,9 @@ dialog[open] {
 #customizer-dialog {
   margin: auto 16px auto auto;
   width: min(460px, calc(100% - 24px));
+  height: calc(100vh - 32px);
   height: calc(100dvh - 32px);
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: hidden;
   background: #ffffff;
@@ -1718,4 +1726,82 @@ body.is-cutscene #minigame-hud-root {
   max-height: 220px;
   display: block;
   margin: 0 auto;
+}
+
+/* =====================================================================
+   Old iPadOS Safari Stability & Touch Ergonomics Overrides
+   ===================================================================== */
+.ui-btn,
+.dock-btn,
+.subject-chip,
+.proximity-btn {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+/* Fallback dialog shim for iPadOS < 15.4 */
+dialog.is-shim-open {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 90;
+  display: block;
+  box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.45), var(--shadow-soft);
+}
+
+/* Class-based fallbacks mirroring :has() for Safari < 15.4 */
+body.has-open-dialog #tutorial-root,
+body.has-open-dialog #proximity-root,
+body.has-open-dialog #fairy-edge-root,
+body.has-open-dialog #minigame-hud-root {
+  display: none;
+}
+
+body.is-minigame-active .bc-mission-card,
+body.is-minigame-active .care-bar-group {
+  display: none;
+}
+
+/* Eliminate stacked WebKit backdrop-filter flicker over live WebGL canvas */
+html.is-ios-safari .hud-pill,
+html.is-ios-safari .hud-card,
+html.is-ios-safari .care-bar-group,
+html.is-ios-safari .bc-mission-card,
+html.is-ios-safari .modal-dialog,
+html.is-ios-safari dialog {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+html.is-ios-safari dialog::backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.is-ios-safari .roblox-stick-base,
+html.is-ios-safari .roblox-jump-btn,
+html.is-ios-safari .roblox-ride-btn {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(15, 23, 42, 0.56);
+}
+
+html.is-ios-safari .roblox-ride-btn {
+  background: rgba(109, 40, 217, 0.78);
+}
+
+html.is-ios-safari .roblox-ride-btn.is-riding {
+  background: rgba(13, 148, 136, 0.92);
+}
+
+@media (prefers-color-scheme: dark) {
+  html.is-ios-safari .hud-pill,
+  html.is-ios-safari .hud-card,
+  html.is-ios-safari .care-bar-group,
+  html.is-ios-safari .bc-mission-card,
+  html.is-ios-safari .modal-dialog,
+  html.is-ios-safari dialog {
+    background: rgba(15, 23, 42, 0.94);
+  }
 }

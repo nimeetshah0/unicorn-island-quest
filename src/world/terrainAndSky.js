@@ -6,7 +6,9 @@ import {
   createWaterNormalMap,
   createShoreFoamMaterial,
   createRainbowArchMaterial,
+  createFastAlpineWaterMaterial,
 } from './shaders.js';
+import { getDeviceProfile, drawRoundedRect } from '../utils/device.js';
 
 export const SUN_DIR = new THREE.Vector3(44, 28, 42).normalize();
 
@@ -577,7 +579,12 @@ export function createSnowTextures() {
   const normalMap = new THREE.DataTexture(normData, size, size, THREE.RGBAFormat);
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   normalMap.repeat.set(18, 18);
-  normalMap.generateMipmaps = true;
+  if (getDeviceProfile().useDataTextureMipmaps) {
+    normalMap.generateMipmaps = true;
+  } else {
+    normalMap.generateMipmaps = false;
+    normalMap.minFilter = THREE.LinearFilter;
+  }
   normalMap.needsUpdate = true;
 
   // Soft powder drift mottling
@@ -705,7 +712,7 @@ export function createStoneTexture() {
       const blue = shade + 10;
       ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${Math.min(255, blue)})`;
       ctx.beginPath();
-      ctx.roundRect(c * cw + offsetX + 2, r * rh + 2, cw - 4, rh - 4, 6);
+      drawRoundedRect(ctx, c * cw + offsetX + 2, r * rh + 2, cw - 4, rh - 4, 6);
       ctx.fill();
     }
   }
@@ -1063,7 +1070,7 @@ export function createTerrainAndSky(scene) {
 
   // 2. Sculpted Valley & Mountain Terrain with PBR Snow + Slope Rock + Trail Colours
   const size = 270;
-  const segs = 144;
+  const segs = getDeviceProfile().terrainSegs;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
@@ -1175,24 +1182,39 @@ export function createTerrainAndSky(scene) {
   const flagstonePaths = buildSteppingStonePaths();
   scene.add(flagstonePaths);
 
-  // 3. Coastal Inlet Water — Real-Time Planar Reflection THREE.Water + Organic Scalloped Shore Foam
+  // 3. Coastal Inlet Water — Real-Time Planar Reflection THREE.Water on desktop,
+  // fast single-pass animated alpine water shader on iOS / iPadOS Safari.
   const waterGeo = new THREE.PlaneGeometry(900, 900);
-  const waterMesh = new Water(waterGeo, {
-    textureWidth: 384,
-    textureHeight: 384,
-    waterNormals: getSharedWaterNormals(),
-    sunDirection: SUN_DIR,
-    sunColor: 0xfff0cc,
-    waterColor: 0x073850,
-    distortionScale: 3.0,
-    alpha: 0.94,
-    fog: true,
-  });
+  let waterMesh;
+  if (getDeviceProfile().usePlanarWater) {
+    waterMesh = new Water(waterGeo, {
+      textureWidth: 384,
+      textureHeight: 384,
+      waterNormals: getSharedWaterNormals(),
+      sunDirection: SUN_DIR,
+      sunColor: 0xfff0cc,
+      waterColor: 0x073850,
+      distortionScale: 3.0,
+      alpha: 0.94,
+      fog: true,
+    });
+    waterMesh.material.uniforms.size.value = 3.4;
+    guardWaterReflection(waterMesh);
+  } else {
+    const fastOceanMat = createFastAlpineWaterMaterial({
+      waterNormals: getSharedWaterNormals(),
+      sunDirection: SUN_DIR,
+      waterColor: 0x073850,
+      sunColor: 0xfff0cc,
+      alpha: 0.94,
+      rippleScale: 0.045,
+      sunSpec: 1.35,
+    });
+    waterMesh = new THREE.Mesh(waterGeo, fastOceanMat);
+  }
   waterMesh.name = 'CoastalWater';
-  waterMesh.material.uniforms.size.value = 3.4;
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.y = -0.35;
-  guardWaterReflection(waterMesh);
   scene.add(waterMesh);
 
   const shoreFoamGeo = new THREE.RingGeometry(96, 112, 128, 3);
@@ -1270,6 +1292,9 @@ export function createTerrainAndSky(scene) {
     waterMesh.material.uniforms.time.value = elapsed * 0.45;
     waterMesh.material.uniforms.waterColor.value.lerpColors(waterDayCol, waterTwCol, skyFactor);
     waterMesh.material.uniforms.sunColor.value.lerpColors(sunDayCol, sunTwCol, skyFactor);
+    if (waterMesh.material.uniforms.uSkyFactor) {
+      waterMesh.material.uniforms.uSkyFactor.value = skyFactor;
+    }
 
     shoreFoamMat.uniforms.uTime.value = elapsed;
     shoreFoamMat.uniforms.uSkyFactor.value = skyFactor;

@@ -10,6 +10,7 @@ import {
   UNICORN_HORNS,
   findCatalogItem,
 } from '../data/catalog.js';
+import { getDeviceProfile, createSafePBRMaterial } from '../utils/device.js';
 
 const MANE_PALETTES = {
   rosePink: [0xdb2777, 0xec4899, 0xf472b6, 0xf9a8d4],
@@ -42,7 +43,12 @@ function heightToNormalDataTexture(heights, size, strength = 2.6, repeatX = 1, r
   const normalMap = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   normalMap.repeat.set(repeatX, repeatY);
-  normalMap.generateMipmaps = true;
+  if (getDeviceProfile().useDataTextureMipmaps) {
+    normalMap.generateMipmaps = true;
+  } else {
+    normalMap.generateMipmaps = false;
+    normalMap.minFilter = THREE.LinearFilter;
+  }
   normalMap.needsUpdate = true;
   return normalMap;
 }
@@ -800,10 +806,19 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   bodyPivot.position.set(0, BODY_BASE_Y, 0);
   group.add(bodyPivot);
 
+  // Saddle world anchor for locked, fluid rider seating across hills, turns & gallops
+  const saddleAnchor = new THREE.Object3D();
+  saddleAnchor.position.set(0, -0.28, 0.02);
+  bodyPivot.add(saddleAnchor);
+  let followVelX = 0;
+  let followVelZ = 0;
+  let smoothSlopePitch = 0;
+  let smoothTurnBank = 0;
+
   // Materials — realistic equine PBR satin coat with velvet sheen, gleaming metallic hooves, glossy eyes
   const coatTex = createCoatFurTexture();
   const silkTex = createSilkHairTexture();
-  const coatMat = new THREE.MeshPhysicalMaterial({
+  const coatMat = createSafePBRMaterial(THREE, {
     color: 0xf8fafc,
     map: coatTex.map,
     roughnessMap: coatTex.roughnessMap,
@@ -818,7 +833,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     clearcoatRoughness: 0.48,
     envMapIntensity: 1.25,
   });
-  const hoofMat = new THREE.MeshPhysicalMaterial({
+  const hoofMat = createSafePBRMaterial(THREE, {
     color: 0xfbbf24,
     metalness: 0.68,
     roughness: 0.22,
@@ -830,7 +845,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     color: 0xf4a8c8,
     roughness: 0.78,
   });
-  const snoutMat = new THREE.MeshPhysicalMaterial({
+  const snoutMat = createSafePBRMaterial(THREE, {
     color: 0xf7dce6,
     roughness: 0.72,
     metalness: 0.01,
@@ -858,7 +873,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     roughness: 0.08,
     metalness: 0.12,
   });
-  const eyeCorneaMat = new THREE.MeshPhysicalMaterial({
+  const eyeCorneaMat = createSafePBRMaterial(THREE, {
     color: 0xffffff,
     transparent: true,
     opacity: 0.22,
@@ -1401,7 +1416,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     clearContainer(tailPivot);
 
     const palette = MANE_PALETTES[maneId] || MANE_PALETTES.rosePink;
-    const mats = palette.map((hex) => new THREE.MeshPhysicalMaterial({
+    const mats = palette.map((hex) => createSafePBRMaterial(THREE, {
       color: hex,
       map: silkTex.map,
       normalMap: silkTex.normalMap,
@@ -1493,7 +1508,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const isHalo = hornId === 'starlightHalo';
 
     const hornGeo = createSpiralHornGeometry(0.42, 0.042, 5.5, 3, isRainbow);
-    const hornMat = new THREE.MeshPhysicalMaterial({
+    const hornMat = createSafePBRMaterial(THREE, {
       color: isRainbow ? 0xffffff : hex,
       vertexColors: isRainbow,
       metalness: isCrystal ? 0.18 : 0.25,
@@ -1600,7 +1615,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     } else if (accId === 'rainbowSaddle') {
       const blanket = new THREE.Mesh(
         new THREE.CylinderGeometry(0.268, 0.268, 0.40, 22, 1, true, Math.PI * 0.20, Math.PI * 0.60),
-        new THREE.MeshPhysicalMaterial({
+        createSafePBRMaterial(THREE, {
           color: 0x9333ea,
           roughness: 0.62,
           sheen: 0.7,
@@ -1663,7 +1678,9 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     coatMat.emissive.setHex(isGalaxy ? 0x1e1b4b : 0x000000);
     coatMat.emissiveIntensity = isGalaxy ? 0.28 : 0;
     snoutMat.color.setHex(isGalaxy ? 0x4f4b78 : 0xf7dce6);
-    coatMat.sheenColor.setHex(isGalaxy ? 0xa5b4fc : 0xffffff);
+    if (coatMat.sheenColor) {
+      coatMat.sheenColor.setHex(isGalaxy ? 0xa5b4fc : 0xffffff);
+    }
     galaxyStars.visible = isGalaxy;
 
     buildManeAndTail(currentAppearance.mane || 'rosePink');
@@ -1693,12 +1710,29 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     return tmpVec.clone();
   }
 
+  function getSaddleWorldPos(outVec) {
+    group.updateMatrixWorld(true);
+    const target = outVec || new THREE.Vector3();
+    saddleAnchor.getWorldPosition(target);
+    return target;
+  }
+
   function update(dt, elapsed, ctx = {}) {
+    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+    const dampFast = Math.exp(-10 * safeDt);
+    const blendFast = 1 - Math.exp(-10 * safeDt);
     const {
       playerPos,
       playerYaw = 0,
       isMoving = false,
       isRiding = false,
+      speedRatio = 0,
+      moveSpeed = 0,
+      turnBank = 0,
+      slopePitch = 0,
+      isGrounded = true,
+      velocityY = 0,
+      landingDip = 0,
       studioMode = false,
       careState = null,
       getTerrainHeight = () => 0,
@@ -1709,14 +1743,14 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     } = ctx;
 
     // Blink animation (peacefully closed eyes while resting!)
-    blinkTimer -= dt;
+    blinkTimer -= safeDt;
     if (blinkTimer <= 0) {
       isBlinking = !isBlinking;
       blinkTimer = isBlinking ? 0.13 : 2.2 + Math.random() * 2.5;
     }
     const eyeY = state === 'rest' ? 0.10 : (isBlinking ? 0.12 : 1.0);
-    eyeL.scale.y += (eyeY - eyeL.scale.y) * Math.min(1, dt * (state === 'rest' ? 8 : 22));
-    eyeR.scale.y += (eyeY - eyeR.scale.y) * Math.min(1, dt * (state === 'rest' ? 8 : 22));
+    eyeL.scale.y += (eyeY - eyeL.scale.y) * Math.min(1, safeDt * (state === 'rest' ? 8 : 22));
+    eyeR.scale.y += (eyeY - eyeR.scale.y) * Math.min(1, safeDt * (state === 'rest' ? 8 : 22));
 
     // Bond Aura animation
     if (auraGroup.visible) {
@@ -1742,8 +1776,9 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
     // Multi-feather wings flap
     if (wingL && wingR) {
-      const flapRate = isRiding || state === 'celebrate' ? 9.5 : 3.0;
-      const flapAmp = isRiding || state === 'celebrate' ? 0.46 : 0.11;
+      const activeSpeed = isRiding ? Math.max(0, moveSpeed) : lastSpeed;
+      const flapRate = isRiding && !isGrounded ? 11.5 : (isRiding || state === 'celebrate' ? 8.5 : 3.0 + Math.min(4.0, activeSpeed * 0.6));
+      const flapAmp = isRiding || state === 'celebrate' ? (isGrounded ? 0.32 : 0.56) : 0.11;
       const flap = Math.sin(elapsed * flapRate) * flapAmp;
       wingL.rotation.z = 0.16 + flap;
       wingR.rotation.z = -0.16 - flap;
@@ -1757,47 +1792,98 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       posInitialized = true;
     }
 
-    stateTimer += dt;
+    stateTimer += safeDt;
     const apple = activeApple || manualApple;
 
     // Subtle lifelike ear flick
     earL.rotation.x = 0.18 + Math.sin(elapsed * 1.4) * 0.04;
     earR.rotation.x = 0.18 + Math.sin(elapsed * 1.7 + 1.2) * 0.04;
 
-    // Riding mode: parent controller drives group position, we animate 2-joint galloping smoothly
+    // Riding mode: controller drives position/heading; we animate continuous walk -> trot -> canter/gallop
     if (isRiding) {
       if (state === 'rest') setState('follow');
       needBubbleSprite.visible = false;
       for (const zSp of zzzSprites) zSp.visible = false;
       idleStillTime = 0;
-      if (isMoving) gaitPhase += dt * 11.5;
-      else gaitPhase += dt * 1.8;
+      followVelX = 0;
+      followVelZ = 0;
 
-      const stride = isMoving ? 0.56 : 0.03;
-      const bodyBounce = isMoving ? Math.abs(Math.sin(gaitPhase)) * 0.095 : Math.sin(elapsed * 2.5) * 0.015;
-      bodyPivot.position.y = BODY_BASE_Y + bodyBounce;
-      bodyPivot.rotation.x = isMoving ? Math.sin(gaitPhase) * 0.055 : 0;
-      const sFL = Math.sin(gaitPhase);
-      const sFR = -sFL;
-      legFL.upper.rotation.x = sFL * stride;
-      legBR.upper.rotation.x = sFL * stride;
-      legFR.upper.rotation.x = sFR * stride;
-      legBL.upper.rotation.x = sFR * stride;
-      if (isMoving) {
-        legFL.lower.rotation.x = Math.max(0, -Math.cos(gaitPhase)) * 0.72;
-        legFR.lower.rotation.x = Math.max(0, Math.cos(gaitPhase)) * 0.72;
-        legBL.lower.rotation.x = -Math.max(0, Math.cos(gaitPhase)) * 0.58;
-        legBR.lower.rotation.x = -Math.max(0, -Math.cos(gaitPhase)) * 0.58;
+      const sRatio = Math.min(1.35, Math.max(0, isMoving ? Math.max(speedRatio, 0.08) : speedRatio));
+      lastSpeed = Math.max(0, moveSpeed);
+      gaitPhase += safeDt * (2.0 + sRatio * 10.4);
+
+      const gallopBlend = THREE.MathUtils.smoothstep(sRatio, 0.42, 0.95);
+      const tNorm = Math.min(1, sRatio);
+
+      smoothSlopePitch += (slopePitch - smoothSlopePitch) * blendFast;
+      smoothTurnBank += (turnBank - smoothTurnBank) * blendFast;
+
+      // Diagonal 2-beat trot phases
+      const trotFL = gaitPhase;
+      const trotFR = gaitPhase + Math.PI;
+      const trotBL = gaitPhase + Math.PI;
+      const trotBR = gaitPhase;
+
+      // Asymmetric rolling 3-beat canter / gallop phases
+      const galFL = gaitPhase;
+      const galFR = gaitPhase - 0.62;
+      const galBL = gaitPhase - 2.35;
+      const galBR = gaitPhase - 2.95;
+
+      const stride = 0.04 + tNorm * 0.62;
+      const bounceAmp = tNorm * (0.055 + gallopBlend * 0.06);
+      const idleBreath = Math.sin(elapsed * 2.5) * 0.015 * (1 - tNorm);
+      const targetBodyY = BODY_BASE_Y + (isGrounded ? Math.abs(Math.sin(gaitPhase)) * bounceAmp + idleBreath + landingDip * 0.65 : 0.14);
+      const targetPitch = smoothSlopePitch + (isGrounded ? Math.sin(gaitPhase) * (0.045 + gallopBlend * 0.065) * tNorm : THREE.MathUtils.clamp(-velocityY * 0.032, -0.28, 0.24));
+
+      bodyPivot.position.y += (targetBodyY - bodyPivot.position.y) * blendFast;
+      bodyPivot.rotation.x += (targetPitch - bodyPivot.rotation.x) * blendFast;
+      bodyPivot.rotation.z += (smoothTurnBank - bodyPivot.rotation.z) * blendFast;
+
+      if (!isGrounded) {
+        // Graceful soaring jump pose
+        legFL.upper.rotation.x += (-0.72 - legFL.upper.rotation.x) * blendFast;
+        legFR.upper.rotation.x += (-0.58 - legFR.upper.rotation.x) * blendFast;
+        legFL.lower.rotation.x += (1.12 - legFL.lower.rotation.x) * blendFast;
+        legFR.lower.rotation.x += (0.98 - legFR.lower.rotation.x) * blendFast;
+        legBL.upper.rotation.x += (0.56 - legBL.upper.rotation.x) * blendFast;
+        legBR.upper.rotation.x += (0.68 - legBR.upper.rotation.x) * blendFast;
+        legBL.lower.rotation.x += (-0.42 - legBL.lower.rotation.x) * blendFast;
+        legBR.lower.rotation.x += (-0.52 - legBR.lower.rotation.x) * blendFast;
+        neckPivot.rotation.x += (-0.12 - neckPivot.rotation.x) * blendFast;
       } else {
-        legFL.lower.rotation.x *= 0.85;
-        legFR.lower.rotation.x *= 0.85;
-        legBL.lower.rotation.x *= 0.85;
-        legBR.lower.rotation.x *= 0.85;
+        const mixLeg = (phTrot, phGal, isHind) => {
+          const s = THREE.MathUtils.lerp(Math.sin(phTrot), Math.sin(phGal), gallopBlend);
+          const c = THREE.MathUtils.lerp(Math.cos(phTrot), Math.cos(phGal), gallopBlend);
+          const upper = s * stride;
+          const bendAmt = tNorm * (isHind ? -0.58 : 0.72);
+          const lower = isHind
+            ? Math.min(0, -Math.max(0, c) * Math.abs(bendAmt))
+            : Math.max(0, -c) * bendAmt;
+          return { upper, lower };
+        };
+        const fl = mixLeg(trotFL, galFL, false);
+        const fr = mixLeg(trotFR, galFR, false);
+        const bl = mixLeg(trotBL, galBL, true);
+        const br = mixLeg(trotBR, galBR, true);
+
+        legFL.upper.rotation.x += (fl.upper - legFL.upper.rotation.x) * blendFast;
+        legFR.upper.rotation.x += (fr.upper - legFR.upper.rotation.x) * blendFast;
+        legBL.upper.rotation.x += (bl.upper - legBL.upper.rotation.x) * blendFast;
+        legBR.upper.rotation.x += (br.upper - legBR.upper.rotation.x) * blendFast;
+        legFL.lower.rotation.x += (fl.lower - legFL.lower.rotation.x) * blendFast;
+        legFR.lower.rotation.x += (fr.lower - legFR.lower.rotation.x) * blendFast;
+        legBL.lower.rotation.x += (bl.lower - legBL.lower.rotation.x) * blendFast;
+        legBR.lower.rotation.x += (br.lower - legBR.lower.rotation.x) * blendFast;
+        neckPivot.rotation.x += ((0.03 + tNorm * 0.08 + Math.sin(gaitPhase) * 0.075 * gallopBlend) - neckPivot.rotation.x) * blendFast;
       }
-      neckPivot.rotation.x += (0.04 - neckPivot.rotation.x) * Math.min(1, dt * 8);
-      headPivot.rotation.x += (0 - headPivot.rotation.x) * Math.min(1, dt * 8);
-      tailPivot.rotation.y = Math.sin(elapsed * (isMoving ? 9 : 3)) * 0.25;
-      tailPivot.rotation.x = isMoving ? 0.28 : 0.05;
+
+      // Look naturally into turns
+      neckPivot.rotation.y += (-smoothTurnBank * 1.4 - neckPivot.rotation.y) * blendFast;
+      headPivot.rotation.x += (Math.sin(gaitPhase - 0.5) * 0.06 * tNorm - headPivot.rotation.x) * blendFast;
+      headPivot.rotation.z *= dampFast;
+      tailPivot.rotation.y = Math.sin(elapsed * (3.0 + tNorm * 6.5)) * (0.20 + tNorm * 0.14);
+      tailPivot.rotation.x = 0.06 + tNorm * 0.30;
       return;
     }
 
@@ -1818,7 +1904,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       idleStillTime = 0;
       if (state === 'graze') setState('follow');
     } else if (state === 'follow' && !studioMode) {
-      idleStillTime += dt;
+      idleStillTime += safeDt;
       if (idleStillTime > 2.5) {
         setState('graze');
       }
@@ -1881,23 +1967,24 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       for (const zSp of zzzSprites) zSp.visible = false;
     }
 
-    let speed = 0;
+    let targetFollowVX = 0;
+    let targetFollowVZ = 0;
+    let appleEating = false;
 
     if (state === 'seekApple' && apple) {
       const dx = apple.x - group.position.x;
       const dz = apple.z - group.position.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 0.78) {
-        const moveStep = Math.min(dist, dt * 5.2);
-        speed = 5.2;
-        group.position.x += (dx / dist) * moveStep;
-        group.position.z += (dz / dist) * moveStep;
+        targetFollowVX = (dx / dist) * 5.2;
+        targetFollowVZ = (dz / dist) * 5.2;
         const targetYaw = Math.atan2(dx, dz);
-        group.rotation.y = lerpAngle(group.rotation.y, targetYaw, dt * 8);
-        neckPivot.rotation.x += (0.18 - neckPivot.rotation.x) * Math.min(1, dt * 6);
+        group.rotation.y = lerpAngle(group.rotation.y, targetYaw, 1 - Math.exp(-8 * safeDt));
+        neckPivot.rotation.x += (0.18 - neckPivot.rotation.x) * Math.min(1, safeDt * 6);
       } else {
-        neckPivot.rotation.x += (1.15 - neckPivot.rotation.x) * Math.min(1, dt * 8);
-        headPivot.rotation.x += (-0.25 + Math.sin(elapsed * 16) * 0.12 - headPivot.rotation.x) * Math.min(1, dt * 10);
+        appleEating = true;
+        neckPivot.rotation.x += (1.15 - neckPivot.rotation.x) * Math.min(1, safeDt * 8);
+        headPivot.rotation.x += (-0.25 + Math.sin(elapsed * 16) * 0.12 - headPivot.rotation.x) * Math.min(1, safeDt * 10);
         if (stateTimer > 0.9 || (dist < 0.78 && neckPivot.rotation.x > 0.85)) {
           const eatenId = apple.id;
           manualApple = null;
@@ -1914,23 +2001,30 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       const dz = desiredPos.z - group.position.z;
       const dist = Math.hypot(dx, dz);
 
-      if (dist > 0.45 && (state === 'follow' || dist > 2.2)) {
+      if (dist > 0.50 && (state === 'follow' || dist > 2.2)) {
         if (state === 'graze') setState('follow');
-        const targetSpeed = Math.min(6.4, 2.2 + dist * 1.25) * tirednessFactor;
-        speed = targetSpeed;
-        const step = Math.min(dist, dt * targetSpeed);
-        group.position.x += (dx / dist) * step;
-        group.position.z += (dz / dist) * step;
+        const targetSpeed = Math.min(6.4, 1.4 + dist * 1.35) * tirednessFactor;
+        targetFollowVX = (dx / dist) * targetSpeed;
+        targetFollowVZ = (dz / dist) * targetSpeed;
         const targetYaw = Math.atan2(dx, dz);
-        group.rotation.y = lerpAngle(group.rotation.y, targetYaw, dt * 7);
+        group.rotation.y = lerpAngle(group.rotation.y, targetYaw, 1 - Math.exp(-7 * safeDt));
       } else if (state === 'follow') {
         const targetYaw = Math.atan2(playerPos.x - group.position.x, playerPos.z - group.position.z);
-        group.rotation.y = lerpAngle(group.rotation.y, targetYaw, dt * 2.2);
+        group.rotation.y = lerpAngle(group.rotation.y, targetYaw, 1 - Math.exp(-2.4 * safeDt));
       }
     }
 
+    const followAlpha = 1 - Math.exp(-(appleEating ? 12 : (Math.hypot(targetFollowVX, targetFollowVZ) > 0.1 ? 6.5 : 8.5)) * safeDt);
+    followVelX += (targetFollowVX - followVelX) * followAlpha;
+    followVelZ += (targetFollowVZ - followVelZ) * followAlpha;
+    const speed = Math.hypot(followVelX, followVelZ);
+    if (speed > 0.04) {
+      group.position.x += followVelX * safeDt;
+      group.position.z += followVelZ * safeDt;
+    }
+
     lastSpeed = speed;
-    if (colliders && typeof resolveCollisions === 'function' && speed > 0) {
+    if (colliders && typeof resolveCollisions === 'function' && speed > 0.04) {
       const safeU = resolveCollisions(group.position.x, group.position.z, 0.58, colliders);
       group.position.x = safeU.x;
       group.position.z = safeU.z;
@@ -1938,25 +2032,41 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const terrainY = getTerrainHeight(group.position.x, group.position.z);
     group.position.y = terrainY;
 
+    // Gentle slope pitch on Starlight when following across hills/valleys
+    const targetFollowPitch = studioMode
+      ? 0
+      : THREE.MathUtils.clamp(
+          Math.atan2(
+            getTerrainHeight(group.position.x - Math.sin(group.rotation.y) * 0.65, group.position.z - Math.cos(group.rotation.y) * 0.65) -
+              getTerrainHeight(group.position.x + Math.sin(group.rotation.y) * 0.65, group.position.z + Math.cos(group.rotation.y) * 0.65),
+            1.3
+          ),
+          -0.28,
+          0.28
+        );
+    smoothSlopePitch += (targetFollowPitch - smoothSlopePitch) * (1 - Math.exp(-7 * safeDt));
+    bodyPivot.rotation.z *= dampFast;
+    neckPivot.rotation.y *= dampFast;
+
     // Animate body, neck, 2-joint legs & tail
     if (state === 'graze' && speed < 0.2) {
-      neckPivot.rotation.x += (1.26 - neckPivot.rotation.x) * Math.min(1, dt * 4.5);
-      headPivot.rotation.x += (-0.28 + Math.sin(elapsed * 9.5) * 0.08 - headPivot.rotation.x) * Math.min(1, dt * 8);
-      bodyPivot.position.y += (BODY_BASE_Y - 0.02 - bodyPivot.position.y) * Math.min(1, dt * 6);
-      bodyPivot.rotation.x += (0.06 - bodyPivot.rotation.x) * Math.min(1, dt * 6);
-      legFL.upper.rotation.x += (0.08 - legFL.upper.rotation.x) * Math.min(1, dt * 6);
-      legFR.upper.rotation.x += (-0.08 - legFR.upper.rotation.x) * Math.min(1, dt * 6);
-      legBL.upper.rotation.x *= 0.85;
-      legBR.upper.rotation.x *= 0.85;
-      legFL.lower.rotation.x *= 0.85;
-      legFR.lower.rotation.x *= 0.85;
-      legBL.lower.rotation.x *= 0.85;
-      legBR.lower.rotation.x *= 0.85;
+      neckPivot.rotation.x += (1.26 - neckPivot.rotation.x) * Math.min(1, safeDt * 4.5);
+      headPivot.rotation.x += (-0.28 + Math.sin(elapsed * 9.5) * 0.08 - headPivot.rotation.x) * Math.min(1, safeDt * 8);
+      bodyPivot.position.y += (BODY_BASE_Y - 0.02 - bodyPivot.position.y) * Math.min(1, safeDt * 6);
+      bodyPivot.rotation.x += (0.06 + smoothSlopePitch - bodyPivot.rotation.x) * Math.min(1, safeDt * 6);
+      legFL.upper.rotation.x += (0.08 - legFL.upper.rotation.x) * Math.min(1, safeDt * 6);
+      legFR.upper.rotation.x += (-0.08 - legFR.upper.rotation.x) * Math.min(1, safeDt * 6);
+      legBL.upper.rotation.x *= dampFast;
+      legBR.upper.rotation.x *= dampFast;
+      legFL.lower.rotation.x *= dampFast;
+      legFR.lower.rotation.x *= dampFast;
+      legBL.lower.rotation.x *= dampFast;
+      legBR.lower.rotation.x *= dampFast;
       tailPivot.rotation.y = Math.sin(elapsed * 2.4) * 0.35;
     } else if (state === 'groom') {
-      group.rotation.y += dt * 4.2;
+      group.rotation.y += safeDt * 4.2;
       bodyPivot.position.y = BODY_BASE_Y + Math.abs(Math.sin(elapsed * 10)) * 0.12;
-      neckPivot.rotation.x += (-0.1 - neckPivot.rotation.x) * Math.min(1, dt * 8);
+      neckPivot.rotation.x += (-0.1 - neckPivot.rotation.x) * Math.min(1, safeDt * 8);
       legFL.upper.rotation.x = Math.sin(elapsed * 14) * 0.38;
       legFR.upper.rotation.x = -Math.sin(elapsed * 14) * 0.38;
       legBL.upper.rotation.x = -Math.sin(elapsed * 14) * 0.32;
@@ -1966,19 +2076,19 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       tailPivot.rotation.y = Math.sin(elapsed * 10) * 0.5;
     } else if (state === 'pet') {
       bodyPivot.position.y = BODY_BASE_Y + Math.sin(elapsed * 4.5) * 0.025;
-      neckPivot.rotation.x += (0.14 + Math.sin(elapsed * 6) * 0.14 - neckPivot.rotation.x) * Math.min(1, dt * 8);
+      neckPivot.rotation.x += (0.14 + Math.sin(elapsed * 6) * 0.14 - neckPivot.rotation.x) * Math.min(1, safeDt * 8);
       headPivot.rotation.z = Math.sin(elapsed * 5.2) * 0.14;
-      legFL.upper.rotation.x *= 0.85;
-      legFR.upper.rotation.x *= 0.85;
-      legBL.upper.rotation.x *= 0.85;
-      legBR.upper.rotation.x *= 0.85;
-      legFL.lower.rotation.x *= 0.85;
-      legFR.lower.rotation.x *= 0.85;
-      legBL.lower.rotation.x *= 0.85;
-      legBR.lower.rotation.x *= 0.85;
+      legFL.upper.rotation.x *= dampFast;
+      legFR.upper.rotation.x *= dampFast;
+      legBL.upper.rotation.x *= dampFast;
+      legBR.upper.rotation.x *= dampFast;
+      legFL.lower.rotation.x *= dampFast;
+      legFR.lower.rotation.x *= dampFast;
+      legBL.lower.rotation.x *= dampFast;
+      legBR.lower.rotation.x *= dampFast;
       tailPivot.rotation.y = Math.sin(elapsed * 8.5) * 0.42;
     } else if (state === 'rest') {
-      const restLerp = Math.min(1, dt * 5.0);
+      const restLerp = Math.min(1, safeDt * 5.0);
       bodyPivot.position.y += (BODY_BASE_Y - 0.42 + Math.sin(elapsed * 2.0) * 0.016 - bodyPivot.position.y) * restLerp;
       bodyPivot.rotation.x += (0.04 - bodyPivot.rotation.x) * restLerp;
       legFL.upper.rotation.x += (-0.85 - legFL.upper.rotation.x) * restLerp;
@@ -1997,7 +2107,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       const rear = Math.max(0, Math.sin(elapsed * 7.5));
       bodyPivot.position.y = BODY_BASE_Y + rear * 0.24;
       bodyPivot.rotation.x = -rear * 0.34;
-      neckPivot.rotation.x += (-0.22 - neckPivot.rotation.x) * Math.min(1, dt * 8);
+      neckPivot.rotation.x += (-0.22 - neckPivot.rotation.x) * Math.min(1, safeDt * 8);
       legFL.upper.rotation.x = -rear * 0.85;
       legFR.upper.rotation.x = -rear * 0.58;
       legFL.lower.rotation.x = rear * 0.95;
@@ -2007,40 +2117,40 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       legBL.lower.rotation.x = -rear * 0.25;
       legBR.lower.rotation.x = -rear * 0.25;
       tailPivot.rotation.y = Math.sin(elapsed * 11) * 0.52;
-    } else if (speed > 0.25) {
-      gaitPhase += dt * (4.5 + speed * 1.4);
+    } else if (speed > 0.20) {
+      gaitPhase += safeDt * (4.2 + speed * 1.45);
       const stride = Math.min(0.58, speed * 0.11);
-      bodyPivot.position.y = BODY_BASE_Y + Math.abs(Math.sin(gaitPhase)) * 0.085;
-      bodyPivot.rotation.x = Math.sin(gaitPhase) * 0.04;
+      bodyPivot.position.y = BODY_BASE_Y + Math.abs(Math.sin(gaitPhase)) * Math.min(0.09, speed * 0.018);
+      bodyPivot.rotation.x = smoothSlopePitch + Math.sin(gaitPhase) * 0.04;
       const sFL = Math.sin(gaitPhase);
       const sFR = -sFL;
       legFL.upper.rotation.x = sFL * stride;
       legBR.upper.rotation.x = sFL * stride;
       legFR.upper.rotation.x = sFR * stride;
       legBL.upper.rotation.x = sFR * stride;
-      legFL.lower.rotation.x = Math.max(0, -Math.cos(gaitPhase)) * 0.68;
-      legFR.lower.rotation.x = Math.max(0, Math.cos(gaitPhase)) * 0.68;
-      legBL.lower.rotation.x = -Math.max(0, Math.cos(gaitPhase)) * 0.54;
-      legBR.lower.rotation.x = -Math.max(0, -Math.cos(gaitPhase)) * 0.54;
-      neckPivot.rotation.x += (0.08 - neckPivot.rotation.x) * Math.min(1, dt * 6);
-      headPivot.rotation.x += (0 - headPivot.rotation.x) * Math.min(1, dt * 6);
-      headPivot.rotation.z *= 0.85;
+      legFL.lower.rotation.x = Math.max(0, -Math.cos(gaitPhase)) * Math.min(0.68, speed * 0.14);
+      legFR.lower.rotation.x = Math.max(0, Math.cos(gaitPhase)) * Math.min(0.68, speed * 0.14);
+      legBL.lower.rotation.x = -Math.max(0, Math.cos(gaitPhase)) * Math.min(0.54, speed * 0.11);
+      legBR.lower.rotation.x = -Math.max(0, -Math.cos(gaitPhase)) * Math.min(0.54, speed * 0.11);
+      neckPivot.rotation.x += (0.08 - neckPivot.rotation.x) * Math.min(1, safeDt * 6);
+      headPivot.rotation.x += (0 - headPivot.rotation.x) * Math.min(1, safeDt * 6);
+      headPivot.rotation.z *= dampFast;
       tailPivot.rotation.y = Math.sin(elapsed * 7) * 0.28;
     } else {
       bodyPivot.position.y = BODY_BASE_Y + Math.sin(elapsed * 2.2) * 0.015;
-      bodyPivot.rotation.x *= 0.88;
+      bodyPivot.rotation.x += (smoothSlopePitch - bodyPivot.rotation.x) * blendFast;
       const idleNeckTarget = isLowEnergyOrHungry ? 0.18 : 0.02;
-      neckPivot.rotation.x += (idleNeckTarget - neckPivot.rotation.x) * Math.min(1, dt * 5);
-      headPivot.rotation.x += (0 - headPivot.rotation.x) * Math.min(1, dt * 5);
+      neckPivot.rotation.x += (idleNeckTarget - neckPivot.rotation.x) * Math.min(1, safeDt * 5);
+      headPivot.rotation.x += (0 - headPivot.rotation.x) * Math.min(1, safeDt * 5);
       headPivot.rotation.z = Math.sin(elapsed * 1.5) * 0.04;
-      legFL.upper.rotation.x *= 0.86;
-      legFR.upper.rotation.x *= 0.86;
-      legBL.upper.rotation.x *= 0.86;
-      legBR.upper.rotation.x *= 0.86;
-      legFL.lower.rotation.x *= 0.86;
-      legFR.lower.rotation.x *= 0.86;
-      legBL.lower.rotation.x *= 0.86;
-      legBR.lower.rotation.x *= 0.86;
+      legFL.upper.rotation.x *= dampFast;
+      legFR.upper.rotation.x *= dampFast;
+      legBL.upper.rotation.x *= dampFast;
+      legBR.upper.rotation.x *= dampFast;
+      legFL.lower.rotation.x *= dampFast;
+      legFR.lower.rotation.x *= dampFast;
+      legBL.lower.rotation.x *= dampFast;
+      legBR.lower.rotation.x *= dampFast;
       tailPivot.rotation.y = Math.sin(elapsed * 2.4) * 0.22;
     }
   }
@@ -2068,6 +2178,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     setTargetApple,
     update,
     getHeadWorldPos,
+    getSaddleWorldPos,
     dispose,
   };
 }

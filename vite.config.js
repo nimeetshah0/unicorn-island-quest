@@ -5,7 +5,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    target: 'es2022',
+    target: ['es2020', 'safari14'],
     rollupOptions: {
       output: {
         manualChunks(id) {

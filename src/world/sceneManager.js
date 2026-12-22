@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createTerrainAndSky, getTerrainHeight } from './terrainAndSky.js';
 import { createBiomes } from './biomes.js';
+import { getDeviceProfile } from '../utils/device.js';
 
 const SUN_POSITION = new THREE.Vector3(44, 28, 42);
 const SUN_DIR = SUN_POSITION.clone().normalize();
@@ -10,11 +11,13 @@ const SUN_DIR = SUN_POSITION.clone().normalize();
  * Deep azure zenith, crisp alpine mid-sky, warm sunlit horizon hotspot,
  * and cool snow-covered mountain bounce below the equator.
  */
-function createAlpineEnvironmentTexture(renderer) {
+function createAlpineEnvironmentTexture(renderer, device) {
   const width = 128;
   const height = 64;
-  const supportsFloat = renderer.capabilities.isWebGL2
-    && renderer.extensions.has('OES_texture_float_linear');
+  const supportsFloat =
+    Boolean(device?.useFloatEnv) &&
+    renderer.capabilities.isWebGL2 &&
+    renderer.extensions.has('OES_texture_float_linear');
 
   const zenith = new THREE.Color(0x1c579e);
   const midSky = new THREE.Color(0x68b2e8);
@@ -125,21 +128,33 @@ function createSoftParticleTexture() {
  * Create the WebGL2 PBR scene manager for Unicorn Island 3D.
  */
 export function createSceneManager(hostEl) {
+  const device = getDeviceProfile();
   const width = hostEl?.clientWidth || window.innerWidth;
   const height = hostEl?.clientHeight || window.innerHeight;
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    powerPreference: 'high-performance',
+    antialias: device.antialias,
+    powerPreference: device.useIOSSafeGraphics ? 'default' : 'high-performance',
     alpha: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, device.maxPixelRatio));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  let contextLost = false;
+  const onContextLost = (e) => {
+    e.preventDefault();
+    contextLost = true;
+  };
+  const onContextRestored = () => {
+    contextLost = false;
+    resize();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
   if (hostEl) {
     hostEl.innerHTML = '';
     hostEl.appendChild(renderer.domElement);
@@ -151,7 +166,7 @@ export function createSceneManager(hostEl) {
   // Custom procedural equirectangular Alpine Sky HDR environment lighting
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   pmremGenerator.compileEquirectangularShader();
-  const rawEnvTex = createAlpineEnvironmentTexture(renderer);
+  const rawEnvTex = createAlpineEnvironmentTexture(renderer, device);
   const envTex = pmremGenerator.fromEquirectangular(rawEnvTex).texture;
   rawEnvTex.dispose();
   pmremGenerator.dispose();
@@ -166,7 +181,7 @@ export function createSceneManager(hostEl) {
   const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
   sunLight.position.copy(SUN_POSITION);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1536, 1536);
+  sunLight.shadow.mapSize.set(device.shadowMapSize, device.shadowMapSize);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 160;
   sunLight.shadow.camera.left = -58;
@@ -197,7 +212,7 @@ export function createSceneManager(hostEl) {
   const biomes = createBiomes(scene);
 
   // GPU Snowfall & floating magic dust particles
-  const snowCount = 380;
+  const snowCount = device.snowCount;
   const snowPos = new Float32Array(snowCount * 3);
   const snowSpeeds = new Float32Array(snowCount);
   for (let i = 0; i < snowCount; i++) {
@@ -285,11 +300,11 @@ export function createSceneManager(hostEl) {
       internalElapsed = elapsed !== undefined ? elapsed : internalElapsed + safeDt;
     }
 
-    // Track player across the large 260x260 world so shadows & snowfall stay sharp
+    // Track player across the large 260x260 world; snap shadow target to 2m grid to avoid texel crawling
     if (focusPos && typeof focusPos.x === 'number' && typeof focusPos.z === 'number') {
-      const fx = focusPos.x;
-      const fy = typeof focusPos.y === 'number' ? focusPos.y : 1.2;
-      const fz = focusPos.z;
+      const fx = Math.round(focusPos.x / 2) * 2;
+      const fy = typeof focusPos.y === 'number' ? Math.round(focusPos.y / 2) * 2 : 1.2;
+      const fz = Math.round(focusPos.z / 2) * 2;
       sunLight.target.position.set(fx, fy, fz);
       sunLight.position.set(fx + SUN_POSITION.x, fy + SUN_POSITION.y, fz + SUN_POSITION.z);
     }
@@ -350,18 +365,23 @@ export function createSceneManager(hostEl) {
       }
     }
 
-    renderer.render(scene, camera);
+    if (!contextLost) {
+      renderer.render(scene, camera);
+    }
   }
 
   function resize() {
-    const w = hostEl?.clientWidth || window.innerWidth;
-    const h = hostEl?.clientHeight || window.innerHeight;
+    const w = Math.max(1, Math.round(window.visualViewport?.width || hostEl?.clientWidth || window.innerWidth));
+    const h = Math.max(1, Math.round(window.visualViewport?.height || hostEl?.clientHeight || window.innerHeight));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, device.maxPixelRatio));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   }
 
   function dispose() {
+    renderer.domElement.removeEventListener('webglcontextlost', onContextLost, false);
+    renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored, false);
     activeBursts.forEach((b) => {
       scene.remove(b.mesh);
       b.mesh.material.dispose();

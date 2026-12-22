@@ -567,6 +567,17 @@ export function createWorldController(opts = {}) {
   let speedBoostMult = 1;
   let speedBoostTimer = 0;
 
+  // Fluid inertia, banking, terrain pitch, coyote-time, jump buffer & smooth camera state
+  let velX = 0;
+  let velZ = 0;
+  let turnBank = 0;
+  let slopePitch = 0;
+  let landingDip = 0;
+  let coyoteTimer = 0;
+  let jumpBufferTimer = 0;
+  let manualOrbitCooldown = 0;
+  let visualY = null;
+
   function setPointerNDC(clientX, clientY) {
     const rect = domElement.getBoundingClientRect();
     pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -741,6 +752,7 @@ export function createWorldController(opts = {}) {
 
   function onPointerDown(e) {
     if (!inputEnabled) return;
+    if (e.target?.closest?.('#touch-controls-root')) return;
     activePointers.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
@@ -777,6 +789,7 @@ export function createWorldController(opts = {}) {
     // Single-finger drag anywhere on the canvas orbits the 3rd-person camera (Roblox-style)
     if (entry.button === 2 || entry.button === 1 || entry.moved > 4) {
       autoCamYaw = null;
+      manualOrbitCooldown = 2.0;
       camYaw -= dx * 0.0072;
       camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0052, 0.08, 1.05);
     }
@@ -817,7 +830,7 @@ export function createWorldController(opts = {}) {
   window.addEventListener('keyup', onKeyUp);
 
   function triggerJump() {
-    if (!isGrounded) {
+    if (!isGrounded && coyoteTimer <= 0) {
       // At Bond Lv 3+, riding triggers graceful Wing Glide Jump!
       if (isRiding && getBondLevelNum() >= 3 && !isGliding) {
         isGliding = true;
@@ -828,10 +841,15 @@ export function createWorldController(opts = {}) {
           0xbae6fd,
           14
         );
+      } else {
+        // Buffer jump slightly so tapping just before touchdown feels snappy
+        jumpBufferTimer = 0.12;
       }
       return;
     }
     isGrounded = false;
+    coyoteTimer = 0;
+    jumpBufferTimer = 0;
     isGliding = false;
     velocityY = isRiding ? 9.2 : 7.8;
     if (isRiding && getBondLevelNum() >= 3) {
@@ -981,6 +999,11 @@ export function createWorldController(opts = {}) {
     autoCamYaw = null;
     stickX = 0;
     stickY = 0;
+    velX = 0;
+    velZ = 0;
+    turnBank = 0;
+    slopePitch = 0;
+    landingDip = 0;
     keys.clear();
   }
 
@@ -997,6 +1020,11 @@ export function createWorldController(opts = {}) {
       autoCamYaw = null;
       stickX = 0;
       stickY = 0;
+      velX = 0;
+      velZ = 0;
+      turnBank = 0;
+      slopePitch = 0;
+      landingDip = 0;
       // Face Vaani warmly toward the +Z portrait camera immediately on entering studio mode
       playerYaw = STUDIO_PLAYER_YAW;
       if (avatar?.group) avatar.group.rotation.y = playerYaw;
@@ -1041,6 +1069,12 @@ export function createWorldController(opts = {}) {
     const safe = resolveCollisions(clamped.x, clamped.z, isRiding ? 0.68 : 0.45, world?.biomes?.colliders);
     const groundY = getTerrainHeight(safe.x, safe.z);
     playerPos.set(safe.x, groundY, safe.z);
+    visualY = groundY;
+    velX = 0;
+    velZ = 0;
+    turnBank = 0;
+    slopePitch = 0;
+    landingDip = 0;
     velocityY = 0;
     isGrounded = true;
     isGliding = false;
@@ -1062,6 +1096,9 @@ export function createWorldController(opts = {}) {
       keys.clear();
       stickX = 0;
       stickY = 0;
+      velX = 0;
+      velZ = 0;
+      turnBank = 0;
       activePointers.clear();
     }
   }
@@ -1114,13 +1151,43 @@ export function createWorldController(opts = {}) {
     const tiredMult = isRiding && energy < 20 ? 0.78 : 1.0;
     const speed = (isRunning && !isRiding ? 7.6 : baseSpeed) * speedBoostMult * tiredMult;
 
+    if (manualOrbitCooldown > 0) manualOrbitCooldown = Math.max(0, manualOrbitCooldown - clampedDt);
+    if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - clampedDt);
+
+    // Fluid momentum / inertia velocity blending
+    const targetVelX = isMoving ? moveX * speed * moveMag : 0;
+    const targetVelZ = isMoving ? moveZ * speed * moveMag : 0;
+    const curSpdBefore = Math.hypot(velX, velZ);
+    const dotHeading = curSpdBefore > 0.2 && isMoving
+      ? (velX * moveX + velZ * moveZ) / curSpdBefore
+      : 1;
+    let velRate;
+    if (!isGrounded) {
+      velRate = isRiding ? 3.2 : 4.8;
+    } else if (!isMoving) {
+      velRate = isRiding ? 6.2 : 12.0;
+    } else if (dotHeading < -0.15) {
+      velRate = isRiding ? 8.8 : 15.0; // crisp pivot when reversing direction
+    } else {
+      velRate = isRiding ? 7.0 : 11.5;
+    }
+    const velAlpha = 1 - Math.exp(-velRate * clampedDt);
+    velX += (targetVelX - velX) * velAlpha;
+    velZ += (targetVelZ - velZ) * velAlpha;
+    if (!isMoving && Math.hypot(velX, velZ) < 0.035) {
+      velX = 0;
+      velZ = 0;
+    }
+
     const prevX = playerPos.x;
     const prevZ = playerPos.z;
     const prevY = getTerrainHeight(prevX, prevZ);
+    const prevYaw = playerYaw;
+    const stepSpeed = Math.hypot(velX, velZ);
 
-    if (isMoving) {
-      const nextX = playerPos.x + moveX * speed * moveMag * clampedDt;
-      const nextZ = playerPos.z + moveZ * speed * moveMag * clampedDt;
+    if (stepSpeed > 0.035) {
+      const nextX = playerPos.x + velX * clampedDt;
+      const nextZ = playerPos.z + velZ * clampedDt;
       const clamped = clampToIsland(nextX, nextZ);
       const checked = deflectFromLockedGates(clamped.x, clamped.z);
       const resolved = resolveCollisions(
@@ -1146,65 +1213,127 @@ export function createWorldController(opts = {}) {
         playerPos.z = resolved.z;
       } else if (!isSteepOrWet(resolved.x, prevZ)) {
         playerPos.x = resolved.x;
+        velZ *= 0.25;
       } else if (!isSteepOrWet(prevX, resolved.z)) {
         playerPos.z = resolved.z;
+        velX *= 0.25;
+      } else {
+        velX *= 0.25;
+        velZ *= 0.25;
       }
+    }
 
-      const targetYaw = Math.atan2(moveX, moveZ);
-      playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 12);
+    const currentSpeed = Math.hypot(velX, velZ);
+    const speedRatio = Math.min(1.35, currentSpeed / Math.max(0.1, baseSpeed));
+
+    if (isMoving || currentSpeed > 0.22) {
+      const steerX = isMoving ? moveX : velX;
+      const steerZ = isMoving ? moveZ : velZ;
+      const targetYaw = Math.atan2(steerX, steerZ);
+      const yawRate = isRiding ? (6.2 + 3.2 * (1 - Math.min(1, speedRatio))) : 12.5;
+      playerYaw = lerpAngle(playerYaw, targetYaw, 1 - Math.exp(-yawRate * clampedDt));
     } else if (studioMode && studioFocus === 'default') {
       // Rotate playerYaw directly toward +Z 3/4 portrait so we always see Vaani's smiling face
-      playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, clampedDt * 8);
+      playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, 1 - Math.exp(-8 * clampedDt));
+    }
+
+    // Subtle organic banking / lean into turns & terrain slope pitch
+    const inCutsceneEarly = Boolean(cutsceneCamPos && cutsceneLookAt);
+    if (studioMode || inCutsceneEarly) {
+      turnBank *= Math.exp(-10 * clampedDt);
+      slopePitch *= Math.exp(-10 * clampedDt);
+    } else {
+      const yawVel = angleDiff(prevYaw, playerYaw) / clampedDt;
+      const targetBank = THREE.MathUtils.clamp(
+        -yawVel * (isRiding ? 0.055 : 0.025) * Math.min(1, speedRatio * 1.4),
+        isRiding ? -0.22 : -0.11,
+        isRiding ? 0.22 : 0.11
+      );
+      turnBank += (targetBank - turnBank) * (1 - Math.exp(-10 * clampedDt));
+
+      const fX = Math.sin(playerYaw) * 0.75;
+      const fZ = Math.cos(playerYaw) * 0.75;
+      const hFront = getTerrainHeight(playerPos.x + fX, playerPos.z + fZ);
+      const hBack = getTerrainHeight(playerPos.x - fX, playerPos.z - fZ);
+      const targetSlopePitch = isGrounded
+        ? THREE.MathUtils.clamp(Math.atan2(hBack - hFront, 1.5), -0.32, 0.32)
+        : THREE.MathUtils.clamp(-velocityY * 0.03, -0.26, 0.22);
+      slopePitch += (targetSlopePitch - slopePitch) * (1 - Math.exp(-8.5 * clampedDt));
     }
 
     const movedDelta = Math.hypot(playerPos.x - prevX, playerPos.z - prevZ);
+    const effectiveMoving = currentSpeed > 0.12;
 
-    // Vertical physics + Bond Lv 3+ Wing Glide Jump
+    // Vertical physics + coyote time + jump buffer + landing cushion + Bond Lv 3+ Wing Glide
     const groundY = getTerrainHeight(playerPos.x, playerPos.z);
+    const wasGrounded = isGrounded;
     if (!isGrounded) {
+      if (coyoteTimer > 0) coyoteTimer = Math.max(0, coyoteTimer - clampedDt);
       const grav = isGliding && velocityY < 0 ? GRAVITY * 0.28 : GRAVITY;
       velocityY -= grav * clampedDt;
       playerPos.y += velocityY * clampedDt;
       if (playerPos.y <= groundY) {
+        const impactVelY = velocityY;
         playerPos.y = groundY;
         velocityY = 0;
         isGrounded = true;
         isGliding = false;
+        landingDip = -THREE.MathUtils.clamp(Math.abs(impactVelY) * 0.016, 0.06, 0.20);
+        if (jumpBufferTimer > 0) {
+          jumpBufferTimer = 0;
+          triggerJump();
+        }
       }
+      visualY = playerPos.y;
     } else {
+      coyoteTimer = 0.11;
       playerPos.y = groundY;
+      if (visualY === null || !wasGrounded) visualY = groundY;
+      else visualY += (groundY - visualY) * (1 - Math.exp(-22 * clampedDt));
     }
+    landingDip *= Math.exp(-14 * clampedDt);
+    if (Math.abs(landingDip) < 0.002) landingDip = 0;
 
     // Sync avatar & unicorn positions
+    const renderY = visualY !== null ? visualY : playerPos.y;
     if (isRiding && unicorn?.group) {
-      unicorn.group.position.copy(playerPos);
+      unicorn.group.position.set(playerPos.x, renderY, playerPos.z);
       unicorn.group.rotation.y = playerYaw;
 
       if (avatar?.group) {
         const seatOffsetX = Math.sin(playerYaw) * RIDE_SEAT_OFFSET_Z;
         const seatOffsetZ = Math.cos(playerYaw) * RIDE_SEAT_OFFSET_Z;
-        const gallopBounce = isMoving ? Math.abs(Math.sin(elapsed * 11.5)) * 0.07 : Math.sin(elapsed * 2.5) * 0.012;
+        const gallopBounce = effectiveMoving ? Math.abs(Math.sin(elapsed * 11.5)) * 0.04 * Math.min(1, speedRatio) : 0;
         avatar.group.position.set(
           playerPos.x + seatOffsetX,
-          playerPos.y + RIDE_SEAT_OFFSET_Y + gallopBounce,
+          renderY + RIDE_SEAT_OFFSET_Y + gallopBounce,
           playerPos.z + seatOffsetZ
         );
         avatar.group.rotation.y = playerYaw;
       }
     } else {
       if (avatar?.group) {
-        avatar.group.position.copy(playerPos);
+        avatar.group.position.set(playerPos.x, renderY, playerPos.z);
         avatar.group.rotation.y = playerYaw;
+        avatar.group.rotation.x = 0;
+        avatar.group.rotation.z = 0;
       }
     }
 
-    // Animation state updates
+    // Animation state updates (driven continuously by speedRatio)
     if (avatar) {
       if (celebrationTimer > 0) avatar.setAnimationState('celebrate');
       else if (isRiding) avatar.setAnimationState('ride');
-      else if (isMoving) avatar.setAnimationState(isRunning ? 'run' : 'walk');
+      else if (effectiveMoving) avatar.setAnimationState(speedRatio >= 0.72 || isRunning ? 'run' : 'walk');
       else avatar.setAnimationState('idle');
-      avatar.update(clampedDt, elapsed);
+      avatar.update(clampedDt, elapsed, {
+        speedRatio,
+        turnBank,
+        isGrounded,
+        velocityY,
+        landingDip,
+        isRiding,
+      });
     }
 
     // Collect nearby stardust crystals automatically
@@ -1303,24 +1432,49 @@ export function createWorldController(opts = {}) {
             camYaw = autoCamYaw;
             autoCamYaw = null;
           } else {
-            camYaw += diff * Math.min(1, clampedDt * 8.0);
+            camYaw += diff * (1 - Math.exp(-8.0 * clampedDt));
+          }
+        } else if (manualOrbitCooldown <= 0 && speedRatio > 0.22) {
+          // Gentle auto-follow camera alignment behind travel direction (yields to manual orbit)
+          const behindYaw = playerYaw + Math.PI;
+          const diff = angleDiff(camYaw, behindYaw);
+          if (Math.abs(diff) < Math.PI * 0.72 && Math.abs(diff) > 0.05) {
+            camYaw += diff * (1 - Math.exp(-1.15 * Math.min(1, speedRatio) * clampedDt));
           }
         }
-        const activeDist = isRiding ? Math.max(camDist, 8.2) : camDist;
+
+        const gallopFactor = isRiding ? THREE.MathUtils.clamp((speedRatio - 0.35) / 0.75, 0, 1) : 0;
+        const activeDist = (isRiding ? Math.max(camDist, 8.2) : camDist) + gallopFactor * 0.55;
         const horizDist = Math.cos(camPitch) * activeDist;
         const vertDist = Math.sin(camPitch) * activeDist + (isRiding ? 1.15 : 0.75);
         const cx = playerPos.x + Math.sin(camYaw) * horizDist;
         const cz = playerPos.z + Math.cos(camYaw) * horizDist;
-        const minCamY = getTerrainHeight(cx, cz) + 0.95;
-        desiredCamPos.set(cx, Math.max(minCamY, playerPos.y + vertDist), cz);
-        desiredLookAt.set(playerPos.x, playerPos.y + (isRiding ? 1.75 : 1.32), playerPos.z);
+        const midTerrainY = getTerrainHeight((playerPos.x + cx) * 0.5, (playerPos.z + cz) * 0.5) + 0.75;
+        const minCamY = Math.max(getTerrainHeight(cx, cz) + 0.95, midTerrainY);
+        desiredCamPos.set(cx, Math.max(minCamY, renderY + vertDist), cz);
+        desiredLookAt.set(
+          playerPos.x + velX * 0.08,
+          renderY + (isRiding ? 1.75 : 1.32),
+          playerPos.z + velZ * 0.08
+        );
       }
 
       if (!inCutscene) {
-        const camSmooth = Math.min(1, clampedDt * (studioMode ? 5.5 : 7.0));
-        camera.position.lerp(desiredCamPos, camSmooth);
-        camTarget.lerp(desiredLookAt, camSmooth);
+        const camPosAlpha = 1 - Math.exp(-(studioMode ? 6.5 : 8.5) * clampedDt);
+        const camLookAlpha = 1 - Math.exp(-(studioMode ? 6.5 : 11.5) * clampedDt);
+        camera.position.lerp(desiredCamPos, camPosAlpha);
+        camTarget.lerp(desiredLookAt, camLookAlpha);
         camera.lookAt(camTarget);
+
+        // Subtle dynamic gallop FOV breathing (respects prefers-reduced-motion)
+        const targetFov =
+          studioMode || reducedMotionQuery?.matches
+            ? 54
+            : 54 + (isRiding ? THREE.MathUtils.clamp((speedRatio - 0.35) / 0.75, 0, 1) * 4.5 : 0);
+        if (Math.abs(camera.fov - targetFov) > 0.02) {
+          camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5.0 * clampedDt));
+          camera.updateProjectionMatrix();
+        }
       }
     }
 
@@ -1530,7 +1684,14 @@ export function createWorldController(opts = {}) {
     return {
       playerPos,
       playerYaw,
-      isMoving,
+      isMoving: effectiveMoving,
+      currentSpeed,
+      speedRatio,
+      turnBank,
+      slopePitch,
+      isGrounded,
+      velocityY,
+      landingDip,
       isRiding,
       studioMode,
       nearbyInteractable: lastNearby,

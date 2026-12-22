@@ -3,7 +3,9 @@
    Wires WebGL2 PBR scene, Kid Avatar, Unicorn Pet, Controller & UI.
    ===================================================================== */
 
+import * as THREE from 'three';
 import { BIOMES } from './data/catalog.js';
+import { getDeviceProfile, installSafariCompatShims } from './utils/device.js';
 import * as gameState from './state/gameState.js';
 import { playSound, stopSpeaking } from './audio/sound.js';
 import { createSceneManager } from './world/sceneManager.js';
@@ -58,6 +60,8 @@ function attachDialogFallback(dialogEl) {
 }
 
 function bootstrap() {
+  installSafariCompatShims();
+  const deviceProfile = getDeviceProfile();
   const tBootStart = performance.now();
   const bootSplash = document.getElementById('boot-splash');
   const canvasHost = document.getElementById('game-canvas-host');
@@ -139,7 +143,9 @@ function bootstrap() {
 
   function updateInputState() {
     const s = gameState.getState();
-    const enabled = Boolean(s.onboardingComplete) && !isPaused && !anyModalOpen() && !cutsceneDirector?.isPlaying();
+    const modalOpen = anyModalOpen();
+    document.body.classList.toggle('has-open-dialog', modalOpen);
+    const enabled = Boolean(s.onboardingComplete) && !isPaused && !modalOpen && !cutsceneDirector?.isPlaying();
     controller.setInputEnabled(enabled);
     touchControls?.setVisible(enabled);
     if (enabled && touchControls) {
@@ -1395,19 +1401,25 @@ function bootstrap() {
   }
   updateInputState();
 
-  // Window resize listener
+  // Window & iOS visualViewport resize listeners
   window.addEventListener('resize', () => sceneManager.resize());
+  window.visualViewport?.addEventListener('resize', () => sceneManager.resize());
+  window.addEventListener('orientationchange', () => window.setTimeout(() => sceneManager.resize(), 120));
 
   // Main Animation Loop (clamping dt <= 0.05)
-  let lastTime = performance.now();
+  let lastTime = null;
   let elapsed = 0;
   let lastGuideVisible = false;
+  let lastMiniGameActive = false;
+  const saddleTmpVec = new THREE.Vector3();
 
   function animate(now) {
     requestAnimationFrame(animate);
-    const rawDt = (now - lastTime) / 1000;
+    let dt = 0.016;
+    if (lastTime !== null) {
+      dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    }
     lastTime = now;
-    const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
     if (!isPaused) {
       elapsed += dt;
@@ -1468,11 +1480,24 @@ function bootstrap() {
       hud?.render();
     }
 
+    const mgActiveNow = Boolean(miniGameHudRoot && !miniGameHudRoot.hidden);
+    if (mgActiveNow !== lastMiniGameActive) {
+      lastMiniGameActive = mgActiveNow;
+      document.body.classList.toggle('is-minigame-active', mgActiveNow);
+    }
+
     unicorn.update(isPaused ? 0 : dt, elapsed, {
       playerPos: ctrl.studioMode ? null : ctrl.playerPos,
       playerYaw: ctrl.playerYaw,
       isMoving: ctrl.studioMode ? false : ctrl.isMoving,
       isRiding: ctrl.isRiding,
+      speedRatio: ctrl.studioMode ? 0 : ctrl.speedRatio,
+      moveSpeed: ctrl.studioMode ? 0 : ctrl.currentSpeed,
+      turnBank: ctrl.studioMode ? 0 : ctrl.turnBank,
+      slopePitch: ctrl.studioMode ? 0 : ctrl.slopePitch,
+      isGrounded: ctrl.isGrounded,
+      velocityY: ctrl.velocityY,
+      landingDip: ctrl.landingDip,
       studioMode: ctrl.studioMode,
       careState: gameState.getState().care,
       getTerrainHeight: sceneManager.getTerrainHeight,
@@ -1490,6 +1515,21 @@ function bootstrap() {
         sceneManager.spawnBurst(hp, 0xfde047, 10);
       },
     });
+
+    // Lock rider cleanly onto Starlight's animated saddle anchor when riding
+    if (avatar?.group) {
+      if (ctrl.isRiding && !ctrl.studioMode && !cutsceneDirector?.isPlaying() && unicorn.getSaddleWorldPos) {
+        unicorn.getSaddleWorldPos(saddleTmpVec);
+        avatar.group.position.copy(saddleTmpVec);
+        avatar.group.rotation.order = 'YXZ';
+        avatar.group.rotation.y = ctrl.playerYaw;
+        avatar.group.rotation.x = ctrl.slopePitch * 0.45;
+        avatar.group.rotation.z = ctrl.turnBank * 0.85;
+      } else if (!ctrl.isRiding || ctrl.studioMode || cutsceneDirector?.isPlaying()) {
+        avatar.group.rotation.x = 0;
+        avatar.group.rotation.z = 0;
+      }
+    }
 
     sceneManager.renderFrame(dt, elapsed, gameState.getState().unlockedBiomes, ctrl.playerPos);
   }
@@ -1520,6 +1560,7 @@ function bootstrap() {
   // Clean debug handle for smoke testing
   window.UnicornApp = {
     bootMetrics: { sceneBuildMs, firstFrameMs, totalBootMs },
+    deviceProfile,
     sceneManager,
     controller,
     miniGames,

@@ -52,14 +52,15 @@ export function initTouchControls(rootEl, callbacks = {}) {
   actionPad.append(rideBtn, jumpBtn);
   rootEl.append(stickZone, actionPad);
 
-  // Thumbstick pointer tracking
+  // Thumbstick pointer tracking (bound on window so drags never drop outside the stick box on old iPadOS Safari)
   const MAX_RADIUS = 42;
+  const DEADZONE = 0.10;
   let stickPointerId = null;
   let centerX = 0;
   let centerY = 0;
 
   function setKnobOffset(dx, dy) {
-    stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    stickKnob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
   }
 
   function resetStick() {
@@ -74,15 +75,45 @@ export function initTouchControls(rootEl, callbacks = {}) {
   function updateStickFromPointer(clientX, clientY) {
     let dx = clientX - centerX;
     let dy = clientY - centerY;
-    const dist = Math.hypot(dx, dy);
+    let dist = Math.hypot(dx, dy);
+
+    // Roblox-style floating follow-stick: gently drag center when thumb pushes well past rim
+    const followLimit = MAX_RADIUS * 1.42;
+    if (dist > followLimit) {
+      const pull = dist - followLimit;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const rect = stickZone.getBoundingClientRect();
+      const vw = window.innerWidth || 1024;
+      const vh = window.innerHeight || 768;
+      centerX = Math.max(48, Math.min(vw * 0.46, centerX + nx * pull));
+      centerY = Math.max(vh * 0.45, Math.min(vh - 48, centerY + ny * pull));
+      stickBase.style.left = `${centerX - rect.left}px`;
+      stickBase.style.top = `${centerY - rect.top}px`;
+      dx = clientX - centerX;
+      dy = clientY - centerY;
+      dist = Math.hypot(dx, dy);
+    }
+
     if (dist > MAX_RADIUS) {
       const s = MAX_RADIUS / dist;
       dx *= s;
       dy *= s;
     }
     setKnobOffset(dx, dy);
+
+    // Radial deadzone + smooth non-linear analog response curve
+    const rawMag = Math.min(1, dist / MAX_RADIUS);
+    if (rawMag <= DEADZONE) {
+      callbacks.onMove?.(0, 0);
+      return;
+    }
+    const remapped = (rawMag - DEADZONE) / (1 - DEADZONE);
+    const curved = 0.42 * remapped + 0.58 * remapped * remapped;
+    const dirX = dist > 0.0001 ? dx / dist : 0;
+    const dirY = dist > 0.0001 ? -dy / dist : 0;
     // Normalize: +X = right, +Y = forward (pushing stick UP on screen)
-    callbacks.onMove?.(dx / MAX_RADIUS, -dy / MAX_RADIUS);
+    callbacks.onMove?.(dirX * curved, dirY * curved);
   }
 
   function onStickDown(e) {
@@ -91,11 +122,6 @@ export function initTouchControls(rootEl, callbacks = {}) {
     e.preventDefault();
     stickPointerId = e.pointerId;
     stickZone.classList.add('is-active');
-    try {
-      stickZone.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore capture errors on synthetic pointers
-    }
 
     const rect = stickZone.getBoundingClientRect();
     const baseHalf = 59; // 118px / 2
@@ -109,23 +135,20 @@ export function initTouchControls(rootEl, callbacks = {}) {
   }
 
   function onStickMove(e) {
-    if (e.pointerId !== stickPointerId) return;
-    e.stopPropagation();
+    if (stickPointerId === null || e.pointerId !== stickPointerId) return;
     e.preventDefault();
     updateStickFromPointer(e.clientX, e.clientY);
   }
 
   function onStickUp(e) {
-    if (e.pointerId !== stickPointerId) return;
-    e.stopPropagation();
+    if (stickPointerId === null || e.pointerId !== stickPointerId) return;
     resetStick();
   }
 
   stickZone.addEventListener('pointerdown', onStickDown);
-  stickZone.addEventListener('pointermove', onStickMove);
-  stickZone.addEventListener('pointerup', onStickUp);
-  stickZone.addEventListener('pointercancel', onStickUp);
-  stickZone.addEventListener('lostpointercapture', onStickUp);
+  window.addEventListener('pointermove', onStickMove, { passive: false });
+  window.addEventListener('pointerup', onStickUp);
+  window.addEventListener('pointercancel', onStickUp);
 
   // Instant-response zero-latency Jump & Ride buttons
   function bindInstantButton(btn, handler) {
@@ -181,10 +204,9 @@ export function initTouchControls(rootEl, callbacks = {}) {
 
   function dispose() {
     stickZone.removeEventListener('pointerdown', onStickDown);
-    stickZone.removeEventListener('pointermove', onStickMove);
-    stickZone.removeEventListener('pointerup', onStickUp);
-    stickZone.removeEventListener('pointercancel', onStickUp);
-    stickZone.removeEventListener('lostpointercapture', onStickUp);
+    window.removeEventListener('pointermove', onStickMove);
+    window.removeEventListener('pointerup', onStickUp);
+    window.removeEventListener('pointercancel', onStickUp);
   }
 
   return { setVisible, setRiding, setGlideHint, dispose };

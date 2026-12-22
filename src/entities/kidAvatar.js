@@ -10,6 +10,7 @@ import {
   OUTFITS,
   findCatalogItem,
 } from '../data/catalog.js';
+import { getDeviceProfile, createSafePBRMaterial } from '../utils/device.js';
 
 const RAINBOW_HEXES = [0xec4899, 0xf97316, 0xfacc15, 0x34d399, 0x38bdf8, 0xa855f7];
 
@@ -34,7 +35,12 @@ function heightToNormalTex(heights, size, strength = 2.4, rx = 1, ry = 1) {
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
-  tex.generateMipmaps = true;
+  if (getDeviceProfile().useDataTextureMipmaps) {
+    tex.generateMipmaps = true;
+  } else {
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+  }
   tex.needsUpdate = true;
   return tex;
 }
@@ -276,7 +282,7 @@ export function createKidAvatar(initialAppearance = {}) {
   group.add(bodyRoot);
 
   // Shared dynamic PBR materials with natural sheen, quilting & silky hair highlights
-  const skinMat = new THREE.MeshPhysicalMaterial({
+  const skinMat = createSafePBRMaterial(THREE, {
     color: 0xdba174,
     roughness: 0.56,
     metalness: 0.01,
@@ -299,7 +305,7 @@ export function createKidAvatar(initialAppearance = {}) {
     metalness: 0.04,
   });
   const eyePupilMat = makeMat(0x09070f, { roughness: 0.08, metalness: 0.1 });
-  const eyeCorneaMat = new THREE.MeshPhysicalMaterial({
+  const eyeCorneaMat = createSafePBRMaterial(THREE, {
     color: 0xffffff,
     transparent: true,
     opacity: 0.24,
@@ -310,7 +316,7 @@ export function createKidAvatar(initialAppearance = {}) {
   });
   const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const lashMat = makeMat(0x1f1926, { roughness: 0.5 });
-  const lipMat = new THREE.MeshPhysicalMaterial({
+  const lipMat = createSafePBRMaterial(THREE, {
     color: 0xb9586e,
     roughness: 0.42,
     clearcoat: 0.22,
@@ -319,7 +325,7 @@ export function createKidAvatar(initialAppearance = {}) {
   const fabricTex = createFabricWeaveTexture();
   const hairTex = createHairStrandTexture();
   const leatherNorm = createLeatherNormalTexture();
-  const coatMat = new THREE.MeshPhysicalMaterial({
+  const coatMat = createSafePBRMaterial(THREE, {
     color: 0x0d9488,
     normalMap: fabricTex.normalMap,
     normalScale: new THREE.Vector2(0.75, 0.75),
@@ -330,7 +336,7 @@ export function createKidAvatar(initialAppearance = {}) {
     sheenRoughness: 0.58,
     sheenColor: new THREE.Color(0xffffff),
   });
-  const coatAccentMat = new THREE.MeshPhysicalMaterial({
+  const coatAccentMat = createSafePBRMaterial(THREE, {
     color: 0x14b8a6,
     roughnessMap: fabricTex.roughnessMap,
     roughness: 0.56,
@@ -338,7 +344,7 @@ export function createKidAvatar(initialAppearance = {}) {
     sheen: 0.38,
     sheenRoughness: 0.6,
   });
-  const furMat = new THREE.MeshPhysicalMaterial({
+  const furMat = createSafePBRMaterial(THREE, {
     color: 0xf8fafc,
     roughness: 0.92,
     sheen: 0.9,
@@ -347,7 +353,7 @@ export function createKidAvatar(initialAppearance = {}) {
   });
   const brassMat = makeMat(0xf4c95d, { roughness: 0.22, metalness: 0.86 });
   const pantsMat = makeMat(0x1e293b, { roughness: 0.84 });
-  const bootMat = new THREE.MeshPhysicalMaterial({
+  const bootMat = createSafePBRMaterial(THREE, {
     color: 0x5c3622,
     normalMap: leatherNorm,
     normalScale: new THREE.Vector2(0.45, 0.45),
@@ -358,7 +364,7 @@ export function createKidAvatar(initialAppearance = {}) {
   });
   const bootSoleMat = makeMat(0x1f1c24, { roughness: 0.92 });
   const laceMat = makeMat(0xe7d8c1, { roughness: 0.82 });
-  const hairBaseMat = new THREE.MeshPhysicalMaterial({
+  const hairBaseMat = createSafePBRMaterial(THREE, {
     color: 0x221f26,
     map: hairTex.map,
     normalMap: hairTex.normalMap,
@@ -762,6 +768,7 @@ export function createKidAvatar(initialAppearance = {}) {
     ...initialAppearance,
   };
   let animState = 'idle';
+  let gaitPhase = 0;
   let blinkTimer = 2.4;
   let isBlinking = false;
 
@@ -992,7 +999,7 @@ export function createKidAvatar(initialAppearance = {}) {
     capeMesh = null;
 
     if (accId === 'knitBeanie') {
-      const beanieMat = new THREE.MeshPhysicalMaterial({
+      const beanieMat = createSafePBRMaterial(THREE, {
         color: 0xe11d48,
         normalMap: fabricTex.normalMap,
         normalScale: new THREE.Vector2(0.85, 0.85),
@@ -1041,7 +1048,7 @@ export function createKidAvatar(initialAppearance = {}) {
         if (i % 2 === 0) {
           const gem = new THREE.Mesh(
             new THREE.OctahedronGeometry(0.020, 0),
-            new THREE.MeshPhysicalMaterial({
+            createSafePBRMaterial(THREE, {
               color: i === 0 ? 0xf472b6 : 0x38bdf8,
               emissive: i === 0 ? 0xec4899 : 0x0ea5e9,
               emissiveIntensity: 0.45,
@@ -1083,7 +1090,7 @@ export function createKidAvatar(initialAppearance = {}) {
       }
     } else if (accId === 'crystalCape') {
       const capeGeo = new THREE.CylinderGeometry(0.145, 0.32, 0.56, 18, 1, true, Math.PI * 0.65, Math.PI * 0.7);
-      const capeMat = new THREE.MeshPhysicalMaterial({
+      const capeMat = createSafePBRMaterial(THREE, {
         color: 0x67e8f9,
         emissive: 0x0891b2,
         emissiveIntensity: 0.18,
@@ -1099,7 +1106,7 @@ export function createKidAvatar(initialAppearance = {}) {
       capeMesh.rotation.x = 0.18;
       backAccContainer.add(capeMesh);
     } else if (accId === 'fairyWings') {
-      const wingMat = new THREE.MeshPhysicalMaterial({
+      const wingMat = createSafePBRMaterial(THREE, {
         color: 0xf0abfc,
         emissive: 0xd946ef,
         emissiveIntensity: 0.22,
@@ -1159,37 +1166,53 @@ export function createKidAvatar(initialAppearance = {}) {
     if (name && name !== animState) animState = name;
   }
 
-  function update(dt, elapsed) {
+  function update(dt, elapsed, motion = {}) {
+    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+    const {
+      speedRatio = 0,
+      turnBank = 0,
+      isGrounded = true,
+      velocityY = 0,
+      landingDip = 0,
+      isRiding = false,
+    } = motion;
+    const sRatio = Math.max(0, Math.min(1.35, speedRatio));
+
     // Periodic cute blinking
-    blinkTimer -= dt;
+    blinkTimer -= safeDt;
     if (blinkTimer <= 0) {
       isBlinking = !isBlinking;
       blinkTimer = isBlinking ? 0.13 : 2.3 + Math.random() * 2.2;
     }
     const targetEyeY = isBlinking ? 0.12 : 1.0;
-    eyeL.scale.y += (targetEyeY - eyeL.scale.y) * Math.min(1, dt * 22);
-    eyeR.scale.y += (targetEyeY - eyeR.scale.y) * Math.min(1, dt * 22);
+    eyeL.scale.y += (targetEyeY - eyeL.scale.y) * Math.min(1, safeDt * 22);
+    eyeR.scale.y += (targetEyeY - eyeR.scale.y) * Math.min(1, safeDt * 22);
 
     // Fairy wing flutter
     if (fairyWingL && fairyWingR) {
-      const flap = Math.sin(elapsed * (animState === 'run' || animState === 'ride' ? 14 : 7.5)) * 0.34;
+      const flapRate = 6.5 + sRatio * 9.5 + (isRiding ? 2.5 : 0);
+      const flap = Math.sin(elapsed * flapRate) * (0.28 + Math.min(0.18, sRatio * 0.14));
       fairyWingL.rotation.y = 0.28 + flap;
       fairyWingR.rotation.y = -0.28 - flap;
     }
     if (capeMesh) {
-      const billow = animState === 'run' || animState === 'ride' ? 0.42 : 0.18;
-      capeMesh.rotation.x = billow + Math.sin(elapsed * 4.2) * 0.06;
+      const billow = 0.14 + Math.min(0.55, sRatio * 0.42) + (isRiding ? 0.14 : 0);
+      capeMesh.rotation.x = billow + Math.sin(elapsed * (3.8 + sRatio * 4.0)) * 0.06;
     }
 
-    // Subtle hair sway
+    // Subtle speed-reactive hair sway & turn lean
     for (const h of currentHairGroups) {
-      const amp = animState === 'run' || animState === 'ride' ? 0.11 : 0.035;
-      h.pivot.rotation.x = (animState === 'run' || animState === 'ride' ? 0.18 : 0.03) + Math.sin(elapsed * 3.8 + h.phase) * amp;
+      const amp = 0.032 + Math.min(0.10, sRatio * 0.085);
+      const lag = 0.03 + Math.min(0.28, sRatio * 0.22);
+      h.pivot.rotation.x = lag + Math.sin(elapsed * (3.4 + sRatio * 3.8) + h.phase) * amp;
+      h.pivot.rotation.z = -turnBank * 0.45;
     }
 
-    // Pose blending based on animation state (with true 2-joint knee & elbow flexion!)
+    // Pose blending based on continuous speedRatio (zero hard walk/run phase jump!)
     let bodyY = 0;
     let bodyTiltX = 0;
+    let bodyTwistY = 0;
+    let bodyTiltZ = 0;
     let legLX = 0;
     let legRX = 0;
     let legLZ = 0;
@@ -1206,57 +1229,7 @@ export function createKidAvatar(initialAppearance = {}) {
     let headX = 0;
     let headZ = 0;
 
-    if (animState === 'walk') {
-      const t = elapsed * 8.5;
-      bodyY = Math.abs(Math.sin(t)) * 0.04;
-      bodyTiltX = 0.05;
-      legLX = Math.sin(t) * 0.45;
-      legRX = -Math.sin(t) * 0.45;
-      kneeLX = Math.max(0, -Math.cos(t)) * 0.55;
-      kneeRX = Math.max(0, Math.cos(t)) * 0.55;
-      armLX = -Math.sin(t) * 0.36;
-      armRX = Math.sin(t) * 0.36;
-      elbowLX = -0.22 - Math.max(0, -Math.sin(t)) * 0.22;
-      elbowRX = -0.22 - Math.max(0, Math.sin(t)) * 0.22;
-    } else if (animState === 'run') {
-      const t = elapsed * 13.5;
-      bodyY = Math.abs(Math.sin(t)) * 0.095;
-      bodyTiltX = 0.15;
-      legLX = Math.sin(t) * 0.72;
-      legRX = -Math.sin(t) * 0.72;
-      kneeLX = Math.max(0, -Math.cos(t)) * 0.85;
-      kneeRX = Math.max(0, Math.cos(t)) * 0.85;
-      armLX = -Math.sin(t) * 0.60;
-      armRX = Math.sin(t) * 0.60;
-      elbowLX = -0.68;
-      elbowRX = -0.68;
-      headX = -0.07;
-    } else if (animState === 'ride') {
-      const t = elapsed * 7.2;
-      bodyY = Math.sin(t * 2) * 0.032;
-      bodyTiltX = 0.09;
-      legLX = -0.45;
-      legRX = -0.45;
-      legLZ = -0.56;
-      legRZ = 0.56;
-      kneeLX = 0.62;
-      kneeRX = 0.62;
-      armLX = -0.52;
-      armRX = -0.52;
-      armLZ = -0.20;
-      armRZ = 0.20;
-      elbowLX = -0.42;
-      elbowRX = -0.42;
-    } else if (animState === 'pet') {
-      bodyY = Math.sin(elapsed * 3.5) * 0.015;
-      bodyTiltX = 0.10;
-      armRX = -1.02 + Math.sin(elapsed * 9) * 0.18;
-      armRZ = 0.22 + Math.cos(elapsed * 9) * 0.12;
-      elbowRX = -0.35 + Math.sin(elapsed * 9) * 0.14;
-      armLX = -0.15;
-      headX = 0.10;
-      headZ = -0.10;
-    } else if (animState === 'celebrate') {
+    if (animState === 'celebrate') {
       const t = elapsed * 10;
       bodyY = Math.abs(Math.sin(t * 0.7)) * 0.22;
       armLX = -2.35 + Math.sin(t) * 0.25;
@@ -1270,16 +1243,81 @@ export function createKidAvatar(initialAppearance = {}) {
       kneeLX = Math.max(0, Math.sin(t * 0.7)) * 0.28;
       kneeRX = Math.max(0, -Math.sin(t * 0.7)) * 0.28;
       headZ = Math.sin(t * 0.5) * 0.09;
+    } else if (animState === 'ride' || isRiding) {
+      gaitPhase += safeDt * (2.6 + sRatio * 8.6);
+      bodyY = Math.sin(gaitPhase * 2) * (0.015 + Math.min(0.032, sRatio * 0.025)) + landingDip * 0.4;
+      bodyTiltX = 0.06 + Math.min(0.18, sRatio * 0.13);
+      bodyTiltZ = turnBank * 0.55;
+      bodyTwistY = Math.sin(gaitPhase) * 0.04 * Math.min(1, sRatio);
+      legLX = -0.45;
+      legRX = -0.45;
+      legLZ = -0.56;
+      legRZ = 0.56;
+      kneeLX = 0.62;
+      kneeRX = 0.62;
+      armLX = -0.52 - Math.min(0.14, sRatio * 0.10);
+      armRX = -0.52 - Math.min(0.14, sRatio * 0.10);
+      armLZ = -0.20;
+      armRZ = 0.20;
+      elbowLX = -0.42;
+      elbowRX = -0.42;
+      headX = -0.05 * Math.min(1, sRatio);
+    } else if (animState === 'pet') {
+      bodyY = Math.sin(elapsed * 3.5) * 0.015;
+      bodyTiltX = 0.10;
+      armRX = -1.02 + Math.sin(elapsed * 9) * 0.18;
+      armRZ = 0.22 + Math.cos(elapsed * 9) * 0.12;
+      elbowRX = -0.35 + Math.sin(elapsed * 9) * 0.14;
+      armLX = -0.15;
+      headX = 0.10;
+      headZ = -0.10;
+    } else if (!isGrounded) {
+      // Graceful mid-air jump arc pose
+      const rising = velocityY > 0;
+      bodyY = landingDip * 0.5;
+      bodyTiltX = THREE.MathUtils.clamp(-velocityY * 0.022, -0.12, 0.18);
+      bodyTiltZ = turnBank * 0.7;
+      legLX = rising ? -0.42 : 0.22;
+      legRX = rising ? 0.28 : -0.26;
+      kneeLX = rising ? 0.65 : 0.32;
+      kneeRX = rising ? 0.28 : 0.45;
+      armLX = rising ? -0.85 : -0.55;
+      armRX = rising ? -0.65 : -0.75;
+      armLZ = -0.34;
+      armRZ = 0.34;
+      elbowLX = -0.38;
+      elbowRX = -0.38;
+    } else if (animState === 'walk' || animState === 'run' || sRatio > 0.04) {
+      // Continuous speed-driven walk -> jog -> sprint cycle
+      const tNorm = Math.min(1, sRatio);
+      gaitPhase += safeDt * (4.8 + sRatio * 8.4);
+      const stride = 0.22 + tNorm * 0.52;
+      const bounce = 0.022 + tNorm * 0.072;
+      bodyY = Math.abs(Math.sin(gaitPhase)) * bounce + landingDip;
+      bodyTiltX = 0.03 + sRatio * 0.13;
+      bodyTiltZ = turnBank;
+      bodyTwistY = Math.sin(gaitPhase) * (0.04 + tNorm * 0.07);
+      legLX = Math.sin(gaitPhase) * stride;
+      legRX = -Math.sin(gaitPhase) * stride;
+      kneeLX = Math.max(0, -Math.cos(gaitPhase)) * (0.35 + tNorm * 0.52);
+      kneeRX = Math.max(0, Math.cos(gaitPhase)) * (0.35 + tNorm * 0.52);
+      armLX = -Math.sin(gaitPhase) * (0.20 + tNorm * 0.42);
+      armRX = Math.sin(gaitPhase) * (0.20 + tNorm * 0.42);
+      elbowLX = -0.18 - tNorm * 0.46 - Math.max(0, -Math.sin(gaitPhase)) * 0.16;
+      elbowRX = -0.18 - tNorm * 0.46 - Math.max(0, Math.sin(gaitPhase)) * 0.16;
+      headX = -0.05 * tNorm;
     } else {
-      bodyY = Math.sin(elapsed * 2.4) * 0.010;
+      bodyY = Math.sin(elapsed * 2.4) * 0.010 + landingDip;
       armLZ = -0.12 - Math.sin(elapsed * 2.4) * 0.025;
       armRZ = 0.12 + Math.sin(elapsed * 2.4) * 0.025;
       headZ = Math.sin(elapsed * 1.1) * 0.035;
     }
 
-    const lerp = Math.min(1, dt * 11);
+    const lerp = 1 - Math.exp(-13 * safeDt);
     bodyRoot.position.y += (bodyY - bodyRoot.position.y) * lerp;
     torsoGroup.rotation.x += (bodyTiltX - torsoGroup.rotation.x) * lerp;
+    torsoGroup.rotation.y += (bodyTwistY - torsoGroup.rotation.y) * lerp;
+    torsoGroup.rotation.z += (bodyTiltZ - torsoGroup.rotation.z) * lerp;
     legL.hip.rotation.x += (legLX - legL.hip.rotation.x) * lerp;
     legR.hip.rotation.x += (legRX - legR.hip.rotation.x) * lerp;
     legL.hip.rotation.z += (legLZ - legL.hip.rotation.z) * lerp;

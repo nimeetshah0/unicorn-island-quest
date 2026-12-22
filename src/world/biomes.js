@@ -17,7 +17,9 @@ import {
   createRiverbedCausticsMaterial,
   createClearPoolWaterMaterial,
   createRealisticWaterfallMaterial,
+  createFastAlpineWaterMaterial,
 } from './shaders.js';
+import { getDeviceProfile, drawRoundedRect } from '../utils/device.js';
 
 /**
  * Procedural feathered snow-dusted BC spruce bough texture with jagged needle alpha edges.
@@ -358,24 +360,38 @@ function buildSanctuaryPond(stoneMat, boulderRockMat, snowMat) {
     pondGroup.add(cob);
   }
 
-  // Real-time planar reflective THREE.Water surface
+  // Real-time planar reflective THREE.Water on desktop, fast single-pass shader on iOS/iPadOS
   const waterGeo = new THREE.ShapeGeometry(pondShape, 24);
-  const pondWater = new Water(waterGeo, {
-    textureWidth: 512,
-    textureHeight: 512,
-    waterNormals: getSharedWaterNormals(),
-    sunDirection: SUN_DIR,
-    sunColor: 0xfff2d2,
-    waterColor: 0x0c6f8a,
-    distortionScale: 1.65,
-    alpha: 0.84,
-    fog: true,
-  });
+  let pondWater;
+  if (getDeviceProfile().usePlanarWater) {
+    pondWater = new Water(waterGeo, {
+      textureWidth: 512,
+      textureHeight: 512,
+      waterNormals: getSharedWaterNormals(),
+      sunDirection: SUN_DIR,
+      sunColor: 0xfff2d2,
+      waterColor: 0x0c6f8a,
+      distortionScale: 1.65,
+      alpha: 0.84,
+      fog: true,
+    });
+    pondWater.material.uniforms.size.value = 9.0;
+    guardWaterReflection(pondWater, 42);
+  } else {
+    const fastPondMat = createFastAlpineWaterMaterial({
+      waterNormals: getSharedWaterNormals(),
+      sunDirection: SUN_DIR,
+      waterColor: 0x0c6f8a,
+      sunColor: 0xfff2d2,
+      alpha: 0.84,
+      rippleScale: 0.36,
+      sunSpec: 1.0,
+    });
+    pondWater = new THREE.Mesh(waterGeo, fastPondMat);
+  }
   pondWater.name = 'SanctuaryPondWater';
-  pondWater.material.uniforms.size.value = 9.0;
   pondWater.rotation.x = -Math.PI / 2;
   pondWater.position.y = SANCTUARY_POND.waterY;
-  guardWaterReflection(pondWater, 42);
   pondGroup.add(pondWater);
 
   // Mossy snowy bank boulders encircling the back/sides
@@ -538,7 +554,7 @@ function createPadlockIconTexture() {
   // Lock body
   ctx.fillStyle = '#f59e0b';
   ctx.beginPath();
-  ctx.roundRect(34, 48, 60, 52, 12);
+  drawRoundedRect(ctx, 34, 48, 60, 52, 12);
   ctx.fill();
   // Keyhole
   ctx.fillStyle = '#451a03';
@@ -638,7 +654,7 @@ function createFloatingSignSprite(text, accentHex = '#7c3aed') {
   ctx.strokeStyle = accentHex;
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.roundRect(10, 10, w - 20, h - 20, 28);
+  drawRoundedRect(ctx, 10, 10, w - 20, h - 20, 28);
   ctx.fill();
   ctx.stroke();
 
@@ -2367,13 +2383,14 @@ export function createBiomes(scene) {
   const pineCount = pinePositions.length;
   const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, pineCount);
   const shadowInst = new THREE.InstancedMesh(shadowDiscGeo, shadowDiscMat, pineCount);
-  trunkInst.castShadow = true;
+  const castForestShadow = !getDeviceProfile().lowPowerTier;
+  trunkInst.castShadow = castForestShadow;
   trunkInst.receiveShadow = true;
 
   const tierInsts = tierDefs.map((t) => {
     const geo = createDroopingBoughGeometry(t.r, t.h, 14, t.seed);
     const mesh = new THREE.InstancedMesh(geo, t.mat, pineCount);
-    mesh.castShadow = true;
+    mesh.castShadow = castForestShadow;
     mesh.receiveShadow = true;
     return mesh;
   });
@@ -2768,6 +2785,9 @@ export function createBiomes(scene) {
     sanctuaryPond.water.material.uniforms.time.value = elapsed * 0.35;
     sanctuaryPond.water.material.uniforms.waterColor.value.lerpColors(pondWaterDayCol, pondWaterTwCol, skyFactor);
     sanctuaryPond.water.material.uniforms.sunColor.value.lerpColors(pondSunDayCol, pondSunTwCol, skyFactor);
+    if (sanctuaryPond.water.material.uniforms.uSkyFactor) {
+      sanctuaryPond.water.material.uniforms.uSkyFactor.value = skyFactor;
+    }
     sanctuaryPond.riverbedMat.uniforms.uTime.value = elapsed;
     sanctuaryPond.riverbedMat.uniforms.uSkyFactor.value = skyFactor;
     sanctuaryPond.reeds.forEach((rd) => {
