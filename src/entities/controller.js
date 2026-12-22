@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { BIOMES } from '../data/catalog.js';
 import { getCoastRadius, getTrailRoute } from '../world/terrainAndSky.js';
+import { playSound } from '../audio/sound.js';
 
 const GRAVITY = 19.5;
 const RIDE_SEAT_OFFSET_Y = 0.56;
@@ -564,6 +565,7 @@ export function createWorldController(opts = {}) {
   const pointerNDC = new THREE.Vector2();
   let collectCheckCooldown = 0;
   let celebrationTimer = 0;
+  let powerWaveQueue = [];
   let speedBoostMult = 1;
   let speedBoostTimer = 0;
 
@@ -871,6 +873,30 @@ export function createWorldController(opts = {}) {
       world.spawnBurst(center, 0xf472b6, 18);
       world.spawnBurst(center, 0xfde047, 18);
       world.spawnBurst(center, 0x38bdf8, 16);
+      if (unicorn?.getHornWorldPos) {
+        const hp = unicorn.getHornWorldPos();
+        world.spawnBurst(hp, 0xfde047, 12);
+        world.spawnBurst(hp, 0xf472b6, 10);
+      }
+    }
+  }
+
+  function triggerPowerUpCelebration() {
+    celebrationTimer = 3.0;
+    avatar?.setAnimationState('celebrate');
+    playSound('powerup');
+    if (unicorn?.triggerPowerBurst) {
+      unicorn.triggerPowerBurst({
+        duration: 3.0,
+        onBurstPeak() {
+          const bPos = unicorn.getBodyWorldPos?.() || new THREE.Vector3(playerPos.x, playerPos.y + 1.1, playerPos.z);
+          const hPos = unicorn.getHornWorldPos?.() || new THREE.Vector3(playerPos.x, playerPos.y + 2.0, playerPos.z);
+          world?.spawnMagicPowerWave?.(bPos, hPos);
+          powerWaveQueue.push({ delay: 0.38, color: 0xf472b6 }, { delay: 0.78, color: 0x38bdf8 });
+        },
+      });
+    } else {
+      triggerMagicBurst();
     }
   }
 
@@ -1107,6 +1133,17 @@ export function createWorldController(opts = {}) {
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     if (blockedCooldown > 0) blockedCooldown -= clampedDt;
     if (celebrationTimer > 0) celebrationTimer -= clampedDt;
+    for (let i = powerWaveQueue.length - 1; i >= 0; i--) {
+      powerWaveQueue[i].delay -= clampedDt;
+      if (powerWaveQueue[i].delay <= 0) {
+        const wave = powerWaveQueue[i];
+        powerWaveQueue.splice(i, 1);
+        const hPos = unicorn?.getHornWorldPos?.() || new THREE.Vector3(playerPos.x, playerPos.y + 2.0, playerPos.z);
+        const bPos = unicorn?.getBodyWorldPos?.() || new THREE.Vector3(playerPos.x, playerPos.y + 1.1, playerPos.z);
+        world?.spawnBurst?.(hPos, wave.color, 16);
+        world?.spawnBurst?.(bPos, 0xfde047, 12);
+      }
+    }
     if (speedBoostTimer > 0) {
       speedBoostTimer -= clampedDt;
       if (speedBoostTimer <= 0) {
@@ -1769,6 +1806,7 @@ export function createWorldController(opts = {}) {
     teleportTo,
     triggerJump,
     triggerMagicBurst,
+    triggerPowerUpCelebration,
     getPlayerPos,
     setInputEnabled,
     dispose,

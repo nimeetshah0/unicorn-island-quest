@@ -240,6 +240,46 @@ export function createSceneManager(hostEl) {
   const activeBursts = [];
   const burstGeo = new THREE.OctahedronGeometry(0.16, 0);
 
+  // Expanding world-level magic shockwave rings for unicorn power-ups
+  const activeShockwaves = [];
+  const shockwaveGeo = new THREE.RingGeometry(0.42, 0.72, 32);
+
+  function spawnMagicPowerWave(bodyPos, hornPos) {
+    const bPos = bodyPos instanceof THREE.Vector3
+      ? bodyPos.clone()
+      : new THREE.Vector3(bodyPos?.x || 0, bodyPos?.y || 1.2, bodyPos?.z || 0);
+    const hPos = hornPos instanceof THREE.Vector3
+      ? hornPos.clone()
+      : new THREE.Vector3(bPos.x, bPos.y + 0.9, bPos.z);
+
+    spawnBurst(hPos, 0xfde047, 16);
+    spawnBurst(hPos, 0xf472b6, 14);
+    spawnBurst(hPos, 0x38bdf8, 14);
+    spawnBurst(bPos, 0xa855f7, 12);
+    spawnBurst(bPos, 0x34d399, 10);
+    spawnBurst(bPos, 0xfde047, 10);
+
+    const waveDefs = [
+      { yOff: 0.15, color: 0xf472b6 },
+      { yOff: 0.9, color: 0x38bdf8 },
+    ];
+    for (const wd of waveDefs) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: wd.color,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(shockwaveGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(bPos.x, bPos.y + wd.yOff, bPos.z);
+      scene.add(mesh);
+      activeShockwaves.push({ mesh, mat, life: 1.1, maxLife: 1.1 });
+    }
+  }
+
   function spawnBurst(pos, color = 0xfbbf24, count = 18) {
     const origin = pos instanceof THREE.Vector3
       ? pos.clone()
@@ -407,6 +447,21 @@ export function createSceneManager(hostEl) {
       }
     }
 
+    // Update expanding magic shockwave rings
+    for (let i = activeShockwaves.length - 1; i >= 0; i--) {
+      const sw = activeShockwaves[i];
+      sw.life -= safeDt;
+      const t = Math.max(0, Math.min(1, 1 - sw.life / sw.maxLife));
+      const easeOut = 1 - Math.pow(1 - t, 2);
+      sw.mesh.scale.setScalar(1 + easeOut * 7.5);
+      sw.mat.opacity = Math.max(0, (1 - t) * 0.85);
+      if (sw.life <= 0) {
+        scene.remove(sw.mesh);
+        sw.mat.dispose();
+        activeShockwaves.splice(i, 1);
+      }
+    }
+
     if (!contextLost) {
       renderer.render(scene, camera);
     }
@@ -429,6 +484,12 @@ export function createSceneManager(hostEl) {
       b.mesh.material.dispose();
     });
     activeBursts.length = 0;
+    activeShockwaves.forEach((sw) => {
+      scene.remove(sw.mesh);
+      sw.mat.dispose();
+    });
+    activeShockwaves.length = 0;
+    shockwaveGeo.dispose();
     snowGeo.dispose();
     snowMat.dispose();
     softSprite.dispose();
@@ -450,6 +511,7 @@ export function createSceneManager(hostEl) {
     setSeason,
     setMotionPaused,
     spawnBurst,
+    spawnMagicPowerWave,
     renderFrame,
     resize,
     dispose,

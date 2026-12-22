@@ -323,6 +323,17 @@ export const MISSION_BRIEFINGS = {
     incentiveBadge: '🌈 Bond Level Up! · +20 Gems · 🎁 New Superpower!',
     text: 'You took amazing care of your unicorn! Now complete this Rainbow Bond Mission to level up your bond, unlock brand-new magical lands, and earn awesome riding superpowers!',
   },
+  flowers: {
+    id: 'flowers',
+    voiceId: null,
+    landmarkKey: 'flowers',
+    title: 'Blossom Rush Flower Quest',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    shortWhy: '🌸 Pick all 12 glowing meadow flowers before time runs out to weave a magical unicorn bouquet!',
+    incentiveBadge: '⏱️ 45s Timed Quest · 🌸 Pick All 12 Flowers · +30 ✨ Gems!',
+    text: 'Look at the glowing flower garden! Twelve magical blossoms just bloomed, and their sparkle fades in 45 seconds! Zoom through the garden on foot or on your unicorn to pick all 12 flowers before time runs out!',
+  },
 };
 
 export function getStoryChapterById(chapterId, state = {}) {

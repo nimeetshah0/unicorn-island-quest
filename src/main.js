@@ -175,6 +175,7 @@ function bootstrap() {
   let lastCompletedGuideId = null;
   let manualGuideIndex = -1;
   let pendingStoryCelebration = null;
+  let pendingPowerUpCelebration = null;
   let pendingTutorialAfterIntro = false;
   let activeMiniGameStoryChapterId = null;
   let lastMiniGameStoryChapterId = null;
@@ -763,6 +764,15 @@ function bootstrap() {
       );
       return;
     }
+    if (gameId === 'flowers' && !skipBriefing && MISSION_BRIEFINGS.flowers && cutsceneDirector && !cutsceneDirector.isPlaying()) {
+      cutsceneDirector.playMissionBriefing(
+        MISSION_BRIEFINGS.flowers,
+        gameState.getState(),
+        () => launchMiniGameNow('flowers', null),
+        { ctaLabel: '🌸 Start Picking!' }
+      );
+      return;
+    }
     launchMiniGameNow(gameId, storyCh ? storyCh.id : null);
   }
 
@@ -1065,6 +1075,7 @@ function bootstrap() {
     confirmBtn.addEventListener('click', () => {
       playSound('retry');
       gameState.resetAll();
+      pendingPowerUpCelebration = null;
       activeMiniGameStoryChapterId = null;
       lastMiniGameStoryChapterId = null;
       lastCompletedGuideId = null;
@@ -1138,6 +1149,14 @@ function bootstrap() {
     onToggleRide: toggleRide,
     onStartBondMission: startBondMission,
     onStartRecommendedQuest: startRecommendedQuest,
+    onStartFlowerQuest() {
+      startMiniGame('flowers');
+    },
+    onShowUnicornPower() {
+      const uName = gameState.getState().unicornName || 'Starlight';
+      controller.triggerPowerUpCelebration();
+      hud.showBubble(`✨ ${uName} Magic Power Burst!`);
+    },
     getGuideGoal: () => currentGuideGoal,
     isGuideVisible: () => controller.isGuideVisible(),
     onToggleGuide: toggleGuideFairy,
@@ -1282,6 +1301,17 @@ function bootstrap() {
         }
         hud.showToast(`🎁 Unlocked & Equipped ${item.emoji} ${item.name}!`);
       }
+      if (rewardInfo.leveledUp) {
+        pendingPowerUpCelebration = {
+          level: rewardInfo.newBondLevel,
+          perk: rewardInfo.perk || 'New Unicorn Power!',
+        };
+      } else if (rewardInfo.unlockedItem && String(rewardInfo.unlockedItem.category || '').startsWith('unicorn')) {
+        pendingPowerUpCelebration = {
+          level: gameState.getBondLevel().level,
+          perk: `${rewardInfo.unlockedItem.emoji} ${rewardInfo.unlockedItem.name}`,
+        };
+      }
       tutorial?.notifyQuestComplete();
       const storyCleared = checkStoryProgression({
         storyChapterId: rewardInfo.storyChapterId || null,
@@ -1301,6 +1331,18 @@ function bootstrap() {
     onClose() {
       updateInputState();
       hud.render();
+      if (pendingPowerUpCelebration) {
+        const p = pendingPowerUpCelebration;
+        pendingPowerUpCelebration = null;
+        const uName = gameState.getState().unicornName || 'Starlight';
+        controller.triggerPowerUpCelebration();
+        hud.showBubble(`✨ ${uName} Power Burst! ${p.perk}`);
+        hud.showToast(`🌟 New Unicorn Power: ${p.perk}`);
+        if (pendingStoryCelebration) {
+          window.setTimeout(() => openPendingStoryCelebration(), 3100);
+        }
+        return;
+      }
       if (pendingStoryCelebration) {
         window.setTimeout(() => openPendingStoryCelebration(), 120);
       }

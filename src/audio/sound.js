@@ -75,6 +75,20 @@ export function playSound(kind = 'tap') {
       tone(ctx, 783.99, 0.2, 0.18, 'triangle', 0.16);
       tone(ctx, 1046.5, 0.3, 0.42, 'sine', 0.18);
       break;
+    case 'powerup':
+      tone(ctx, 523.25, 0.0, 0.22, 'triangle', 0.14);
+      tone(ctx, 659.25, 0.08, 0.22, 'triangle', 0.14);
+      tone(ctx, 783.99, 0.16, 0.24, 'triangle', 0.15);
+      tone(ctx, 987.77, 0.24, 0.26, 'sine', 0.14);
+      tone(ctx, 1046.5, 0.33, 0.36, 'triangle', 0.16);
+      tone(ctx, 1318.51, 0.42, 0.42, 'sine', 0.16);
+      tone(ctx, 1567.98, 0.52, 0.58, 'sine', 0.18);
+      break;
+    case 'flower':
+      tone(ctx, 783.99, 0.0, 0.12, 'sine', 0.12);
+      tone(ctx, 1046.5, 0.06, 0.16, 'triangle', 0.12);
+      tone(ctx, 1318.51, 0.12, 0.24, 'sine', 0.11);
+      break;
     case 'retry':
       tone(ctx, 330, 0.0, 0.14, 'sine', 0.1);
       tone(ctx, 293.66, 0.12, 0.18, 'sine', 0.1);

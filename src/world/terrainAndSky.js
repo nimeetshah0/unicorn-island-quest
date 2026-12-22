@@ -96,6 +96,7 @@ const BIOME_CLEARINGS = [
   { id: 'mg_hoops', x: -54, z: 34, targetH: 2.3, innerR: 16.0, outerR: 25.0 },
   { id: 'mg_stars', x: 0, z: -38, targetH: 4.0, innerR: 10.5, outerR: 18.5 },
   { id: 'mg_melody', x: 22, z: -3, targetH: 1.9, innerR: 6.2, outerR: 11.5 },
+  { id: 'mg_flowers', x: 18, z: 19, targetH: 1.9, innerR: 10.0, outerR: 16.5 },
 ];
 
 export const INTERIOR_MOUNTAINS = [

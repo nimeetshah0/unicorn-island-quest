@@ -38,6 +38,8 @@ function createDefaultState() {
       hoopsBest: 0,
       starsBest: 0,
       melodyBestRound: 0,
+      flowersBest: 0,
+      flowersBestSec: null,
       totalPlayed: 0,
     },
     story: {
@@ -123,6 +125,11 @@ function mergeWithDefaults(parsed) {
       hoopsBest: Math.max(0, Math.round(Number(parsed.miniGames?.hoopsBest) || 0)),
       starsBest: Math.max(0, Math.round(Number(parsed.miniGames?.starsBest) || 0)),
       melodyBestRound: Math.max(0, Math.round(Number(parsed.miniGames?.melodyBestRound) || 0)),
+      flowersBest: Math.max(0, Math.round(Number(parsed.miniGames?.flowersBest) || 0)),
+      flowersBestSec:
+        typeof parsed.miniGames?.flowersBestSec === 'number' && Number.isFinite(parsed.miniGames.flowersBestSec)
+          ? parsed.miniGames.flowersBestSec
+          : null,
       totalPlayed: Math.max(0, Math.round(Number(parsed.miniGames?.totalPlayed) || 0)),
     },
     story: {
@@ -575,6 +582,19 @@ export function recordMiniGameResult(gameId, { score = 0, timeSec = null, won = 
     if (rnd > (mg.melodyBestRound || 0)) {
       mg.melodyBestRound = rnd;
       isNewBest = true;
+    }
+  } else if (gameId === 'flowers') {
+    const sc = Math.max(0, Math.round(score));
+    if (sc > (mg.flowersBest || 0)) {
+      mg.flowersBest = sc;
+      isNewBest = true;
+    }
+    if (won && typeof timeSec === 'number' && Number.isFinite(timeSec) && timeSec > 0) {
+      const rounded = Math.round(timeSec * 10) / 10;
+      if (mg.flowersBestSec === null || rounded < mg.flowersBestSec) {
+        mg.flowersBestSec = rounded;
+        isNewBest = true;
+      }
     }
   }
 

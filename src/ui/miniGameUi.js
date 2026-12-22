@@ -37,6 +37,10 @@ function formatBest(gameId, mg) {
   if (gameId === 'melody') {
     return mg.melodyBestRound > 0 ? `🏆 Best: Round ${mg.melodyBestRound}/3` : '🎵 Jam & play songs!';
   }
+  if (gameId === 'flowers') {
+    if (mg.flowersBestSec !== null) return `🏆 Best: 12/12 in ${mg.flowersBestSec}s`;
+    return mg.flowersBest > 0 ? `🏆 Best: ${mg.flowersBest}/12 flowers` : '🌸 Pick all 12 in 45s!';
+  }
   return 'Ready to play!';
 }
 

@@ -136,8 +136,20 @@ export function initHud(rootEl, callbacks = {}) {
       text: `✨ ${state.gems}`,
     });
 
+    const bondLevelBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '34px', padding: '0 8px', fontSize: '0.84rem', border: 'none', background: 'transparent', boxShadow: 'none' },
+      title: 'Tap to see your unicorn magic power burst!',
+      'aria-label': `Bond level ${bond.level} — trigger magic power burst`,
+      text: `🌈 Lv ${bond.level}`,
+    });
+    bondLevelBtn.addEventListener('click', () => {
+      callbacks.onShowUnicornPower?.();
+    });
+
     const bondChildren = [
-      el('span', { text: `🌈 Lv ${bond.level}` }),
+      bondLevelBtn,
       el('div', {
         className: 'bond-track',
         role: 'progressbar',
@@ -330,6 +342,19 @@ export function initHud(rootEl, callbacks = {}) {
       });
       subjectRow.appendChild(chip);
     }
+    const flowerQuestBtn = el('button', {
+      type: 'button',
+      className: 'subject-chip',
+      style: { borderColor: '#ec4899', color: '#be185d' },
+      title: 'Play Blossom Rush — pick 12 flowers before time runs out!',
+      text: '🌸 Flower Quest',
+    });
+    flowerQuestBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onStartFlowerQuest?.();
+    });
+    subjectRow.appendChild(flowerQuestBtn);
+
     const allTopicsBtn = el('button', {
       type: 'button',
       className: 'subject-chip subject-chip-atlas',

@@ -59,6 +59,38 @@ export const MINI_GAME_CATALOG = [
     desc: 'Repeat the glowing unicorn song on 5 musical pads (or jam anytime!)',
     rewardLabel: '+25 Gems',
   },
+  {
+    id: 'flowers',
+    name: 'Blossom Rush Quest',
+    shortName: 'Flower Quest',
+    emoji: '🌸',
+    color: '#ec4899',
+    start: { x: 12, z: 16 },
+    firstTarget: { x: 18, z: 19 },
+    requiresMount: false,
+    desc: 'Pick all 12 glowing meadow flowers before the 45s timer runs out!',
+    rewardLabel: '+12 to +30 Gems',
+  },
+];
+
+const FLOWER_CENTER = { x: 18, z: 19 };
+const FLOWER_TIME_LIMIT = 45;
+const FLOWER_SPOTS = [
+  // Inner ring (4 flowers at radius 3.8m)
+  { x: 18 + 3.8, z: 19, color: 0xf472b6 },
+  { x: 18, z: 19 + 3.8, color: 0xfacc15 },
+  { x: 18 - 3.8, z: 19, color: 0xa855f7 },
+  { x: 18, z: 19 - 3.8, color: 0x38bdf8 },
+  // Outer ring (8 flowers at radius 8.2m)
+  ...Array.from({ length: 8 }, (_, i) => {
+    const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const cols = [0xf43f5e, 0xfb923c, 0xfde047, 0x34d399, 0x38bdf8, 0x818cf8, 0xc084fc, 0xf472b6];
+    return {
+      x: FLOWER_CENTER.x + Math.cos(ang) * 8.2,
+      z: FLOWER_CENTER.z + Math.sin(ang) * 8.2,
+      color: cols[i % cols.length],
+    };
+  }),
 ];
 
 const STARS_CENTER = { x: 0, z: -38 };
@@ -512,6 +544,91 @@ export function createMiniGameManager({
     spawnBurst?.(new THREE.Vector3(pad.x, pad.y + 0.6, pad.z), pad.color, 6);
   }
 
+  // ── 5. BLOSSOM RUSH TIMED FLOWER-PICKING QUEST ───────────────────────────
+  const flowersMeta = MINI_GAME_CATALOG[4];
+  const flowersPost = buildStartPost(flowersMeta, '🌸 Flower Quest', 0xec4899);
+  const fStemGeo = track(new THREE.CylinderGeometry(0.06, 0.08, 0.62, 6));
+  const fStemMat = track(new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.72 }));
+  const fLeafGeo = track(new THREE.SphereGeometry(0.16, 6, 5));
+  const fPetalGeo = track(new THREE.SphereGeometry(0.19, 8, 6));
+  const fCenterGeo = track(new THREE.SphereGeometry(0.14, 8, 6));
+  const fCenterMat = track(new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.72,
+    roughness: 0.3,
+  }));
+  const fRingGeo = track(new THREE.RingGeometry(0.65, 0.92, 24));
+
+  const questFlowers = FLOWER_SPOTS.map((spot, idx) => {
+    const g = new THREE.Group();
+    const gy = getTerrainHeight(spot.x, spot.z);
+    g.position.set(spot.x, gy, spot.z);
+
+    const bloom = new THREE.Group();
+    bloom.position.y = 0.25;
+
+    const stem = new THREE.Mesh(fStemGeo, fStemMat);
+    stem.position.y = 0.3;
+    bloom.add(stem);
+
+    for (const side of [-1, 1]) {
+      const leaf = new THREE.Mesh(fLeafGeo, fStemMat);
+      leaf.scale.set(1.4, 0.35, 0.72);
+      leaf.position.set(side * 0.16, 0.22, 0);
+      leaf.rotation.z = side * 0.45;
+      bloom.add(leaf);
+    }
+
+    const petalMat = track(new THREE.MeshStandardMaterial({
+      color: spot.color,
+      emissive: spot.color,
+      emissiveIntensity: 0.48,
+      roughness: 0.32,
+    }));
+    const head = new THREE.Group();
+    head.position.y = 0.66;
+    for (let p = 0; p < 5; p++) {
+      const ang = (p / 5) * Math.PI * 2;
+      const petal = new THREE.Mesh(fPetalGeo, petalMat);
+      petal.position.set(Math.cos(ang) * 0.24, 0, Math.sin(ang) * 0.24);
+      petal.scale.set(1.0, 0.46, 1.0);
+      head.add(petal);
+    }
+    const center = new THREE.Mesh(fCenterGeo, fCenterMat);
+    center.scale.set(1.0, 0.75, 1.0);
+    center.position.y = 0.06;
+    head.add(center);
+    bloom.add(head);
+
+    const ringMat = track(new THREE.MeshBasicMaterial({
+      color: spot.color,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }));
+    const ring = new THREE.Mesh(fRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+
+    g.add(bloom, ring);
+    g.visible = false;
+    root.add(g);
+    return {
+      idx,
+      x: spot.x,
+      z: spot.z,
+      y: gy,
+      color: spot.color,
+      group: g,
+      bloom,
+      ring,
+      ringMat,
+      picked: false,
+    };
+  });
+
   // ── ACTIVE GAME STATE ────────────────────────────────────────────────────
   let activeGameId = null;
   let phase = 'idle'; // 'countdown' | 'playing' | 'playback' | 'input'
@@ -538,12 +655,17 @@ export function createMiniGameManager({
     hoopsPost.group.visible = true;
     starsPost.group.visible = true;
     melodyPost.group.visible = true;
+    flowersPost.group.visible = true;
     raceGates.forEach((g) => { g.group.visible = false; });
     raceBoostPads.forEach((p) => { p.mesh.visible = false; });
     if (comet?.group) comet.group.visible = false;
     skyHoops.forEach((h) => {
       h.group.visible = false;
       if (h.pad) h.pad.mesh.visible = false;
+    });
+    questFlowers.forEach((fl) => {
+      fl.group.visible = false;
+      fl.picked = false;
     });
     clearFallingStars();
   }
@@ -646,6 +768,18 @@ export function createMiniGameManager({
       melodyRound = 1;
       melodySeq = buildMelodySequence(3);
       beginMelodyPlayback();
+    } else if (gameId === 'flowers') {
+      phase = 'playing';
+      timer = FLOWER_TIME_LIMIT;
+      score = 0;
+      flowersPost.group.visible = false;
+      questFlowers.forEach((fl) => {
+        fl.picked = false;
+        fl.group.visible = true;
+        fl.group.scale.setScalar(1);
+      });
+      emitFlash(`🌸 Pick all 12 Flowers in ${FLOWER_TIME_LIMIT}s!`);
+      playSound('go');
     }
     return true;
   }
@@ -663,6 +797,7 @@ export function createMiniGameManager({
     hoopsPost.orb.rotation.y = elapsed * 1.4;
     starsPost.orb.rotation.y = -elapsed * 1.4;
     melodyPost.orb.rotation.y = elapsed * 1.2;
+    flowersPost.orb.rotation.y = -elapsed * 1.5;
 
     // Decay melody pad lights & support ALWAYS-ON free-roam unicorn floor piano!
     let steppedPadIdx = -1;
@@ -1018,6 +1153,84 @@ export function createMiniGameManager({
         statB: phase === 'playback' ? 'Listen…' : `Step ${melodyInputIdx}/${melodySeq.length}`,
         statC: phase === 'playback' ? 'Watch lights!' : 'Your turn!',
         showReplay: phase === 'input',
+      };
+    } else if (activeGameId === 'flowers') {
+      timer = Math.max(0, timer - dt);
+      let nearestFlower = null;
+      let nearestDist = Infinity;
+
+      for (let i = 0; i < questFlowers.length; i++) {
+        const fl = questFlowers[i];
+        if (fl.picked) continue;
+
+        fl.bloom.rotation.y = elapsed * 1.6 + fl.idx * 0.6;
+        fl.bloom.position.y = 0.28 + Math.sin(elapsed * 3.8 + fl.idx) * 0.12;
+        const pulse = 0.92 + Math.sin(elapsed * 4.5 + fl.idx) * 0.14;
+        fl.ring.scale.set(pulse, pulse, 1);
+
+        const pDist = playerPos ? Math.hypot(playerPos.x - fl.x, playerPos.z - fl.z) : 99;
+        if (pDist < 2.35) {
+          fl.picked = true;
+          fl.group.visible = false;
+          score += 1;
+          playSound('flower');
+          playNote(PENTATONIC_HOOP_FREQS[(score - 1) % PENTATONIC_HOOP_FREQS.length] || 1046.5, 0.24);
+          spawnBurst?.(new THREE.Vector3(fl.x, fl.y + 0.9, fl.z), fl.color, 14);
+          spawnBurst?.(new THREE.Vector3(fl.x, fl.y + 0.9, fl.z), 0xfde047, 8);
+          if (score >= questFlowers.length) {
+            const timeSec = Math.round((FLOWER_TIME_LIMIT - timer) * 10) / 10;
+            emitFlash('💐 ALL 12 FLOWERS PICKED!');
+            playSound('levelup');
+            finishedResult = {
+              gameId: 'flowers',
+              title: '🌸 Flower Garden Champion!',
+              summary: `You picked all 12 glowing flowers with ${Math.ceil(timer)}s left!`,
+              score: questFlowers.length,
+              timeSec,
+              gems: 30,
+              won: true,
+            };
+            stopGame();
+            return { active: false, guideOverride: null, hudSnapshot: null, finishedResult };
+          }
+          emitFlash(
+            score === questFlowers.length - 1
+              ? '🌸 11/12 — 1 Flower Left!'
+              : `🌸 ${score}/${questFlowers.length} Picked!`
+          );
+          continue;
+        }
+        if (pDist < nearestDist) {
+          nearestDist = pDist;
+          nearestFlower = fl;
+        }
+      }
+
+      if (timer <= 0) {
+        finishedResult = {
+          gameId: 'flowers',
+          title: '⏰ Time’s Up! Nice Picking!',
+          summary: `You picked ${score} of ${questFlowers.length} glowing flowers! Try again to get them all in time!`,
+          score,
+          gems: Math.max(10, score * 2),
+          won: false,
+        };
+        stopGame();
+        return { active: false, guideOverride: null, hudSnapshot: null, finishedResult };
+      }
+
+      const remaining = questFlowers.length - score;
+      guideOverride = nearestFlower
+        ? { x: nearestFlower.x, z: nearestFlower.z, label: `🌸 Pick Flower (${remaining} left)!` }
+        : { x: FLOWER_CENTER.x, z: FLOWER_CENTER.z, label: '🌸 Flower Garden' };
+      hudSnapshot = {
+        gameId: 'flowers',
+        emoji: '🌸',
+        title: 'Blossom Rush Quest',
+        statA: `🌸 ${score}/${questFlowers.length}`,
+        statB: `⏱️ ${Math.ceil(timer)}s`,
+        statC: remaining <= 2 ? 'Almost done!' : 'Pick all 12!',
+        showReplay: false,
       };
     }
 

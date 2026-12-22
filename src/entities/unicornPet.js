@@ -1341,6 +1341,90 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   hornContainer.rotation.x = 0.62;
   headPivot.add(hornContainer);
 
+  // Sibling horn-tip overlay so buildHorn()/clearContainer never disposes the power-up flare
+  const hornTipOverlay = new THREE.Group();
+  hornTipOverlay.position.set(0, 0.155, 0.095);
+  hornTipOverlay.rotation.x = 0.62;
+  headPivot.add(hornTipOverlay);
+
+  const hornFlareGroup = new THREE.Group();
+  hornFlareGroup.position.set(0, 0.43, 0);
+  hornFlareGroup.visible = false;
+  const hornFlareCoreGeo = new THREE.SphereGeometry(0.14, 12, 10);
+  const hornFlareCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfffbeb,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const hornFlareCore = new THREE.Mesh(hornFlareCoreGeo, hornFlareCoreMat);
+  const hornFlareRingGeo = new THREE.TorusGeometry(0.22, 0.025, 8, 24);
+  const hornFlareRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const hornFlareRing = new THREE.Mesh(hornFlareRingGeo, hornFlareRingMat);
+  hornFlareRing.rotation.x = Math.PI / 2;
+  hornFlareGroup.add(hornFlareCore, hornFlareRing);
+  hornTipOverlay.add(hornFlareGroup);
+
+  // Power-Up Magic Burst Rig (shockwave rings + light column + spiraling star orbs)
+  const powerBurstGroup = new THREE.Group();
+  powerBurstGroup.name = 'UnicornPowerBurst';
+  powerBurstGroup.visible = false;
+  const pbRingColors = [0xf472b6, 0xfde047, 0x38bdf8];
+  const pbRingGeo = new THREE.TorusGeometry(0.55, 0.045, 8, 32);
+  const pbRings = pbRingColors.map((hex) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: hex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(pbRingGeo, mat);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.y = 0.9;
+    powerBurstGroup.add(mesh);
+    return { mesh, mat };
+  });
+
+  const pbColGeo = new THREE.CylinderGeometry(0.85, 1.3, 4.2, 18, 1, true);
+  const pbColMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const pbCol = new THREE.Mesh(pbColGeo, pbColMat);
+  pbCol.position.y = 2.1;
+  powerBurstGroup.add(pbCol);
+
+  const pbOrbColors = [0xf472b6, 0xfde047, 0x38bdf8, 0xa855f7, 0x34d399, 0xfb923c];
+  const pbOrbGeo = new THREE.OctahedronGeometry(0.11, 0);
+  const pbOrbs = [];
+  for (let i = 0; i < 12; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: pbOrbColors[i % pbOrbColors.length],
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(pbOrbGeo, mat);
+    powerBurstGroup.add(mesh);
+    pbOrbs.push({ mesh, mat, angleOffset: (i / 12) * Math.PI * 2, helixSign: i % 2 === 0 ? 1 : -1 });
+  }
+  group.add(powerBurstGroup);
+
   const neckAccContainer = new THREE.Group();
   neckPivot.add(neckAccContainer);
 
@@ -1385,6 +1469,12 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   };
   let bondLevel = initialBondLevel;
   let hornHaloMesh = null;
+  let activeHornMat = null;
+  let activeHornBaseEmissive = 0.14;
+  let powerBurstTime = 0;
+  let powerBurstDuration = 0;
+  let powerBurstPeakFired = false;
+  let powerBurstPeakCb = null;
   let wingL = null;
   let wingR = null;
   let scarfTail = null;
@@ -1526,6 +1616,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const hornMesh = new THREE.Mesh(hornGeo, hornMat);
     hornMesh.castShadow = true;
     hornContainer.add(hornMesh);
+    activeHornMat = hornMat;
+    activeHornBaseEmissive = hornMat.emissiveIntensity;
 
     if (isHalo) {
       const halo = new THREE.Mesh(
@@ -1717,6 +1809,31 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     return target;
   }
 
+  function getHornWorldPos(outVec) {
+    group.updateMatrixWorld(true);
+    const target = outVec || new THREE.Vector3();
+    hornFlareGroup.getWorldPosition(target);
+    return target;
+  }
+
+  function getBodyWorldPos(outVec) {
+    group.updateMatrixWorld(true);
+    const target = outVec || new THREE.Vector3();
+    bodyPivot.getWorldPosition(target);
+    target.y += 0.25;
+    return target;
+  }
+
+  function triggerPowerBurst({ duration = 3.0, onBurstPeak = null } = {}) {
+    powerBurstTime = 0.0001;
+    powerBurstDuration = Math.max(1.5, duration);
+    powerBurstPeakFired = false;
+    powerBurstPeakCb = onBurstPeak;
+    powerBurstGroup.visible = true;
+    hornFlareGroup.visible = true;
+    setState('powerup');
+  }
+
   function update(dt, elapsed, ctx = {}) {
     const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
     const dampFast = Math.exp(-10 * safeDt);
@@ -1777,11 +1894,110 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     // Multi-feather wings flap
     if (wingL && wingR) {
       const activeSpeed = isRiding ? Math.max(0, moveSpeed) : lastSpeed;
-      const flapRate = isRiding && !isGrounded ? 11.5 : (isRiding || state === 'celebrate' ? 8.5 : 3.0 + Math.min(4.0, activeSpeed * 0.6));
-      const flapAmp = isRiding || state === 'celebrate' ? (isGrounded ? 0.32 : 0.56) : 0.11;
+      const flapRate = isRiding && !isGrounded ? 11.5 : (isRiding || state === 'celebrate' || state === 'powerup' ? 8.5 : 3.0 + Math.min(4.0, activeSpeed * 0.6));
+      const flapAmp = isRiding || state === 'celebrate' || state === 'powerup' ? (isGrounded ? 0.32 : 0.56) : 0.11;
       const flap = Math.sin(elapsed * flapRate) * flapAmp;
       wingL.rotation.z = 0.16 + flap;
       wingR.rotation.z = -0.16 - flap;
+    }
+
+    // Animated Unicorn Power-Up Magic Burst (runs whether mounted or standing!)
+    if (powerBurstTime > 0) {
+      powerBurstTime += safeDt;
+      const chargeEnd = 0.45;
+      if (powerBurstTime < chargeEnd) {
+        const c = powerBurstTime / chargeEnd;
+        const pulse = 1 + Math.sin(elapsed * 28) * 0.14;
+        hornFlareGroup.visible = true;
+        hornFlareGroup.scale.setScalar((0.2 + c * 1.65) * pulse);
+        hornFlareRing.rotation.z = elapsed * 8;
+        hornFlareCoreMat.opacity = Math.min(1, 0.5 + c * 0.5);
+        hornFlareRingMat.opacity = Math.min(1, 0.4 + c * 0.6);
+        if (activeHornMat) {
+          activeHornMat.emissiveIntensity = activeHornBaseEmissive + c * 2.2;
+        }
+        pbColMat.opacity = c * 0.14;
+        pbCol.scale.set(0.4 + c * 0.2, 0.6 + c * 0.4, 0.4 + c * 0.2);
+      } else {
+        if (!powerBurstPeakFired) {
+          powerBurstPeakFired = true;
+          const cb = powerBurstPeakCb;
+          powerBurstPeakCb = null;
+          cb?.();
+        }
+        const postT = powerBurstTime - chargeEnd;
+        const postDur = Math.max(0.5, powerBurstDuration - chargeEnd);
+        const norm = Math.min(1, postT / postDur);
+
+        // Staggered expanding shockwave rings
+        const ringDelays = [0.0, 0.33, 0.67];
+        pbRings.forEach((r, idx) => {
+          const rt = (postT - ringDelays[idx]) / 1.35;
+          if (rt > 0 && rt < 1) {
+            r.mesh.visible = true;
+            const easeOut = 1 - Math.pow(1 - rt, 2);
+            const sc = 0.6 + easeOut * 6.2;
+            r.mesh.scale.set(sc, sc, 1);
+            r.mesh.position.y = 0.9 + easeOut * 1.1;
+            r.mesh.rotation.x = Math.PI / 2 + Math.sin(elapsed * 2.2 + idx) * 0.14;
+            r.mat.opacity = Math.max(0, (1 - rt) * 0.85);
+          } else {
+            r.mesh.visible = false;
+            r.mat.opacity = 0;
+          }
+        });
+
+        // Radiant vertical light column
+        const colFade = norm < 0.2 ? norm / 0.2 : Math.max(0, 1 - (norm - 0.2) / 0.8);
+        pbColMat.opacity = colFade * 0.34;
+        const colScale = 0.55 + Math.sin(Math.min(1, norm * 1.3) * Math.PI * 0.5) * 0.9;
+        pbCol.scale.set(colScale, 1.0, colScale);
+
+        // 12 double-helix spiraling star orbs
+        pbOrbs.forEach((orb, idx) => {
+          const oNorm = Math.min(1, postT / (postDur * 0.92));
+          const rad = 0.55 + oNorm * 2.05;
+          const ang = orb.angleOffset + postT * 3.8 * orb.helixSign;
+          orb.mesh.position.set(
+            Math.cos(ang) * rad,
+            0.35 + oNorm * 4.15 + Math.sin(elapsed * 6 + idx) * 0.14,
+            Math.sin(ang) * rad
+          );
+          orb.mesh.rotation.x = elapsed * 4.5 + idx;
+          orb.mesh.rotation.y = elapsed * 3.5;
+          const oFade = oNorm < 0.15 ? oNorm / 0.15 : Math.max(0, 1 - (oNorm - 0.15) / 0.85);
+          orb.mat.opacity = oFade * 0.95;
+          orb.mesh.scale.setScalar(0.75 + Math.sin(oNorm * Math.PI) * 0.85);
+        });
+
+        // Horn flare burst & decay
+        const flareT = Math.min(1, postT / 1.45);
+        if (flareT < 1) {
+          const fScale = 1.85 * (1 - flareT) + Math.sin(flareT * Math.PI) * 0.9;
+          hornFlareGroup.scale.setScalar(Math.max(0.05, fScale));
+          hornFlareRing.rotation.z = elapsed * 10;
+          hornFlareCoreMat.opacity = Math.max(0, 1 - flareT);
+          hornFlareRingMat.opacity = Math.max(0, 1 - flareT);
+        } else {
+          hornFlareGroup.visible = false;
+        }
+        if (activeHornMat) {
+          activeHornMat.emissiveIntensity = activeHornBaseEmissive + Math.max(0, 1 - norm * 1.15) * 2.2;
+        }
+      }
+
+      if (powerBurstTime >= powerBurstDuration) {
+        powerBurstTime = 0;
+        powerBurstPeakFired = false;
+        powerBurstPeakCb = null;
+        powerBurstGroup.visible = false;
+        hornFlareGroup.visible = false;
+        pbRings.forEach((r) => { r.mat.opacity = 0; r.mesh.visible = false; });
+        pbOrbs.forEach((o) => { o.mat.opacity = 0; });
+        pbColMat.opacity = 0;
+        if (activeHornMat) activeHornMat.emissiveIntensity = activeHornBaseEmissive;
+        if (state === 'powerup') setState('follow');
+      }
     }
 
     // Initial spawn next to player
@@ -1888,7 +2104,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
 
     // Choose state transitions when not riding
-    if (apple && state !== 'seekApple' && state !== 'celebrate') {
+    if (apple && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup') {
       state = 'seekApple';
       stateTimer = 0;
     }
@@ -2103,6 +2319,36 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       headPivot.rotation.x += (-0.16 - headPivot.rotation.x) * restLerp;
       headPivot.rotation.z += (0.14 - headPivot.rotation.z) * restLerp;
       tailPivot.rotation.y = Math.sin(elapsed * 1.2) * 0.08;
+    } else if (state === 'powerup') {
+      const t = powerBurstTime;
+      if (t < 0.45) {
+        const c = t / 0.45;
+        bodyPivot.position.y = BODY_BASE_Y - c * 0.12;
+        bodyPivot.rotation.x = c * 0.12;
+        neckPivot.rotation.x += (0.28 - neckPivot.rotation.x) * blendFast;
+        legFL.upper.rotation.x = c * 0.25;
+        legFR.upper.rotation.x = c * 0.25;
+        legBL.upper.rotation.x = -c * 0.22;
+        legBR.upper.rotation.x = -c * 0.22;
+        tailPivot.rotation.y = Math.sin(elapsed * 14) * 0.35;
+      } else {
+        const lift = t < 2.0
+          ? Math.sin(Math.min(1, (t - 0.45) / 0.45) * (Math.PI / 2))
+          : Math.max(0, 1 - (t - 2.0) / Math.max(0.4, powerBurstDuration - 2.0));
+        bodyPivot.position.y = BODY_BASE_Y + 0.38 * lift + Math.sin(elapsed * 9) * 0.04 * lift;
+        bodyPivot.rotation.x = -0.44 * lift;
+        neckPivot.rotation.x += (-0.28 * lift - neckPivot.rotation.x) * blendFast;
+        legFL.upper.rotation.x = -0.95 * lift + Math.sin(elapsed * 12) * 0.18 * lift;
+        legFR.upper.rotation.x = -0.78 * lift - Math.sin(elapsed * 12) * 0.18 * lift;
+        legFL.lower.rotation.x = 1.05 * lift;
+        legFR.lower.rotation.x = 0.85 * lift;
+        legBL.upper.rotation.x = 0.34 * lift;
+        legBR.upper.rotation.x = 0.34 * lift;
+        legBL.lower.rotation.x = -0.32 * lift;
+        legBR.lower.rotation.x = -0.32 * lift;
+        tailPivot.rotation.y = Math.sin(elapsed * 14) * 0.6;
+        tailPivot.rotation.x = 0.28 * lift;
+      }
     } else if (state === 'celebrate') {
       const rear = Math.max(0, Math.sin(elapsed * 7.5));
       bodyPivot.position.y = BODY_BASE_Y + rear * 0.24;
@@ -2166,6 +2412,16 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
     tattooRightGeo.dispose();
     tattooLeftGeo.dispose();
+    hornFlareCoreGeo.dispose();
+    hornFlareCoreMat.dispose();
+    hornFlareRingGeo.dispose();
+    hornFlareRingMat.dispose();
+    pbRingGeo.dispose();
+    pbRings.forEach((r) => r.mat.dispose());
+    pbColGeo.dispose();
+    pbColMat.dispose();
+    pbOrbGeo.dispose();
+    pbOrbs.forEach((o) => o.mat.dispose());
     disposeGroup(group);
   }
 
@@ -2176,8 +2432,11 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     applyAppearance,
     setState,
     setTargetApple,
+    triggerPowerBurst,
     update,
     getHeadWorldPos,
+    getHornWorldPos,
+    getBodyWorldPos,
     getSaddleWorldPos,
     dispose,
   };

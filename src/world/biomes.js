@@ -2248,6 +2248,9 @@ export function createBiomes(scene) {
     // Rainbow Melody Steps Clearing
     { x: 22, z: -3, r: 6.5 },
     { x: 17, z: -2, r: 4.2 },
+    // Blossom Rush Flower Garden
+    { x: 18, z: 19, r: 11.2 },
+    { x: 12, z: 16, r: 4.5 },
   ];
 
   function isInsideMiniGameZone(x, z, pad = 0) {
@@ -2535,6 +2538,166 @@ export function createBiomes(scene) {
     group.add(sunnyWildflowersGroup);
   }
 
+  // --- 7c. LUSH FLOWERING BUSHES ACROSS UNICORN ISLAND (4 InstancedMesh draws, visible in both seasons) ---
+  const bushPositions = [];
+  function tryAddBush(bx, bz, scale = 1.0, seed = 0, force = false) {
+    if (!force) {
+      const pDx = (bx - SANCTUARY_POND.x) / (SANCTUARY_POND.rx + 0.8);
+      const pDz = (bz - SANCTUARY_POND.z) / (SANCTUARY_POND.rz + 0.8);
+      if (Math.hypot(pDx, pDz) < 1.15) return;
+      if (getTrailInfo(bx, bz).dist < 3.6) return;
+      if (isInsideMiniGameZone(bx, bz, 0.2)) return;
+      if (Math.hypot(bx - (-4.2), bz - (-5.2)) < 4.5) return;
+    }
+    const by = getTerrainHeight(bx, bz);
+    if (by < 0.45) return;
+    if (!force) {
+      const slope = Math.hypot(
+        getTerrainHeight(bx + 0.8, bz) - by,
+        getTerrainHeight(bx, bz + 0.8) - by
+      );
+      if (slope > 0.65) return;
+    }
+    bushPositions.push({ x: bx, y: by, z: bz, s: scale, seed });
+  }
+
+  // Sanctuary village flowering bushes (clearly visible on spawn, framing cabin/pond/stable/mirror)
+  [
+    [-8.0, -1.8, 1.08], [-7.4, 2.2, 0.96], [-8.2, 6.2, 1.05],
+    [-1.4, -7.8, 1.0], [1.6, -7.6, 0.92], [5.8, -6.2, 1.08],
+    [8.2, -3.4, 0.95], [8.6, 0.8, 1.02], [7.8, 4.6, 0.94],
+    [5.6, 7.6, 1.06], [-2.2, 8.2, 0.98], [-5.2, 8.0, 0.92],
+    [2.6, 6.6, 0.88], [-6.8, -6.4, 1.04],
+  ].forEach(([bx, bz, bs], idx) => tryAddBush(bx, bz, bs, idx * 1.17 + 0.3, true));
+
+  // Blossom Rush Garden encircling rim bushes (14 bushes around (18, 19))
+  for (let i = 0; i < 14; i++) {
+    const ang = (i / 14) * Math.PI * 2 + 0.15;
+    const rad = 11.4 + (i % 2) * 1.25;
+    const bx = 18 + Math.cos(ang) * rad;
+    const bz = 19 + Math.sin(ang) * rad;
+    // Leave entrance gap near the start post at (12, 16)
+    if (Math.hypot(bx - 12, bz - 16) < 4.2) continue;
+    tryAddBush(bx, bz, 0.95 + (i % 3) * 0.16, i * 0.91 + 2.1, true);
+  }
+
+  // Biome & scenic island flowering bushes (~32 bushes)
+  const bushBiomes = [meadowBiome, woodsBiome, gladeBiome, tinkerBiome, summitBiome];
+  bushBiomes.forEach((bm, bi) => {
+    const count = bi < 3 ? 7 : 6;
+    for (let k = 0; k < count; k++) {
+      const ang = (k / count) * Math.PI * 2 + bi * 0.72;
+      const rad = 6.2 + (k % 3) * 2.8;
+      tryAddBush(bm.x + Math.cos(ang) * rad, bm.z + Math.sin(ang) * rad, 0.9 + ((k + bi) % 3) * 0.18, bi * 5.3 + k * 1.4);
+    }
+  });
+
+  const bushLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x95c8a2,
+    roughness: 0.86,
+  });
+  const bushFlowerMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.48,
+  });
+  const bushCenterMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.14,
+    roughness: 0.42,
+  });
+
+  if (bushPositions.length > 0) {
+    const bushLeafGeo = new THREE.IcosahedronGeometry(0.56, 1);
+    const bushFlowerGeo = new THREE.DodecahedronGeometry(0.13, 0);
+    const bushCenterGeo = new THREE.SphereGeometry(0.055, 6, 5);
+    const bushSnowGeo = new THREE.SphereGeometry(0.38, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.45);
+
+    const puffsPerBush = 3;
+    const flowersPerBush = 6;
+    const bushLeafInst = new THREE.InstancedMesh(bushLeafGeo, bushLeafMat, bushPositions.length * puffsPerBush);
+    const bushFlowerInst = new THREE.InstancedMesh(bushFlowerGeo, bushFlowerMat, bushPositions.length * flowersPerBush);
+    const bushCenterInst = new THREE.InstancedMesh(bushCenterGeo, bushCenterMat, bushPositions.length * flowersPerBush);
+    const bushSnowInst = new THREE.InstancedMesh(bushSnowGeo, snowPillowMat, bushPositions.length);
+    bushLeafInst.castShadow = !getDeviceProfile().lowPowerTier;
+    bushLeafInst.receiveShadow = true;
+    bushSnowInst.receiveShadow = true;
+    bushSnowInst.userData.isWinterSnow = true;
+
+    const leafPalette = [0x1f6f43, 0x2a8450, 0x35965a, 0x1e5c39];
+    const bloomPalette = [0xf43f5e, 0xfacc15, 0xa855f7, 0x38bdf8, 0xfb7185, 0xfef3c7];
+    const puffOffsets = [
+      { x: 0, y: 0.34, z: 0, sx: 1.15, sy: 0.78, sz: 1.05 },
+      { x: -0.36, y: 0.25, z: 0.14, sx: 0.85, sy: 0.68, sz: 0.82 },
+      { x: 0.34, y: 0.26, z: -0.12, sx: 0.82, sy: 0.66, sz: 0.86 },
+    ];
+    const bloomOffsets = [
+      { x: 0.02, y: 0.72, z: 0.04 },
+      { x: -0.36, y: 0.56, z: 0.22 },
+      { x: 0.38, y: 0.58, z: 0.12 },
+      { x: -0.18, y: 0.60, z: -0.32 },
+      { x: 0.28, y: 0.55, z: -0.26 },
+      { x: 0.0, y: 0.46, z: 0.48 },
+    ];
+
+    const bDummy = new THREE.Object3D();
+    const bCol = new THREE.Color();
+    let leafIdx = 0;
+    let bloomIdx = 0;
+
+    bushPositions.forEach((bp, i) => {
+      const cosR = Math.cos(bp.seed);
+      const sinR = Math.sin(bp.seed);
+
+      // 3 overlapping organic foliage puffs
+      puffOffsets.forEach((po, pi) => {
+        const lx = (po.x * cosR - po.z * sinR) * bp.s;
+        const lz = (po.x * sinR + po.z * cosR) * bp.s;
+        bDummy.position.set(bp.x + lx, bp.y + po.y * bp.s, bp.z + lz);
+        bDummy.rotation.set(0, bp.seed + pi * 1.1, 0);
+        bDummy.scale.set(po.sx * bp.s, po.sy * bp.s, po.sz * bp.s);
+        bDummy.updateMatrix();
+        bushLeafInst.setMatrixAt(leafIdx, bDummy.matrix);
+        bCol.setHex(leafPalette[(i + pi) % leafPalette.length]);
+        bushLeafInst.setColorAt(leafIdx, bCol);
+        leafIdx += 1;
+      });
+
+      // 6 vibrant sculpted 3D blossoms + golden centers
+      const baseBloomColorIdx = i % bloomPalette.length;
+      bloomOffsets.forEach((fo, fi) => {
+        const fx = (fo.x * cosR - fo.z * sinR) * bp.s;
+        const fz = (fo.x * sinR + fo.z * cosR) * bp.s;
+        const fy = bp.y + fo.y * bp.s;
+        const fScale = bp.s * (0.9 + (fi % 3) * 0.14);
+        bDummy.position.set(bp.x + fx, fy, bp.z + fz);
+        bDummy.rotation.set(fi * 0.4, bp.seed + fi * 0.9, 0);
+        bDummy.scale.set(fScale * 1.18, fScale * 0.62, fScale * 1.18);
+        bDummy.updateMatrix();
+        bushFlowerInst.setMatrixAt(bloomIdx, bDummy.matrix);
+        bCol.setHex(bloomPalette[(baseBloomColorIdx + (fi % 2 === 0 ? 0 : 2)) % bloomPalette.length]);
+        bushFlowerInst.setColorAt(bloomIdx, bCol);
+
+        bDummy.position.set(bp.x + fx, fy + 0.055 * fScale, bp.z + fz);
+        bDummy.scale.setScalar(fScale);
+        bDummy.updateMatrix();
+        bushCenterInst.setMatrixAt(bloomIdx, bDummy.matrix);
+        bloomIdx += 1;
+      });
+
+      // Subtle winter snow dusting cap (automatically hidden in Sunny World)
+      bDummy.position.set(bp.x, bp.y + 0.46 * bp.s, bp.z);
+      bDummy.rotation.set(0, bp.seed, 0);
+      bDummy.scale.set(bp.s * 1.12, bp.s * 0.56, bp.s * 1.05);
+      bDummy.updateMatrix();
+      bushSnowInst.setMatrixAt(i, bDummy.matrix);
+    });
+
+    if (bushLeafInst.instanceColor) bushLeafInst.instanceColor.needsUpdate = true;
+    if (bushFlowerInst.instanceColor) bushFlowerInst.instanceColor.needsUpdate = true;
+    group.add(bushLeafInst, bushFlowerInst, bushCenterInst, bushSnowInst);
+  }
+
   // --- 7. REALISTIC 3D ALPINE CLOVER & WINTER-HERB TUFTS ---
   const cloverPositions = [
     new THREE.Vector3(-1.2, getTerrainHeight(-1.2, 3.3), 3.3),
@@ -2789,6 +2952,7 @@ export function createBiomes(scene) {
       winterSnowMeshes[i].visible = !isSunny;
     }
     sunnyWildflowersGroup.visible = isSunny;
+    bushLeafMat.color.setHex(isSunny ? 0xc6f6c6 : 0x95c8a2);
     spruceDarkMat.color.setHex(isSunny ? 0x8ad68a : 0xbdd8c6);
     spruceMidMat.color.setHex(isSunny ? 0xb4eca4 : 0xd6eada);
     pondWaterDayCol.setHex(isSunny ? 0x1199b8 : 0x0c6f8a);

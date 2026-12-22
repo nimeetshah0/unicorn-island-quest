@@ -118,6 +118,13 @@ const LANDMARK_SHOTS = {
     burstAt: { x: 0, y: 8.0, z: -38.0 },
     burstColor: 0x38bdf8,
   },
+  flowers: {
+    posFrom: { x: 8.5, y: 6.4, z: 26.0 },
+    posTo: { x: 14.5, y: 4.8, z: 24.5 },
+    lookAt: { x: 18.0, y: 2.2, z: 19.0 },
+    burstAt: { x: 18.0, y: 3.0, z: 19.0 },
+    burstColor: 0xec4899,
+  },
   bond: {
     posFrom: { x: 5.0, y: 4.2, z: 4.2 },
     posTo: { x: -3.8, y: 3.8, z: 3.6 },
