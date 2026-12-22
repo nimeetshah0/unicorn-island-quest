@@ -195,7 +195,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
 
     const starterOutfits = OUTFITS.filter((o) => o.unlockedByDefault);
     const outfits = renderSwatchGroup(
-      'Starter Cozy Jacket',
+      'Starter Outfit',
       starterOutfits,
       state.appearance.avatar.outfit,
       (item) => {

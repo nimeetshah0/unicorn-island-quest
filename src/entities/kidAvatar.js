@@ -379,69 +379,146 @@ export function createKidAvatar(initialAppearance = {}) {
   });
   const eyebrowMat = makeMat(0x221f26, { roughness: 0.58 });
 
+  // Summer cotton, shorts, trim & sporty sneaker materials
+  const summerFabricMat = createSafePBRMaterial(THREE, {
+    color: 0xf59e0b,
+    normalMap: fabricTex.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.72,
+    metalness: 0.01,
+    sheen: 0.28,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xffffff),
+  });
+  const summerShortsMat = makeMat(0x2563eb, { roughness: 0.82 });
+  const summerTrimMat = makeMat(0xfef08a, { roughness: 0.48 });
+  const sneakerMat = makeMat(0xf8fafc, { roughness: 0.42 });
+  const sneakerTrimMat = makeMat(0xf59e0b, { roughness: 0.45 });
+  const sockMat = makeMat(0xffffff, { roughness: 0.86 });
+
   // -------------------------------------------------------------------
-  // 2-Joint Articulated Riding Trousers & Pebbled-Leather Boots (y = 0)
+  // 2-Joint Articulated Legs: Winter Boots OR Summer Shorts + Sneakers (y = 0)
   // -------------------------------------------------------------------
   function buildLeg(side) {
     const hipPivot = new THREE.Group();
     hipPivot.position.set(side * 0.102, 0.56, 0);
+    const winterParts = [];
+    const summerParts = [];
 
-    // Tapered thigh
+    // ── Winter leg parts ──
     const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.26, 16), pantsMat);
     thigh.position.y = -0.13;
     thigh.castShadow = true;
     hipPivot.add(thigh);
+    winterParts.push(thigh);
+
+    // ── Summer thigh: denim/cotton shorts cuff + bare lower thigh ──
+    const shortsLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.14, 16), summerShortsMat);
+    shortsLeg.position.y = -0.07;
+    shortsLeg.castShadow = true;
+    shortsLeg.visible = false;
+    hipPivot.add(shortsLeg);
+    summerParts.push(shortsLeg);
+
+    const bareThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.054, 0.13, 14), skinMat);
+    bareThigh.position.y = -0.20;
+    bareThigh.castShadow = true;
+    bareThigh.visible = false;
+    hipPivot.add(bareThigh);
+    summerParts.push(bareThigh);
 
     // Articulated knee pivot
     const kneePivot = new THREE.Group();
     kneePivot.position.set(0, -0.26, 0);
     hipPivot.add(kneePivot);
 
+    // ── Winter knee & boot ──
     const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), pantsMat);
     kneePivot.add(kneeCap);
+    winterParts.push(kneeCap);
 
-    // Tapered calf inside boot cuff
     const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.052, 0.10, 14), pantsMat);
     calf.position.y = -0.05;
     calf.castShadow = true;
     kneePivot.add(calf);
+    winterParts.push(calf);
 
-    // Soft shearling boot collar cuff
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.022, 10, 18), furMat);
     cuff.rotation.x = Math.PI / 2;
     cuff.position.y = -0.085;
     cuff.castShadow = true;
     kneePivot.add(cuff);
+    winterParts.push(cuff);
 
-    // Pebbled-leather boot shaft
     const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.066, 0.175, 16), bootMat);
     bootShaft.position.y = -0.175;
     bootShaft.castShadow = true;
     kneePivot.add(bootShaft);
+    winterParts.push(bootShaft);
 
-    // Crisscrossing boot laces
     for (let i = 0; i < 3; i++) {
       const ly = -0.135 - i * 0.036;
       const lace = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.010, 0.016), laceMat);
       lace.position.set(0, ly, 0.060);
       lace.rotation.z = i % 2 === 0 ? 0.18 : -0.18;
       kneePivot.add(lace);
+      winterParts.push(lace);
     }
 
-    // Rounded leather toe box
     const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.095, 8, 14), bootMat);
     foot.rotation.x = Math.PI / 2;
     foot.scale.set(1.0, 1.0, 0.72);
     foot.position.set(0, -0.245, 0.042);
     foot.castShadow = true;
     kneePivot.add(foot);
+    winterParts.push(foot);
 
-    // Treaded dark rubber sole (bottom at local y = -0.30 => world y = 0)
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.110, 0.030, 0.215), bootSoleMat);
     sole.position.set(0, -0.285, 0.038);
     kneePivot.add(sole);
+    winterParts.push(sole);
 
-    return { hip: hipPivot, knee: kneePivot };
+    // ── Summer bare knee/calf, ankle sock & sporty low-top sneaker (bottom y = -0.300) ──
+    const bareKnee = new THREE.Mesh(new THREE.SphereGeometry(0.053, 12, 10), skinMat);
+    bareKnee.visible = false;
+    kneePivot.add(bareKnee);
+    summerParts.push(bareKnee);
+
+    const bareCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.047, 0.17, 14), skinMat);
+    bareCalf.position.y = -0.085;
+    bareCalf.castShadow = true;
+    bareCalf.visible = false;
+    kneePivot.add(bareCalf);
+    summerParts.push(bareCalf);
+
+    const ankleSock = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.052, 0.06, 14), sockMat);
+    ankleSock.position.y = -0.195;
+    ankleSock.visible = false;
+    kneePivot.add(ankleSock);
+    summerParts.push(ankleSock);
+
+    const sneakerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.095, 8, 14), sneakerMat);
+    sneakerBody.rotation.x = Math.PI / 2;
+    sneakerBody.scale.set(1.0, 1.0, 0.72);
+    sneakerBody.position.set(0, -0.245, 0.042);
+    sneakerBody.castShadow = true;
+    sneakerBody.visible = false;
+    kneePivot.add(sneakerBody);
+    summerParts.push(sneakerBody);
+
+    const sneakerStripe = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.022, 0.085), sneakerTrimMat);
+    sneakerStripe.position.set(0, -0.242, 0.036);
+    sneakerStripe.visible = false;
+    kneePivot.add(sneakerStripe);
+    summerParts.push(sneakerStripe);
+
+    const sneakerSole = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.028, 0.215), sockMat);
+    sneakerSole.position.set(0, -0.286, 0.038);
+    sneakerSole.visible = false;
+    kneePivot.add(sneakerSole);
+    summerParts.push(sneakerSole);
+
+    return { hip: hipPivot, knee: kneePivot, winterParts, summerParts };
   }
 
   const legL = buildLeg(-1);
@@ -449,23 +526,24 @@ export function createKidAvatar(initialAppearance = {}) {
   bodyRoot.add(legL.hip, legR.hip);
 
   // -------------------------------------------------------------------
-  // Tailored Continuous Quilted A-Line Winter Parka (LatheGeometry)
+  // Torso Silhouettes: Winter Parka / Summer Tee / Twirly Sundress
   // -------------------------------------------------------------------
   const torsoGroup = new THREE.Group();
   torsoGroup.position.set(0, 0.78, 0);
   bodyRoot.add(torsoGroup);
 
-  // Single smooth contoured quilted parka silhouette (replaces stacked torus rings!)
+  const winterTorsoGroup = new THREE.Group();
+  torsoGroup.add(winterTorsoGroup);
+
+  // Single smooth contoured quilted parka silhouette
   const parkaProfile = [];
   for (let i = 0; i <= 20; i++) {
-    const t = i / 20; // 0 hem (-0.26) -> 1 collar (+0.23)
+    const t = i / 20;
     const y = -0.26 + t * 0.49;
-    // Graceful A-line hem tapering slightly at waist then widening gently to shoulders
     let r = 0.224 - t * 0.088 + Math.sin(t * Math.PI * 1.1) * 0.016;
     if (t > 0.35 && t < 0.65) {
       r -= Math.sin((t - 0.35) * Math.PI / 0.30) * 0.014;
     }
-    // Subtle quilted down baffle pillowing
     r += Math.abs(Math.sin(t * Math.PI * 5)) * 0.014;
     if (i === 0) r = 0.01;
     if (i === 20) r = 0.085;
@@ -475,118 +553,280 @@ export function createKidAvatar(initialAppearance = {}) {
   coatBody.scale.set(1.0, 1.0, 0.84);
   coatBody.castShadow = true;
   coatBody.receiveShadow = true;
-  torsoGroup.add(coatBody);
+  winterTorsoGroup.add(coatBody);
 
-  // Rounded shoulders cap
   const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.174, 20, 14), coatMat);
   shoulderCap.scale.set(1.10, 0.52, 0.80);
   shoulderCap.position.y = 0.205;
   shoulderCap.castShadow = true;
-  torsoGroup.add(shoulderCap);
+  winterTorsoGroup.add(shoulderCap);
 
-  // Plush shearling hem trim
   const hemTrim = new THREE.Mesh(new THREE.TorusGeometry(0.214, 0.025, 10, 28), furMat);
   hemTrim.rotation.x = Math.PI / 2;
   hemTrim.scale.set(1.0, 0.84, 1.0);
   hemTrim.position.y = -0.252;
   hemTrim.castShadow = true;
-  torsoGroup.add(hemTrim);
+  winterTorsoGroup.add(hemTrim);
 
-  // Plush shearling hood / collar trim wrapping warmly around neck & upper back
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.136, 0.042, 12, 26), furMat);
   collar.rotation.x = Math.PI / 2 - 0.1;
   collar.position.set(0, 0.232, -0.01);
   collar.castShadow = true;
-  torsoGroup.add(collar);
+  winterTorsoGroup.add(collar);
 
   const hoodBack = new THREE.Mesh(new THREE.SphereGeometry(0.150, 16, 12), coatMat);
   hoodBack.position.set(0, 0.18, -0.125);
   hoodBack.scale.set(1.04, 0.70, 0.62);
   hoodBack.castShadow = true;
-  torsoGroup.add(hoodBack);
+  winterTorsoGroup.add(hoodBack);
 
-  // Front placket & polished brass zipper
   const placket = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.44, 0.022), coatAccentMat);
   placket.position.set(0, -0.02, 0.168);
   placket.rotation.x = -0.10;
-  torsoGroup.add(placket);
+  winterTorsoGroup.add(placket);
 
   const zipperTrack = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.44, 0.026), brassMat);
   zipperTrack.position.set(0, -0.02, 0.172);
   zipperTrack.rotation.x = -0.10;
-  torsoGroup.add(zipperTrack);
+  winterTorsoGroup.add(zipperTrack);
 
   const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.030, 0.012), brassMat);
   zipPull.position.set(0, 0.16, 0.162);
-  torsoGroup.add(zipPull);
+  winterTorsoGroup.add(zipPull);
 
-  // Tailored waist belt with polished brass buckle + angled pocket welts
   const belt = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.018, 8, 28), coatAccentMat);
   belt.rotation.x = Math.PI / 2;
   belt.scale.set(1.0, 0.84, 1.0);
   belt.position.y = -0.06;
-  torsoGroup.add(belt);
+  winterTorsoGroup.add(belt);
 
   const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.040, 0.018), brassMat);
   buckle.position.set(0, -0.06, 0.172);
-  torsoGroup.add(buckle);
+  winterTorsoGroup.add(buckle);
 
   [-0.105, 0.105].forEach((px) => {
     const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.014, 0.016), coatAccentMat);
     pocket.position.set(px, -0.135, 0.158);
     pocket.rotation.z = px < 0 ? 0.22 : -0.22;
     pocket.rotation.y = px < 0 ? -0.35 : 0.35;
-    torsoGroup.add(pocket);
+    winterTorsoGroup.add(pocket);
   });
 
+  // ── Summer Crew-Neck Tee + Shorts Waistband ──
+  const summerTeeGroup = new THREE.Group();
+  summerTeeGroup.visible = false;
+  const teeProfile = [
+    new THREE.Vector2(0.01, -0.17),
+    new THREE.Vector2(0.172, -0.17),
+    new THREE.Vector2(0.156, -0.06),
+    new THREE.Vector2(0.152, 0.05),
+    new THREE.Vector2(0.168, 0.16),
+    new THREE.Vector2(0.132, 0.215),
+    new THREE.Vector2(0.075, 0.22),
+  ];
+  const teeBody = new THREE.Mesh(new THREE.LatheGeometry(teeProfile, 26), summerFabricMat);
+  teeBody.scale.set(1.0, 1.0, 0.84);
+  teeBody.castShadow = true;
+  teeBody.receiveShadow = true;
+  summerTeeGroup.add(teeBody);
+
+  const teeShoulders = new THREE.Mesh(new THREE.SphereGeometry(0.168, 18, 12), summerFabricMat);
+  teeShoulders.scale.set(1.10, 0.44, 0.80);
+  teeShoulders.position.y = 0.20;
+  teeShoulders.castShadow = true;
+  summerTeeGroup.add(teeShoulders);
+
+  const teeCollar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.016, 8, 22), summerTrimMat);
+  teeCollar.rotation.x = Math.PI / 2 - 0.1;
+  teeCollar.position.set(0, 0.22, -0.005);
+  summerTeeGroup.add(teeCollar);
+
+  const teeEmblem = new THREE.Mesh(new THREE.CircleGeometry(0.048, 12), summerTrimMat);
+  teeEmblem.position.set(0, 0.06, 0.138);
+  teeEmblem.rotation.x = -0.08;
+  summerTeeGroup.add(teeEmblem);
+
+  const shortsWaist = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.188, 0.12, 22), summerShortsMat);
+  shortsWaist.scale.set(1.0, 1.0, 0.84);
+  shortsWaist.position.y = -0.21;
+  shortsWaist.castShadow = true;
+  summerTeeGroup.add(shortsWaist);
+  torsoGroup.add(summerTeeGroup);
+
+  // ── Summer Twirly Sundress + Ribbon Sash & Bow ──
+  const summerDressGroup = new THREE.Group();
+  summerDressGroup.visible = false;
+  const dressProfile = [
+    new THREE.Vector2(0.01, -0.32),
+    new THREE.Vector2(0.265, -0.32),
+    new THREE.Vector2(0.228, -0.21),
+    new THREE.Vector2(0.184, -0.11),
+    new THREE.Vector2(0.155, -0.04),
+    new THREE.Vector2(0.160, 0.07),
+    new THREE.Vector2(0.164, 0.17),
+    new THREE.Vector2(0.125, 0.215),
+    new THREE.Vector2(0.075, 0.22),
+  ];
+  const dressGeo = new THREE.LatheGeometry(dressProfile, 30);
+  const dPos = dressGeo.attributes.position;
+  for (let i = 0; i < dPos.count; i++) {
+    const dy = dPos.getY(i);
+    if (dy < -0.10) {
+      const dx = dPos.getX(i);
+      const dz = dPos.getZ(i);
+      const ang = Math.atan2(dz, dx);
+      const t = Math.min(1, (-0.10 - dy) / 0.22);
+      const ripple = 1 + Math.sin(ang * 8) * 0.055 * t;
+      dPos.setX(i, dx * ripple);
+      dPos.setZ(i, dz * ripple);
+      dPos.setY(i, dy + Math.cos(ang * 8) * 0.012 * t);
+    }
+  }
+  dressGeo.computeVertexNormals();
+  const dressBody = new THREE.Mesh(dressGeo, summerFabricMat);
+  dressBody.scale.set(1.0, 1.0, 0.86);
+  dressBody.castShadow = true;
+  dressBody.receiveShadow = true;
+  summerDressGroup.add(dressBody);
+
+  const dressShoulders = new THREE.Mesh(new THREE.SphereGeometry(0.164, 18, 12), summerFabricMat);
+  dressShoulders.scale.set(1.08, 0.42, 0.80);
+  dressShoulders.position.y = 0.20;
+  dressShoulders.castShadow = true;
+  summerDressGroup.add(dressShoulders);
+
+  const dressSash = new THREE.Mesh(new THREE.TorusGeometry(0.160, 0.020, 8, 28), summerTrimMat);
+  dressSash.rotation.x = Math.PI / 2;
+  dressSash.scale.set(1.0, 0.86, 1.0);
+  dressSash.position.y = -0.04;
+  summerDressGroup.add(dressSash);
+
+  const bowGroup = new THREE.Group();
+  bowGroup.position.set(0.05, -0.04, 0.148);
+  const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), summerTrimMat);
+  const bowLoopL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), summerTrimMat);
+  bowLoopL.scale.set(1.25, 0.72, 0.5);
+  bowLoopL.position.set(-0.032, 0.008, 0);
+  bowLoopL.rotation.z = 0.35;
+  const bowLoopR = bowLoopL.clone();
+  bowLoopR.position.x = 0.032;
+  bowLoopR.rotation.z = -0.35;
+  bowGroup.add(bowKnot, bowLoopL, bowLoopR);
+  summerDressGroup.add(bowGroup);
+
+  const dressCollar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.014, 8, 22), summerTrimMat);
+  dressCollar.rotation.x = Math.PI / 2 - 0.1;
+  dressCollar.position.set(0, 0.215, -0.005);
+  summerDressGroup.add(dressCollar);
+  torsoGroup.add(summerDressGroup);
+
   // -------------------------------------------------------------------
-  // 2-Joint Articulated Quilted Arms & Sculpted Winter Gloves
+  // 2-Joint Articulated Arms: Winter Gloves OR Summer Short-Sleeve + Bare Arms
   // -------------------------------------------------------------------
   function buildArm(side) {
     const shoulderPivot = new THREE.Group();
     shoulderPivot.position.set(side * 0.188, 0.188, 0);
+    const winterParts = [];
+    const summerParts = [];
 
+    // ── Winter upper sleeve ──
     const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.050, 0.125, 8, 14), coatMat);
     upperSleeve.position.set(side * 0.018, -0.088, 0);
     upperSleeve.rotation.z = side * 0.14;
     upperSleeve.castShadow = true;
     shoulderPivot.add(upperSleeve);
+    winterParts.push(upperSleeve);
+
+    // ── Summer short-sleeve cap + bare upper arm ──
+    const shortSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.055, 8, 14), summerFabricMat);
+    shortSleeve.position.set(side * 0.012, -0.052, 0);
+    shortSleeve.rotation.z = side * 0.14;
+    shortSleeve.castShadow = true;
+    shortSleeve.visible = false;
+    shoulderPivot.add(shortSleeve);
+    summerParts.push(shortSleeve);
+
+    const bareUpperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.039, 0.08, 8, 12), skinMat);
+    bareUpperArm.position.set(side * 0.024, -0.125, 0);
+    bareUpperArm.rotation.z = side * 0.14;
+    bareUpperArm.castShadow = true;
+    bareUpperArm.visible = false;
+    shoulderPivot.add(bareUpperArm);
+    summerParts.push(bareUpperArm);
 
     const elbowPivot = new THREE.Group();
     elbowPivot.position.set(side * 0.036, -0.175, 0.008);
     shoulderPivot.add(elbowPivot);
 
+    // ── Winter forearm & glove ──
     const lowerSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.11, 8, 14), coatMat);
     lowerSleeve.position.set(side * 0.014, -0.072, 0.012);
     lowerSleeve.rotation.z = side * 0.08;
     lowerSleeve.rotation.x = -0.12;
     lowerSleeve.castShadow = true;
     elbowPivot.add(lowerSleeve);
+    winterParts.push(lowerSleeve);
 
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.017, 8, 16), furMat);
     cuff.rotation.x = Math.PI / 2;
     cuff.position.set(side * 0.020, -0.135, 0.024);
     elbowPivot.add(cuff);
+    winterParts.push(cuff);
 
-    // Sculpted ergonomic winter glove (palm + curved fingers + angled thumb)
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.040, 12, 10), coatAccentMat);
     palm.position.set(side * 0.022, -0.175, 0.032);
     palm.scale.set(0.76, 1.05, 0.90);
     palm.castShadow = true;
     elbowPivot.add(palm);
+    winterParts.push(palm);
 
     const fingers = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.032, 6, 10), coatAccentMat);
     fingers.position.set(side * 0.022, -0.205, 0.042);
     fingers.rotation.x = -0.28;
     elbowPivot.add(fingers);
+    winterParts.push(fingers);
 
     const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.024, 6, 8), coatAccentMat);
     thumb.position.set(side * 0.002, -0.172, 0.058);
     thumb.rotation.x = -0.45;
     thumb.rotation.z = -side * 0.35;
     elbowPivot.add(thumb);
+    winterParts.push(thumb);
 
-    return { shoulder: shoulderPivot, elbow: elbowPivot };
+    // ── Summer bare forearm & hand ──
+    const bareForearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.115, 8, 12), skinMat);
+    bareForearm.position.set(side * 0.014, -0.072, 0.012);
+    bareForearm.rotation.z = side * 0.08;
+    bareForearm.rotation.x = -0.12;
+    bareForearm.castShadow = true;
+    bareForearm.visible = false;
+    elbowPivot.add(bareForearm);
+    summerParts.push(bareForearm);
+
+    const barePalm = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), skinMat);
+    barePalm.position.set(side * 0.022, -0.175, 0.032);
+    barePalm.scale.set(0.76, 1.05, 0.90);
+    barePalm.castShadow = true;
+    barePalm.visible = false;
+    elbowPivot.add(barePalm);
+    summerParts.push(barePalm);
+
+    const bareFingers = new THREE.Mesh(new THREE.CapsuleGeometry(0.023, 0.030, 6, 10), skinMat);
+    bareFingers.position.set(side * 0.022, -0.205, 0.042);
+    bareFingers.rotation.x = -0.28;
+    bareFingers.visible = false;
+    elbowPivot.add(bareFingers);
+    summerParts.push(bareFingers);
+
+    const bareThumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.022, 6, 8), skinMat);
+    bareThumb.position.set(side * 0.002, -0.172, 0.058);
+    bareThumb.rotation.x = -0.45;
+    bareThumb.rotation.z = -side * 0.35;
+    bareThumb.visible = false;
+    elbowPivot.add(bareThumb);
+    summerParts.push(bareThumb);
+
+    return { shoulder: shoulderPivot, elbow: elbowPivot, winterParts, summerParts };
   }
 
   const armL = buildArm(-1);
@@ -1134,6 +1374,109 @@ export function createKidAvatar(initialAppearance = {}) {
       fairyWingL = buildWing(-1);
       fairyWingR = buildWing(1);
       backAccContainer.add(fairyWingL, fairyWingR);
+    } else if (accId === 'strawSunHat') {
+      const strawMat = makeMat(0xf4cf6b, { roughness: 0.82 });
+      const ribbonMat = makeMat(0xf43f5e, { roughness: 0.52 });
+      const brimGeo = new THREE.RingGeometry(0.18, 0.38, 32, 2);
+      const bPos = brimGeo.attributes.position;
+      for (let i = 0; i < bPos.count; i++) {
+        const bx = bPos.getX(i);
+        const by = bPos.getY(i);
+        const r = Math.hypot(bx, by);
+        const ang = Math.atan2(by, bx);
+        const wave = Math.sin(ang * 5) * 0.014 * ((r - 0.18) / 0.20);
+        bPos.setZ(i, wave - (r - 0.18) * 0.08);
+      }
+      brimGeo.computeVertexNormals();
+      const brim = new THREE.Mesh(brimGeo, strawMat);
+      brim.rotation.x = -Math.PI / 2 - 0.16;
+      brim.position.set(0, 0.34, -0.02);
+      brim.material.side = THREE.DoubleSide;
+      brim.castShadow = true;
+      headAccContainer.add(brim);
+
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.215, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        strawMat
+      );
+      crown.position.set(0, 0.335, -0.02);
+      crown.rotation.x = -0.16;
+      crown.scale.set(1.0, 0.78, 1.0);
+      crown.castShadow = true;
+      headAccContainer.add(crown);
+
+      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.214, 0.022, 10, 26), ribbonMat);
+      ribbon.rotation.x = Math.PI / 2 - 0.16;
+      ribbon.position.set(0, 0.355, -0.018);
+      headAccContainer.add(ribbon);
+
+      const bow = new THREE.Group();
+      bow.position.set(0.19, 0.36, 0.07);
+      bow.rotation.y = 0.75;
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), ribbonMat);
+      const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), ribbonMat);
+      l1.scale.set(1.3, 0.7, 0.5);
+      l1.position.set(-0.038, 0.01, 0);
+      l1.rotation.z = 0.35;
+      const l2 = l1.clone();
+      l2.position.x = 0.038;
+      l2.rotation.z = -0.35;
+      bow.add(knot, l1, l2);
+      headAccContainer.add(bow);
+    } else if (accId === 'coolSunglasses') {
+      const frameMat = makeMat(0x0f172a, { roughness: 0.25, metalness: 0.25 });
+      const lensMat = createSafePBRMaterial(THREE, {
+        color: 0x0284c7,
+        roughness: 0.06,
+        metalness: 0.35,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.88,
+      });
+      [-1, 1].forEach((side) => {
+        const frame = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.009, 8, 20), frameMat);
+        frame.position.set(side * 0.072, 0.214, 0.212);
+        frame.scale.set(1.06, 0.84, 1.0);
+        headAccContainer.add(frame);
+
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.054, 18), lensMat);
+        lens.position.set(side * 0.072, 0.214, 0.215);
+        lens.scale.set(1.04, 0.82, 1.0);
+        headAccContainer.add(lens);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.012, 0.20), frameMat);
+        arm.position.set(side * 0.132, 0.220, 0.118);
+        arm.rotation.y = side * -0.18;
+        headAccContainer.add(arm);
+      });
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.010, 0.012), frameMat);
+      bridge.position.set(0, 0.220, 0.216);
+      headAccContainer.add(bridge);
+    } else if (accId === 'rainbowVisor') {
+      const capMat = makeMat(0xec4899, { roughness: 0.56 });
+      const brimMat = makeMat(0xfbbf24, { roughness: 0.48 });
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.228, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        capMat
+      );
+      dome.position.set(0, 0.30, -0.02);
+      dome.rotation.x = -0.18;
+      dome.castShadow = true;
+      headAccContainer.add(dome);
+
+      const visor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.20, 0.215, 0.018, 20, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
+        brimMat
+      );
+      visor.position.set(0, 0.325, 0.095);
+      visor.rotation.x = 0.22;
+      visor.castShadow = true;
+      headAccContainer.add(visor);
+
+      const starBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), brassMat);
+      starBadge.position.set(0, 0.40, 0.175);
+      starBadge.scale.set(1.0, 1.0, 0.45);
+      headAccContainer.add(starBadge);
     }
   }
 
@@ -1143,7 +1486,11 @@ export function createKidAvatar(initialAppearance = {}) {
 
     skinMat.color.setHex(getHex(skinTone, SKIN_TONES, 0xdba174));
 
+    const outfitItem = findCatalogItem(outfit);
     const outfitHex = getHex(outfit, OUTFITS, 0x0d9488);
+    const outfitStyle = outfitItem?.style || 'winter';
+    const isWinter = outfitStyle === 'winter';
+
     coatMat.color.setHex(outfitHex);
     const accent = new THREE.Color(outfitHex).offsetHSL(0.03, 0.05, 0.12);
     coatAccentMat.color.copy(accent);
@@ -1156,6 +1503,31 @@ export function createKidAvatar(initialAppearance = {}) {
       coatMat.emissive.setHex(0x000000);
       coatMat.emissiveIntensity = 0;
       coatMat.roughness = 0.62;
+    }
+
+    // Update summer outfit materials & shimmer
+    summerFabricMat.color.setHex(outfitHex);
+    if (outfit === 'rainbowSundress') {
+      summerFabricMat.emissive.setHex(outfitHex);
+      summerFabricMat.emissiveIntensity = 0.14;
+    } else {
+      summerFabricMat.emissive.setHex(0x000000);
+      summerFabricMat.emissiveIntensity = 0;
+    }
+    summerShortsMat.color.setHex(outfitItem?.shortsHex ?? 0x2563eb);
+    summerTrimMat.color.setHex(outfitItem?.trimHex ?? 0xfef08a);
+    sneakerMat.color.setHex(outfitItem?.sneakerHex ?? 0xf8fafc);
+    sneakerTrimMat.color.setHex(outfitHex);
+
+    // Toggle winter vs summer torso, leg & arm geometry cleanly
+    winterTorsoGroup.visible = isWinter;
+    summerTeeGroup.visible = outfitStyle === 'summerTee';
+    summerDressGroup.visible = outfitStyle === 'summerDress';
+
+    const limbs = [legL, legR, armL, armR];
+    for (let i = 0; i < limbs.length; i++) {
+      for (const m of limbs[i].winterParts) m.visible = isWinter;
+      for (const m of limbs[i].summerParts) m.visible = !isWinter;
     }
 
     buildHair(hairStyle || 'braids', hairColor || 'midnight');

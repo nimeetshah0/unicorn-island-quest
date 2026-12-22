@@ -67,7 +67,14 @@ function getFocusKey(target, fieldKey, itemId) {
     if (fieldKey === 'skinTone' || fieldKey === 'hairStyle' || fieldKey === 'hairColor') return 'avatar_head';
     if (fieldKey === 'accessory') {
       if (itemId === 'crystalCape' || itemId === 'fairyWings') return 'avatar_back';
-      if (itemId === 'knitBeanie' || itemId === 'starlightCrown' || itemId === 'flowerGarland') return 'avatar_head';
+      if (
+        itemId === 'knitBeanie' ||
+        itemId === 'starlightCrown' ||
+        itemId === 'flowerGarland' ||
+        itemId === 'strawSunHat' ||
+        itemId === 'coolSunglasses' ||
+        itemId === 'rainbowVisor'
+      ) return 'avatar_head';
     }
     return 'avatar_overview';
   }

@@ -39,6 +39,10 @@ export const OUTFITS = [
   { id: 'academyStarlight', name: 'Academy Starlight', category: 'outfit', color: '#7c3aed', hex: 0x7c3aed, emoji: '🎓', unlockedByDefault: false, unlockCost: 25, questSubject: 'word', desc: 'Official Unicorn Academy violet crest coat.' },
   { id: 'crystalRoyal', name: 'Crystal Royal', category: 'outfit', color: '#38bdf8', hex: 0x38bdf8, emoji: '💎', unlockedByDefault: false, unlockCost: 30, questSubject: 'science', desc: 'Glittering ice-palace tunic with silver trim.' },
   { id: 'auroraCloak', name: 'Aurora Cloak', category: 'outfit', color: '#10b981', hex: 0x10b981, emoji: '🌌', unlockedByDefault: false, unlockCost: 40, questSubject: 'world', desc: 'Shimmering Northern Lights rider cloak.' },
+  { id: 'sunshineTee', name: 'Sunshine Explorer Tee', category: 'outfit', color: '#f59e0b', hex: 0xf59e0b, style: 'summerTee', shortsHex: 0x2563eb, trimHex: 0xfef08a, sneakerHex: 0xf8fafc, emoji: '☀️', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Golden summer t-shirt, denim adventure shorts & sneakers.' },
+  { id: 'meadowSundress', name: 'Daisy Sundress', category: 'outfit', color: '#f472b6', hex: 0xf472b6, style: 'summerDress', shortsHex: 0xfbcfe8, trimHex: 0xfef08a, sneakerHex: 0xfef3c7, emoji: '🌼', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Breezy coral-pink twirly sundress with a sunny ribbon sash.' },
+  { id: 'pacificBreezeTee', name: 'Pacific Breeze Set', category: 'outfit', color: '#06b6d4', hex: 0x06b6d4, style: 'summerTee', shortsHex: 0x0f766e, trimHex: 0xfde68a, sneakerHex: 0xe0f2fe, emoji: '🌊', unlockedByDefault: false, unlockCost: 16, questSubject: 'artsPhe', desc: 'Bright ocean-aqua summer camp tee & trail shorts.' },
+  { id: 'rainbowSundress', name: 'Rainbow Meadow Dress', category: 'outfit', color: '#a855f7', hex: 0xa855f7, style: 'summerDress', shortsHex: 0xddd6fe, trimHex: 0x38bdf8, sneakerHex: 0xfdf4ff, emoji: '🌈', unlockedByDefault: false, unlockCost: 24, questSubject: 'math', desc: 'Flowing violet summer festival sundress with sky-blue sash.' },
 ];
 
 export const AVATAR_ACCESSORIES = [
@@ -48,6 +52,9 @@ export const AVATAR_ACCESSORIES = [
   { id: 'crystalCape', name: 'Crystal Cape', category: 'avatarAccessory', color: '#67e8f9', hex: 0x67e8f9, emoji: '🧊', unlockedByDefault: false, unlockCost: 30, questSubject: 'science', desc: 'Translucent shimmering glacier cape.' },
   { id: 'fairyWings', name: 'Fairy Wings', category: 'avatarAccessory', color: '#f0abfc', hex: 0xf0abfc, emoji: '🧚', unlockedByDefault: false, unlockCost: 40, questSubject: 'word', desc: 'Iridescent sparkle wings that flutter.' },
   { id: 'flowerGarland', name: 'Meadow Garland', category: 'avatarAccessory', color: '#4ade80', hex: 0x4ade80, emoji: '🌺', unlockedByDefault: false, unlockCost: 20, questSubject: 'world', desc: 'Woven wildflower crown from Sunbeam Meadow.' },
+  { id: 'strawSunHat', name: 'Sunny Straw Hat', category: 'avatarAccessory', color: '#facc15', hex: 0xfacc15, emoji: '👒', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Wide-brimmed golden straw sun hat with a coral ribbon bow.' },
+  { id: 'coolSunglasses', name: 'Starlight Shades', category: 'avatarAccessory', color: '#0ea5e9', hex: 0x0ea5e9, emoji: '🕶️', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Glossy ocean-blue summer sunglasses.' },
+  { id: 'rainbowVisor', name: 'Rainbow Sun Cap', category: 'avatarAccessory', color: '#ec4899', hex: 0xec4899, emoji: '🧢', unlockedByDefault: false, unlockCost: 18, questSubject: 'adst', desc: 'Sporty summer sun cap with a golden star crest.' },
 ];
 
 export const UNICORN_COATS = [

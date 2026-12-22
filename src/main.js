@@ -1436,6 +1436,26 @@ function bootstrap() {
     },
     onSeasonChange(season) {
       sceneManager.setSeason(season);
+      const currAv = gameState.getState().appearance?.avatar || {};
+      const winterStarterCoats = new Set(['cozyTeal', 'berryParka', 'alpineBlue']);
+      const summerStarterOutfits = new Set(['sunshineTee', 'meadowSundress']);
+      const patch = {};
+      if (season === 'sunny') {
+        if (winterStarterCoats.has(currAv.outfit)) patch.outfit = 'sunshineTee';
+        if (currAv.accessory === 'knitBeanie') patch.accessory = 'strawSunHat';
+        if (Object.keys(patch).length > 0) {
+          gameState.setAppearance('avatar', patch);
+          syncEntitiesFromState();
+        }
+        hud?.showToast('☀️ Sunny World is on! Try Summer Outfits, Straw Hat & Shades in 🎨 Style!');
+      } else {
+        if (summerStarterOutfits.has(currAv.outfit)) patch.outfit = 'cozyTeal';
+        if (currAv.accessory === 'strawSunHat') patch.accessory = 'knitBeanie';
+        if (Object.keys(patch).length > 0) {
+          gameState.setAppearance('avatar', patch);
+          syncEntitiesFromState();
+        }
+      }
     },
     onOpenAtlas(filter = 'all') {
       atlas.open(filter);
