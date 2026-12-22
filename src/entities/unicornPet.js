@@ -259,36 +259,26 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   bodyPivot.position.set(0, BODY_BASE_Y, 0);
   group.add(bodyPivot);
 
-  // Materials — soft velvet sheen PBR coat, gleaming metallic hooves, glossy eyes
-  const coatMat = new THREE.MeshPhysicalMaterial({
+  // Materials — luminous satin PBR coat, gleaming metallic hooves, glossy eyes
+  const coatMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
-    roughness: 0.44,
-    metalness: 0.03,
-    sheen: 0.65,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(0xffffff),
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.65,
+    roughness: 0.42,
+    metalness: 0.04,
+    envMapIntensity: 1.2,
   });
-  const hoofMat = new THREE.MeshPhysicalMaterial({
+  const hoofMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
-    metalness: 0.78,
-    roughness: 0.22,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.16,
+    metalness: 0.82,
+    roughness: 0.18,
+    envMapIntensity: 1.35,
   });
-  const innerEarMat = new THREE.MeshPhysicalMaterial({
+  const innerEarMat = new THREE.MeshStandardMaterial({
     color: 0xf9a8d4,
-    roughness: 0.74,
-    sheen: 0.5,
-    sheenRoughness: 0.7,
+    roughness: 0.72,
   });
-  const snoutMat = new THREE.MeshPhysicalMaterial({
+  const snoutMat = new THREE.MeshStandardMaterial({
     color: 0xfce7f3,
-    roughness: 0.58,
-    sheen: 0.62,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0xfff1f2),
+    roughness: 0.56,
   });
   const nostrilMat = new THREE.MeshStandardMaterial({
     color: 0x6b3a50,
@@ -741,15 +731,13 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     clearContainer(tailPivot);
 
     const palette = MANE_PALETTES[maneId] || MANE_PALETTES.rosePink;
-    const mats = palette.map((hex) => new THREE.MeshPhysicalMaterial({
+    const mats = palette.map((hex) => new THREE.MeshStandardMaterial({
       color: hex,
-      roughness: maneId === 'crystalSilver' ? 0.24 : 0.36,
-      metalness: maneId === 'crystalSilver' ? 0.38 : 0.06,
-      sheen: 0.85,
-      sheenRoughness: 0.42,
-      sheenColor: new THREE.Color(0xffffff),
+      roughness: maneId === 'crystalSilver' ? 0.22 : 0.36,
+      metalness: maneId === 'crystalSilver' ? 0.4 : 0.08,
       emissive: hex,
       emissiveIntensity: maneId === 'northernLights' || maneId === 'rainbowPrism' ? 0.2 : 0.05,
+      envMapIntensity: 1.2,
     }));
 
     // 10 silky tapered S-curve mane curls draping naturally along neck crest
@@ -827,9 +815,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       iridescenceIOR: 1.35,
       clearcoat: 1.0,
       clearcoatRoughness: 0.06,
-      transmission: isCrystal ? 0.55 : 0,
       transparent: isCrystal,
-      opacity: isCrystal ? 0.92 : 1,
+      opacity: isCrystal ? 0.86 : 1,
       emissive: hex,
       emissiveIntensity: isRainbow ? 0.28 : isHalo ? 0.36 : 0.14,
     });
@@ -860,11 +847,9 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     anklets.forEach((a) => { a.visible = accId === 'starlightAnklets'; });
 
     if (accId === 'cozyScarf') {
-      const scarfMat = new THREE.MeshPhysicalMaterial({
+      const scarfMat = new THREE.MeshStandardMaterial({
         color: 0xe11d48,
-        roughness: 0.88,
-        sheen: 0.8,
-        sheenRoughness: 0.8,
+        roughness: 0.86,
       });
       const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.88 });
       const loop = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.044, 12, 24), scarfMat);
@@ -885,15 +870,13 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       scarfTail.add(tail1, stripe, tail2);
       neckAccContainer.add(scarfTail);
     } else if (accId === 'pegasusWings') {
-      const wMat = new THREE.MeshPhysicalMaterial({
+      const wMat = new THREE.MeshStandardMaterial({
         color: 0xf8fafc,
         emissive: 0xbae6fd,
         emissiveIntensity: 0.14,
-        roughness: 0.3,
-        metalness: 0.08,
-        sheen: 0.9,
-        sheenRoughness: 0.45,
-        clearcoat: 0.45,
+        roughness: 0.28,
+        metalness: 0.12,
+        envMapIntensity: 1.25,
       });
       const primaryGeo = createFeatherGeometry(0.56, 0.115);
       const secondaryGeo = createFeatherGeometry(0.36, 0.095);
@@ -976,7 +959,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       headAccContainer.add(arc);
       const gem = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.032, 0),
-        new THREE.MeshPhysicalMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.45, clearcoat: 1 })
+        new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.48, roughness: 0.1, metalness: 0.28, envMapIntensity: 1.4 })
       );
       gem.position.set(0, 0.22, 0.135);
       headAccContainer.add(gem);

@@ -166,13 +166,10 @@ export function createKidAvatar(initialAppearance = {}) {
   group.add(bodyRoot);
 
   // Shared dynamic materials with soft Pixar sheen
-  const skinMat = new THREE.MeshPhysicalMaterial({
+  const skinMat = new THREE.MeshStandardMaterial({
     color: 0xdba174,
-    roughness: 0.52,
+    roughness: 0.56,
     metalness: 0.01,
-    sheen: 0.35,
-    sheenRoughness: 0.82,
-    sheenColor: new THREE.Color(0xffedd5),
   });
   const blushMat = new THREE.MeshStandardMaterial({
     color: 0xfb7185,
@@ -201,45 +198,33 @@ export function createKidAvatar(initialAppearance = {}) {
   const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const lashMat = makeMat(0x1f1926, { roughness: 0.5 });
   const lipMat = makeMat(0xb95368, { roughness: 0.48 });
-  const coatMat = new THREE.MeshPhysicalMaterial({
+  const coatMat = new THREE.MeshStandardMaterial({
     color: 0x0d9488,
     roughness: 0.62,
-    metalness: 0.02,
-    sheen: 0.48,
-    sheenRoughness: 0.68,
-    sheenColor: new THREE.Color(0xffffff),
+    metalness: 0.03,
   });
-  const coatAccentMat = new THREE.MeshPhysicalMaterial({
+  const coatAccentMat = new THREE.MeshStandardMaterial({
     color: 0x14b8a6,
     roughness: 0.58,
-    sheen: 0.4,
-    sheenRoughness: 0.72,
+    metalness: 0.03,
   });
-  const furMat = new THREE.MeshPhysicalMaterial({
+  const furMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
-    roughness: 0.94,
-    sheen: 0.92,
-    sheenRoughness: 0.85,
-    sheenColor: new THREE.Color(0xffffff),
+    roughness: 0.92,
   });
   const brassMat = makeMat(0xf4c95d, { roughness: 0.22, metalness: 0.86 });
   const pantsMat = makeMat(0x1e293b, { roughness: 0.84 });
-  const bootMat = new THREE.MeshPhysicalMaterial({
+  const bootMat = new THREE.MeshStandardMaterial({
     color: 0x5c3622,
-    roughness: 0.46,
-    metalness: 0.06,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.42,
+    roughness: 0.42,
+    metalness: 0.08,
   });
   const bootSoleMat = makeMat(0x1f1c24, { roughness: 0.92 });
   const laceMat = makeMat(0xe7d8c1, { roughness: 0.82 });
-  const hairBaseMat = new THREE.MeshPhysicalMaterial({
+  const hairBaseMat = new THREE.MeshStandardMaterial({
     color: 0x221f26,
-    roughness: 0.36,
-    metalness: 0.06,
-    sheen: 0.75,
-    sheenRoughness: 0.38,
-    sheenColor: new THREE.Color(0xffffff),
+    roughness: 0.38,
+    metalness: 0.08,
   });
   const eyebrowMat = makeMat(0x221f26, { roughness: 0.58 });
 
@@ -582,15 +567,12 @@ export function createKidAvatar(initialAppearance = {}) {
 
   function makeTipMaterial(isRainbow, tipIndex, baseHex) {
     const hex = isRainbow ? RAINBOW_HEXES[tipIndex % RAINBOW_HEXES.length] : baseHex;
-    return new THREE.MeshPhysicalMaterial({
+    return new THREE.MeshStandardMaterial({
       color: hex,
-      roughness: 0.34,
-      metalness: isRainbow ? 0.12 : 0.05,
-      sheen: 0.78,
-      sheenRoughness: 0.36,
-      sheenColor: new THREE.Color(0xffffff),
+      roughness: 0.36,
+      metalness: isRainbow ? 0.14 : 0.06,
       emissive: isRainbow ? hex : 0x000000,
-      emissiveIntensity: isRainbow ? 0.16 : 0,
+      emissiveIntensity: isRainbow ? 0.18 : 0,
     });
   }
 
@@ -608,31 +590,44 @@ export function createKidAvatar(initialAppearance = {}) {
 
     const baseMat = hairBaseMat.clone();
 
-    // Satin hair cap covering crown & nape
+    // High-hairline crown cap sitting cleanly above forehead & eyebrows
     const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.228, 26, 20, 0, Math.PI * 2, 0, Math.PI * 0.64),
+      new THREE.SphereGeometry(0.224, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.48),
       baseMat
     );
-    cap.position.y = 0.218;
-    cap.rotation.x = -0.22;
+    cap.position.set(0, 0.226, -0.018);
+    cap.rotation.x = -0.35;
     cap.castShadow = true;
     hairContainer.add(cap);
 
-    // Sculpted layered side-swept bangs using tapered TubeGeometry
-    for (let i = 0; i < 6; i++) {
-      const frac = i / 5 - 0.5;
-      const startX = frac * 0.16;
-      const sweep = 0.06 + (i % 2) * 0.02;
+    // Separate back nape shell (strictly behind ears so it can never cross the eyes)
+    const backCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.223, 20, 14, Math.PI * 0.96, Math.PI * 1.08, Math.PI * 0.24, Math.PI * 0.56),
+      baseMat
+    );
+    backCap.position.set(0, 0.212, -0.008);
+    backCap.castShadow = true;
+    hairContainer.add(backCap);
+
+    // High side-swept temple bangs parting above the forehead (never over brows or eyes)
+    const bangDefs = [
+      { side: -1, x0: -0.015, x1: -0.095, x2: -0.155, y0: 0.405, y1: 0.365, y2: 0.312, z0: 0.10, z1: 0.168, z2: 0.138 },
+      { side: -1, x0: -0.035, x1: -0.115, x2: -0.172, y0: 0.398, y1: 0.352, y2: 0.300, z0: 0.085, z1: 0.152, z2: 0.118 },
+      { side: 1, x0: 0.015, x1: 0.088, x2: 0.150, y0: 0.408, y1: 0.368, y2: 0.316, z0: 0.105, z1: 0.172, z2: 0.145 },
+      { side: 1, x0: 0.032, x1: 0.108, x2: 0.168, y0: 0.402, y1: 0.358, y2: 0.304, z0: 0.09, z1: 0.158, z2: 0.126 },
+      { side: 1, x0: 0.005, x1: 0.058, x2: 0.118, y0: 0.415, y1: 0.382, y2: 0.338, z0: 0.115, z1: 0.180, z2: 0.162 },
+    ];
+    bangDefs.forEach((b) => {
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(startX * 0.6, 0.39, 0.08),
-        new THREE.Vector3(startX + sweep * 0.35, 0.345, 0.185),
-        new THREE.Vector3(startX * 1.15 + sweep * 0.5, 0.275 + Math.abs(frac) * 0.02, 0.205 - Math.abs(frac) * 0.04),
+        new THREE.Vector3(b.x0, b.y0, b.z0),
+        new THREE.Vector3(b.x1, b.y1, b.z1),
+        new THREE.Vector3(b.x2, b.y2, b.z2),
       ]);
-      const geo = createTaperedTubeGeometry(curve, 12, 8, (u) => 0.029 * (1 - u * 0.65) + Math.sin(u * Math.PI) * 0.012);
+      const geo = createTaperedTubeGeometry(curve, 12, 8, (u) => 0.025 * (1 - u * 0.58) + Math.sin(u * Math.PI) * 0.010);
       const bang = new THREE.Mesh(geo, baseMat);
       bang.castShadow = true;
       hairContainer.add(bang);
-    }
+    });
 
     if (styleId === 'braids') {
       [-1, 1].forEach((side, sIdx) => {
@@ -741,7 +736,7 @@ export function createKidAvatar(initialAppearance = {}) {
       const count = 14;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
-        if (Math.sin(a) > 0.55) continue; // Keep face clear
+        if (Math.sin(a) > 0.30) continue; // Keep face & temples completely clear
         const r = 0.215;
         const pts = [];
         for (let k = 0; k <= 10; k++) {
@@ -789,30 +784,28 @@ export function createKidAvatar(initialAppearance = {}) {
     capeMesh = null;
 
     if (accId === 'knitBeanie') {
-      const beanieMat = new THREE.MeshPhysicalMaterial({
+      const beanieMat = new THREE.MeshStandardMaterial({
         color: 0xe11d48,
-        roughness: 0.92,
-        sheen: 0.8,
-        sheenRoughness: 0.82,
+        roughness: 0.9,
       });
       const brimMat = furMat;
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(0.242, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
         beanieMat
       );
-      dome.position.set(0, 0.275, -0.025);
+      dome.position.set(0, 0.29, -0.028);
       dome.rotation.x = -0.22;
       dome.castShadow = true;
       headAccContainer.add(dome);
 
       const brim = new THREE.Mesh(new THREE.TorusGeometry(0.222, 0.042, 12, 26), brimMat);
       brim.rotation.x = Math.PI / 2 - 0.2;
-      brim.position.set(0, 0.295, -0.01);
+      brim.position.set(0, 0.312, -0.014);
       brim.castShadow = true;
       headAccContainer.add(brim);
 
       const pom = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 12), brimMat);
-      pom.position.set(0, 0.515, -0.085);
+      pom.position.set(0, 0.53, -0.09);
       pom.castShadow = true;
       headAccContainer.add(pom);
     } else if (accId === 'starlightCrown') {

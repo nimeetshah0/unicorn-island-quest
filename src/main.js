@@ -50,6 +50,8 @@ function attachDialogFallback(dialogEl) {
 }
 
 function bootstrap() {
+  const tBootStart = performance.now();
+  const bootSplash = document.getElementById('boot-splash');
   const canvasHost = document.getElementById('game-canvas-host');
   const hudRoot = document.getElementById('hud-root');
   const onboardingRoot = document.getElementById('onboarding-root');
@@ -66,6 +68,7 @@ function bootstrap() {
 
   // 1. Initialize Three.js WebGL2 PBR Scene Manager
   const sceneManager = createSceneManager(canvasHost);
+  const sceneBuildMs = Math.round(performance.now() - tBootStart);
   const initialState = gameState.getState();
   sceneManager.setSkyMode(initialState.skyMode || 'day');
 
@@ -541,10 +544,31 @@ function bootstrap() {
     sceneManager.renderFrame(dt, elapsed, gameState.getState().unlockedBiomes);
   }
 
+  // Compile shaders & paint Frame 1 immediately before dismissing splash
+  const tFirstFrameStart = performance.now();
+  controller.update(0.016, 0);
+  unicorn.update(0.016, 0, {
+    playerPos: null,
+    playerYaw: 0,
+    isMoving: false,
+    isRiding: false,
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    activeApple: null,
+  });
+  sceneManager.renderFrame(0.016, 0, gameState.getState().unlockedBiomes);
+  const firstFrameMs = Math.round(performance.now() - tFirstFrameStart);
+  const totalBootMs = Math.round(performance.now() - tBootStart);
+
+  if (bootSplash) {
+    bootSplash.classList.add('is-hidden');
+    window.setTimeout(() => bootSplash.remove(), 300);
+  }
+
   requestAnimationFrame(animate);
 
   // Clean debug handle for smoke testing
   window.UnicornApp = {
+    bootMetrics: { sceneBuildMs, firstFrameMs, totalBootMs },
     sceneManager,
     controller,
     avatar,
@@ -560,4 +584,4 @@ function bootstrap() {
   };
 }
 
-bootstrap();
+requestAnimationFrame(() => bootstrap());

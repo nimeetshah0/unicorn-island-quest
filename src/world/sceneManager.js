@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createTerrainAndSky, getTerrainHeight } from './terrainAndSky.js';
 import { createBiomes } from './biomes.js';
 
@@ -15,8 +11,8 @@ const SUN_DIR = SUN_POSITION.clone().normalize();
  * and cool snow-covered mountain bounce below the equator.
  */
 function createAlpineEnvironmentTexture(renderer) {
-  const width = 256;
-  const height = 128;
+  const width = 128;
+  const height = 64;
   const supportsFloat = renderer.capabilities.isWebGL2
     && renderer.extensions.has('OES_texture_float_linear');
 
@@ -137,7 +133,7 @@ export function createSceneManager(hostEl) {
     powerPreference: 'high-performance',
     alpha: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -157,6 +153,8 @@ export function createSceneManager(hostEl) {
   pmremGenerator.compileEquirectangularShader();
   const rawEnvTex = createAlpineEnvironmentTexture(renderer);
   const envTex = pmremGenerator.fromEquirectangular(rawEnvTex).texture;
+  rawEnvTex.dispose();
+  pmremGenerator.dispose();
   scene.environment = envTex;
   scene.environmentIntensity = 0.78;
 
@@ -168,7 +166,7 @@ export function createSceneManager(hostEl) {
   const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
   sunLight.position.copy(SUN_POSITION);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(1536, 1536);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 160;
   sunLight.shadow.camera.left = -58;
@@ -252,25 +250,7 @@ export function createSceneManager(hostEl) {
     }
   }
 
-  // Safe optional postprocessing composer with subtle UnrealBloomPass
-  let composer = null;
-  let bloomPass = null;
-  try {
-    composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(scene, camera);
-    composer.addPass(renderPass);
-    bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.12, // calibrated subtle magical bloom on emissive crystals/windows only
-      0.45, // radius
-      1.15  // threshold > 1.0 so bright snow never blooms out!
-    );
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-  } catch {
-    composer = null;
-    bloomPass = null;
-  }
+  // Direct WebGL2 hardware-MSAA rendering (no postprocessing shader compile stall)
 
   // Sky mood & reduced-motion state
   let targetSkyFactor = 0.0; // 0 = day, 1 = twilight
@@ -320,10 +300,6 @@ export function createSceneManager(hostEl) {
     scene.environmentIntensity = 0.78 - currentSkyFactor * 0.42;
     cabinLight.intensity = 1.4 + currentSkyFactor * 2.4 + Math.sin(internalElapsed * 5.2) * 0.18;
 
-    if (bloomPass) {
-      bloomPass.strength = 0.12 + currentSkyFactor * 0.08;
-    }
-
     // Update sky dome, water ripples, rainbow arch
     terrain.update(internalElapsed, currentSkyFactor);
     biomes.update(internalElapsed, stepDt, unlockedBiomes);
@@ -360,14 +336,6 @@ export function createSceneManager(hostEl) {
       }
     }
 
-    if (composer) {
-      try {
-        composer.render();
-        return;
-      } catch {
-        composer = null;
-      }
-    }
     renderer.render(scene, camera);
   }
 
@@ -377,12 +345,6 @@ export function createSceneManager(hostEl) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    if (composer) {
-      composer.setSize(w, h);
-    }
-    if (bloomPass) {
-      bloomPass.resolution.set(w, h);
-    }
   }
 
   function dispose() {
@@ -394,12 +356,7 @@ export function createSceneManager(hostEl) {
     snowGeo.dispose();
     snowMat.dispose();
     softSprite.dispose();
-    rawEnvTex.dispose();
     envTex.dispose();
-    pmremGenerator.dispose();
-    if (composer && typeof composer.dispose === 'function') {
-      composer.dispose();
-    }
     renderer.dispose();
     if (renderer.domElement.parentNode) {
       renderer.domElement.parentNode.removeChild(renderer.domElement);

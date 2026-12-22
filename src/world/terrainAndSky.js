@@ -87,7 +87,7 @@ export function getTerrainHeight(x, z) {
  * with wind-sculpted sastrugi snow ripples and glittering diamond-dust flecks.
  */
 export function createSnowTextures() {
-  const size = 512;
+  const size = 256;
 
   // Albedo map: crisp sunlit alpine snow with soft cool-blue wind-ripple troughs
   const colorCanvas = document.createElement('canvas');
@@ -161,7 +161,7 @@ export function createSnowTextures() {
   rCtx.putImageData(roughImg, 0, 0);
 
   // Soft powder drift mottling
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 240; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const rx = 4 + Math.random() * 14;
@@ -174,7 +174,7 @@ export function createSnowTextures() {
   }
 
   // Glittering diamond-dust crystalline flecks (low roughness + bright albedo pinpoints)
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 450; i++) {
     const sx = Math.random() * size;
     const sy = Math.random() * size;
     const sz = Math.random() > 0.85 ? 2.0 : 1.3;
@@ -187,15 +187,15 @@ export function createSnowTextures() {
   const map = new THREE.CanvasTexture(colorCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(16, 16);
+  map.repeat.set(18, 18);
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(16, 16);
+  roughnessMap.repeat.set(18, 18);
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(16, 16);
+  bumpMap.repeat.set(18, 18);
 
   return { map, roughnessMap, bumpMap };
 }
@@ -204,7 +204,7 @@ export function createSnowTextures() {
  * Procedural warm BC cedar wood texture.
  */
 export function createWoodTexture() {
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -264,7 +264,7 @@ export function createWoodTexture() {
  * Procedural alpine granite cobblestone texture.
  */
 export function createStoneTexture() {
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -502,7 +502,7 @@ function buildCoastMountains() {
  */
 export function createTerrainAndSky(scene) {
   // 1. Sky Dome
-  const skyGeo = new THREE.SphereGeometry(260, 48, 32);
+  const skyGeo = new THREE.SphereGeometry(260, 32, 20);
   const skyMat = createSkyDomeMaterial('day');
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   skyDome.name = 'SkyDome';
@@ -510,7 +510,7 @@ export function createTerrainAndSky(scene) {
 
   // 2. Sculpted Island Terrain with PBR Snow + Vertex Colors
   const size = 132;
-  const segs = 132;
+  const segs = 84;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
@@ -591,7 +591,7 @@ export function createTerrainAndSky(scene) {
   scene.add(flagstonePaths);
 
   // 3. Coastal Inlet Water
-  const waterGeo = new THREE.PlaneGeometry(420, 420, 96, 96);
+  const waterGeo = new THREE.PlaneGeometry(420, 420, 48, 48);
   const waterMat = createWaterMaterial();
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.name = 'CoastalWater';

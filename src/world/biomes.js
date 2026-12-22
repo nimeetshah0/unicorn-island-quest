@@ -128,16 +128,15 @@ function buildQuestShrine(biome, stoneMat) {
   collar.castShadow = true;
   group.add(collar);
 
-  const crystalMat = new THREE.MeshPhysicalMaterial({
+  const crystalMat = new THREE.MeshStandardMaterial({
     color: biome.hex,
     emissive: biome.hex,
-    emissiveIntensity: 0.55,
-    roughness: 0.14,
-    metalness: 0.1,
-    clearcoat: 1.0,
-    transmission: 0.45,
+    emissiveIntensity: 0.58,
+    roughness: 0.08,
+    metalness: 0.18,
+    envMapIntensity: 1.5,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.84,
   });
   const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), crystalMat);
   crystal.position.y = 2.05;
@@ -169,7 +168,7 @@ function buildQuestShrine(biome, stoneMat) {
 }
 
 function createCedarBarkTexture() {
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -216,7 +215,7 @@ function createCedarBarkTexture() {
 }
 
 function createLodgeLogTexture() {
-  const size = 512;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -421,17 +420,13 @@ function buildCedarCabin(woodMat, stoneMat) {
   });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.84 });
   const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.64 });
-  const icicleMat = new THREE.MeshPhysicalMaterial({
+  const icicleMat = new THREE.MeshStandardMaterial({
     color: 0xe6f6ff,
-    roughness: 0.06,
-    metalness: 0.02,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    transmission: 0.68,
-    ior: 1.31,
-    thickness: 0.25,
+    roughness: 0.08,
+    metalness: 0.18,
+    envMapIntensity: 1.5,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.84,
   });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xd4a44a,
@@ -824,11 +819,11 @@ function buildUnicornStable(woodMat) {
 
   const troughWater = new THREE.Mesh(
     new THREE.PlaneGeometry(1.32, 0.46),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
-      roughness: 0.1,
-      metalness: 0.1,
-      clearcoat: 1.0,
+      roughness: 0.08,
+      metalness: 0.2,
+      envMapIntensity: 1.4,
     })
   );
   troughWater.rotation.x = -Math.PI / 2;
@@ -875,12 +870,13 @@ function buildCrystalFountain(stoneMat) {
 
   const pool = new THREE.Mesh(
     new THREE.CircleGeometry(1.92, 24),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x22d3ee,
       emissive: 0x0891b2,
       emissiveIntensity: 0.25,
       roughness: 0.08,
-      clearcoat: 1.0,
+      metalness: 0.18,
+      envMapIntensity: 1.4,
       transparent: true,
       opacity: 0.88,
     })
@@ -889,14 +885,15 @@ function buildCrystalFountain(stoneMat) {
   pool.position.y = 0.56;
   f.add(pool);
 
-  const spireMat = new THREE.MeshPhysicalMaterial({
+  const spireMat = new THREE.MeshStandardMaterial({
     color: 0xc084fc,
     emissive: 0x9333ea,
     emissiveIntensity: 0.65,
-    roughness: 0.12,
-    clearcoat: 1.0,
+    roughness: 0.1,
+    metalness: 0.18,
+    envMapIntensity: 1.4,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.9,
   });
   const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.58, 0), spireMat);
   spire.scale.set(0.7, 1.9, 0.7);
@@ -935,12 +932,13 @@ function buildWardrobeCrystal(stoneMat) {
 
   const mirror = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.56, 0),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xf472b6,
       emissive: 0xdb2777,
       emissiveIntensity: 0.52,
       roughness: 0.1,
-      clearcoat: 1.0,
+      metalness: 0.22,
+      envMapIntensity: 1.4,
     })
   );
   mirror.position.y = 1.5;
@@ -1218,12 +1216,13 @@ export function createBiomes(scene) {
   });
 
   // Translucent glacial blue ice crystal clusters
-  const iceMat = new THREE.MeshPhysicalMaterial({
+  const iceMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
     emissive: 0x0284c7,
     emissiveIntensity: 0.25,
-    roughness: 0.12,
-    clearcoat: 1.0,
+    roughness: 0.1,
+    metalness: 0.18,
+    envMapIntensity: 1.4,
     transparent: true,
     opacity: 0.78,
   });
@@ -1262,11 +1261,13 @@ export function createBiomes(scene) {
 
   const wfPool = new THREE.Mesh(
     new THREE.CircleGeometry(2.65, 24),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x06b6d4,
       emissive: 0x0891b2,
       emissiveIntensity: 0.3,
       roughness: 0.08,
+      metalness: 0.18,
+      envMapIntensity: 1.4,
       transparent: true,
       opacity: 0.85,
     })
@@ -1330,11 +1331,11 @@ export function createBiomes(scene) {
   const pvY = getTerrainHeight(pvX, pvZ);
   pavGroup.position.set(pvX, pvY, pvZ);
 
-  const pavColMat = new THREE.MeshPhysicalMaterial({
+  const pavColMat = new THREE.MeshStandardMaterial({
     color: 0xf9a8d4,
-    roughness: 0.18,
-    metalness: 0.15,
-    clearcoat: 1.0,
+    roughness: 0.16,
+    metalness: 0.2,
+    envMapIntensity: 1.35,
   });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -1616,10 +1617,11 @@ export function createBiomes(scene) {
     g.rotation.y = Math.atan2(dir.x, dir.z);
 
     // Gate pillars
-    const pilMat = new THREE.MeshPhysicalMaterial({
+    const pilMat = new THREE.MeshStandardMaterial({
       color: biome.hex,
-      roughness: 0.2,
-      clearcoat: 1.0,
+      roughness: 0.18,
+      metalness: 0.18,
+      envMapIntensity: 1.35,
     });
     for (const px of [-2.8, 2.8]) {
       const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 4.4, 8), pilMat);
@@ -1714,16 +1716,17 @@ export function createBiomes(scene) {
       gemLocations.push({ x: gx, z: gz, biomeId: b.id });
     }
   }
+  const gemMats = gemColors.map((hex) => new THREE.MeshStandardMaterial({
+    color: hex,
+    emissive: hex,
+    emissiveIntensity: 0.58,
+    roughness: 0.1,
+    metalness: 0.22,
+    envMapIntensity: 1.4,
+  }));
   gemLocations.forEach((loc, idx) => {
     const baseY = getTerrainHeight(loc.x, loc.z) + 1.05;
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: gemColors[idx % gemColors.length],
-      emissive: gemColors[idx % gemColors.length],
-      emissiveIntensity: 0.58,
-      roughness: 0.12,
-      clearcoat: 1.0,
-    });
-    const mesh = new THREE.Mesh(gemGeo, mat);
+    const mesh = new THREE.Mesh(gemGeo, gemMats[idx % gemMats.length]);
     mesh.position.set(loc.x, baseY, loc.z);
     group.add(mesh);
     const entry = {
