@@ -15,6 +15,7 @@ function createDefaultState() {
     tutorialComplete: false,
     gradeMode: 2,
     skyMode: 'day', // 'day' | 'sunset' | 'aurora'
+    worldSeason: 'winter', // 'winter' | 'sunny'
     muted: false,
     gems: 20,
     bondLevel: 1,
@@ -110,6 +111,7 @@ function mergeWithDefaults(parsed) {
     ...parsed,
     bondLevel: safeBondLevel,
     tutorialComplete: safeTutorialComplete,
+    worldSeason: parsed.worldSeason === 'sunny' ? 'sunny' : 'winter',
     stats: { ...def.stats, ...(parsed.stats || {}) },
     topicStats: { ...(parsed.topicStats || {}) },
     miniGames: {
@@ -484,6 +486,7 @@ export function setOption(key, val) {
     'tutorialComplete',
     'gradeMode',
     'skyMode',
+    'worldSeason',
     'muted',
   ]);
   if (!allowed.has(key)) return false;

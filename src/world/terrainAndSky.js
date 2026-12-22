@@ -627,6 +627,58 @@ export function createSnowTextures() {
   return { map, roughnessMap, bumpMap, normalMap };
 }
 
+export function createMeadowTextures() {
+  const size = 256;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+  ctx.fillStyle = '#dce8d0';
+  ctx.fillRect(0, 0, size, size);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+  rCtx.fillStyle = '#dadada';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Sun-dappled clover & grass mottling (neutral tint multiplied by vertexColors)
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const rx = 3 + Math.random() * 10;
+    const ry = 2 + Math.random() * 6;
+    const bright = Math.random() > 0.45;
+    ctx.fillStyle = bright ? 'rgba(242, 250, 224, 0.24)' : 'rgba(148, 184, 128, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const w = 1 + Math.random() * 1.6;
+    const h = 4 + Math.random() * 6;
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(232, 248, 198, 0.28)' : 'rgba(116, 158, 96, 0.25)';
+    ctx.fillRect(x, y, w, h);
+    const rv = 195 + Math.floor(Math.random() * 48);
+    rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rCtx.fillRect(x, y, w + 1, h);
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(34, 34);
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(34, 34);
+
+  return { map, roughnessMap };
+}
+
 /**
  * Procedural warm BC cedar wood texture.
  */
@@ -1084,6 +1136,7 @@ export function createTerrainAndSky(scene) {
   const normAttr = terrainGeo.attributes.normal;
 
   const colors = new Float32Array(posAttr.count * 3);
+  const sunnyColors = new Float32Array(posAttr.count * 3);
   const cSnow = new THREE.Color(0xdbe8f5);
   const cRockDark = new THREE.Color(0x435061);
   const cRockLight = new THREE.Color(0x5e6e82);
@@ -1099,6 +1152,22 @@ export function createTerrainAndSky(scene) {
   const cTemp = new THREE.Color();
   const cRockTmp = new THREE.Color();
 
+  // Sunny summer BC meadow palette
+  const sGrassBase = new THREE.Color(0x66b84c);
+  const sGrassClover = new THREE.Color(0x7ec959);
+  const sMeadow = new THREE.Color(0xb8d955);
+  const sWoods = new THREE.Color(0x469648);
+  const sGlacier = new THREE.Color(0x8ec8e8);
+  const sSummit = new THREE.Color(0x89b86c);
+  const sTinker = new THREE.Color(0xa9c462);
+  const sGlade = new THREE.Color(0x5cc474);
+  const sRockDark = new THREE.Color(0x535e6b);
+  const sRockLight = new THREE.Color(0x707d8c);
+  const sPath = new THREE.Color(0xd2b484);
+  const sPathEdge = new THREE.Color(0xc6a97a);
+  const sShore = new THREE.Color(0xe6d2a4);
+  const sTemp = new THREE.Color();
+
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
     const y = posAttr.getY(i);
@@ -1106,6 +1175,8 @@ export function createTerrainAndSky(scene) {
     const slopeY = Math.max(0, normAttr.getY(i));
 
     cTemp.copy(cSnow);
+    const grassMix = 0.5 + 0.5 * Math.sin(x * 0.08 + z * 0.07);
+    sTemp.copy(sGrassBase).lerp(sGrassClover, grassMix * 0.65);
 
     // Subtle biome tinting on each valley clearing
     for (let b = 0; b < BIOMES.length; b++) {
@@ -1113,12 +1184,12 @@ export function createTerrainAndSky(scene) {
       const d = Math.hypot(x - biome.x, z - biome.z);
       if (d < 20) {
         const w = (1 - smoothstep(6, 20, d)) * 0.56;
-        if (biome.id === 'meadow') cTemp.lerp(cMeadow, w);
-        else if (biome.id === 'woods') cTemp.lerp(cWoods, w);
-        else if (biome.id === 'glacier') cTemp.lerp(cGlacier, w * 1.15);
-        else if (biome.id === 'summit') cTemp.lerp(cSummit, w);
-        else if (biome.id === 'tinker') cTemp.lerp(cTinker, w);
-        else if (biome.id === 'glade') cTemp.lerp(cGlade, w);
+        if (biome.id === 'meadow') { cTemp.lerp(cMeadow, w); sTemp.lerp(sMeadow, w * 0.85); }
+        else if (biome.id === 'woods') { cTemp.lerp(cWoods, w); sTemp.lerp(sWoods, w * 0.9); }
+        else if (biome.id === 'glacier') { cTemp.lerp(cGlacier, w * 1.15); sTemp.lerp(sGlacier, w * 0.72); }
+        else if (biome.id === 'summit') { cTemp.lerp(cSummit, w); sTemp.lerp(sSummit, w * 0.8); }
+        else if (biome.id === 'tinker') { cTemp.lerp(cTinker, w); sTemp.lerp(sTinker, w * 0.78); }
+        else if (biome.id === 'glade') { cTemp.lerp(cGlade, w); sTemp.lerp(sGlade, w * 0.85); }
       }
     }
 
@@ -1128,12 +1199,18 @@ export function createTerrainAndSky(scene) {
       const rockNoise = 0.5 + 0.5 * Math.sin(x * 0.19 + z * 0.17 + y * 0.35);
       cRockTmp.copy(cRockDark).lerp(cRockLight, rockNoise);
       cTemp.lerp(cRockTmp, rockMask * 0.92);
+      cRockTmp.copy(sRockDark).lerp(sRockLight, rockNoise);
+      sTemp.lerp(cRockTmp, rockMask * 0.9);
     }
 
     // High-altitude snowpack clings back onto gentler summit ridges
     if (y > 10.5 && slopeY > 0.72) {
       const cap = smoothstep(10.5, 16.5, y) * smoothstep(0.72, 0.88, slopeY);
       cTemp.lerp(cSnow, cap * 0.82);
+    }
+    if (y > 14.5 && slopeY > 0.74) {
+      const cap = smoothstep(14.5, 19.5, y) * smoothstep(0.74, 0.9, slopeY);
+      sTemp.lerp(cSnow, cap * 0.78);
     }
 
     // Warm packed-earth & snow-dusted gravel along carved mountain/valley trails
@@ -1143,6 +1220,8 @@ export function createTerrainAndSky(scene) {
       const coreW = (1 - smoothstep(1.2, 2.8, trail.dist)) * 0.68;
       cTemp.lerp(cPathEdge, edgeW);
       cTemp.lerp(cPath, coreW);
+      sTemp.lerp(sPathEdge, edgeW * 0.85);
+      sTemp.lerp(sPath, coreW * 0.88);
     }
 
     // Sandy pebble coastline near water level
@@ -1150,19 +1229,29 @@ export function createTerrainAndSky(scene) {
       const w = smoothstep(0.55, -1.2, y);
       cTemp.lerp(cShore, w * 0.92);
     }
+    if (y < 0.65) {
+      const w = smoothstep(0.65, -1.0, y);
+      sTemp.lerp(sShore, w * 0.92);
+    }
 
     colors[i * 3] = cTemp.r;
     colors[i * 3 + 1] = cTemp.g;
     colors[i * 3 + 2] = cTemp.b;
+    sunnyColors[i * 3] = sTemp.r;
+    sunnyColors[i * 3 + 1] = sTemp.g;
+    sunnyColors[i * 3 + 2] = sTemp.b;
   }
 
-  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const winterColorAttr = new THREE.BufferAttribute(colors, 3);
+  const sunnyColorAttr = new THREE.BufferAttribute(sunnyColors, 3);
+  terrainGeo.setAttribute('color', winterColorAttr);
 
   const snowTex = createSnowTextures();
   snowTex.map.repeat.set(34, 34);
   snowTex.roughnessMap.repeat.set(34, 34);
   snowTex.bumpMap.repeat.set(34, 34);
   snowTex.normalMap.repeat.set(34, 34);
+  const meadowTex = createMeadowTextures();
   const terrainMat = new THREE.MeshStandardMaterial({
     map: snowTex.map,
     roughnessMap: snowTex.roughnessMap,
@@ -1172,6 +1261,16 @@ export function createTerrainAndSky(scene) {
     roughness: 0.58,
     metalness: 0.03,
   });
+
+  function setSeason(season) {
+    const isSunny = season === 'sunny';
+    terrainGeo.setAttribute('color', isSunny ? sunnyColorAttr : winterColorAttr);
+    terrainMat.map = isSunny ? meadowTex.map : snowTex.map;
+    terrainMat.roughnessMap = isSunny ? meadowTex.roughnessMap : snowTex.roughnessMap;
+    terrainMat.roughness = isSunny ? 0.86 : 0.58;
+    terrainMat.normalScale.setScalar(isSunny ? 0.32 : 0.75);
+    terrainMat.needsUpdate = true;
+  }
 
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.name = 'IslandTerrain';
@@ -1238,9 +1337,13 @@ export function createTerrainAndSky(scene) {
   scene.add(shoreFoamMesh);
 
   const waterDayCol = new THREE.Color(0x073850);
+  const waterSunnyCol = new THREE.Color(0x0c7ea3);
   const waterTwCol = new THREE.Color(0x071a34);
   const sunDayCol = new THREE.Color(0xfff0cc);
+  const sunSunnyCol = new THREE.Color(0xfff6d4);
   const sunTwCol = new THREE.Color(0xa6cbff);
+  const tmpWaterDay = new THREE.Color();
+  const tmpSunDay = new THREE.Color();
 
   // 4. Distant BC Coast Mountain Ridge Backdrop
   const mountains = buildCoastMountains();
@@ -1285,13 +1388,18 @@ export function createTerrainAndSky(scene) {
   rainbowMesh.name = 'SkyRainbowArch';
   scene.add(rainbowMesh);
 
-  function update(elapsed, skyFactor = 0) {
+  function update(elapsed, skyFactor = 0, sunnyFactor = 0) {
     skyMat.uniforms.uTime.value = elapsed;
     skyMat.uniforms.uSkyFactor.value = skyFactor;
+    if (skyMat.uniforms.uSunnyFactor) {
+      skyMat.uniforms.uSunnyFactor.value = sunnyFactor;
+    }
 
+    tmpWaterDay.lerpColors(waterDayCol, waterSunnyCol, sunnyFactor);
+    tmpSunDay.lerpColors(sunDayCol, sunSunnyCol, sunnyFactor);
     waterMesh.material.uniforms.time.value = elapsed * 0.45;
-    waterMesh.material.uniforms.waterColor.value.lerpColors(waterDayCol, waterTwCol, skyFactor);
-    waterMesh.material.uniforms.sunColor.value.lerpColors(sunDayCol, sunTwCol, skyFactor);
+    waterMesh.material.uniforms.waterColor.value.lerpColors(tmpWaterDay, waterTwCol, skyFactor);
+    waterMesh.material.uniforms.sunColor.value.lerpColors(tmpSunDay, sunTwCol, skyFactor);
     if (waterMesh.material.uniforms.uSkyFactor) {
       waterMesh.material.uniforms.uSkyFactor.value = skyFactor;
     }
@@ -1304,5 +1412,5 @@ export function createTerrainAndSky(scene) {
     rainbowMat.uniforms.uOpacity.value = 0.28 + 0.06 * Math.sin(elapsed * 0.4);
   }
 
-  return { terrainMesh, waterMesh, skyDome, rainbowMesh, update };
+  return { terrainMesh, waterMesh, skyDome, rainbowMesh, setSeason, update };
 }

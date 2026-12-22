@@ -115,6 +115,32 @@ export function initParentCorner(dialogEl, callbacks = {}) {
       skyRow.appendChild(btn);
     }
 
+    const seasonRow = el('div', { className: 'hud-pill-row', role: 'group', 'aria-label': 'World season' });
+    const seasons = [
+      { id: 'winter', label: '❄️ Winter Wonderland' },
+      { id: 'sunny', label: '☀️ Sunny World' },
+    ];
+    for (const season of seasons) {
+      const active = (state.worldSeason || 'winter') === season.id;
+      const btn = el('button', {
+        type: 'button',
+        className: 'tab-btn',
+        'aria-selected': String(active),
+        text: season.label,
+      });
+      btn.addEventListener('click', () => {
+        playSound('tap');
+        setOption('worldSeason', season.id);
+        if (season.id === 'sunny' && (state.skyMode || 'day') !== 'day') {
+          setOption('skyMode', 'day');
+          callbacks.onSkyChange?.('day');
+        }
+        callbacks.onSeasonChange?.(season.id);
+        render();
+      });
+      seasonRow.appendChild(btn);
+    }
+
     const replayBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-sm',
@@ -156,6 +182,10 @@ export function initParentCorner(dialogEl, callbacks = {}) {
       el('div', { style: { display: 'grid', gap: '4px' } }, [
         el('span', { style: { fontWeight: '700', fontSize: '0.88rem', color: 'var(--ink-muted)' }, text: 'Island Sky' }),
         skyRow,
+      ]),
+      el('div', { style: { display: 'grid', gap: '4px' } }, [
+        el('span', { style: { fontWeight: '700', fontSize: '0.88rem', color: 'var(--ink-muted)' }, text: 'World Season' }),
+        seasonRow,
       ]),
       el('div', { className: 'hud-pill-row' }, [replayBtn, replayTutBtn, resetBtn]),
     ]);

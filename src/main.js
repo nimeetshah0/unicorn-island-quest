@@ -92,6 +92,7 @@ function bootstrap() {
   const sceneBuildMs = Math.round(performance.now() - tBootStart);
   const initialState = gameState.getState();
   sceneManager.setSkyMode(initialState.skyMode || 'day');
+  sceneManager.setSeason(initialState.worldSeason || 'winter');
 
   // Sync already-unlocked gates immediately on load
   for (const biome of BIOMES) {
@@ -1046,6 +1047,7 @@ function bootstrap() {
       touchControls?.setRiding(false);
       touchControls?.setGlideHint(false);
       sceneManager.setSkyMode('day');
+      sceneManager.setSeason('winter');
       syncEntitiesFromState();
       confirmResetDialog.close();
       parent?.close();
@@ -1432,6 +1434,9 @@ function bootstrap() {
     onSkyChange(skyId) {
       sceneManager.setSkyMode(skyId);
     },
+    onSeasonChange(season) {
+      sceneManager.setSeason(season);
+    },
     onOpenAtlas(filter = 'all') {
       atlas.open(filter);
       updateInputState();
@@ -1499,6 +1504,9 @@ function bootstrap() {
   gameState.subscribe((state, reason) => {
     if (reason === 'option:skyMode') {
       sceneManager.setSkyMode(state.skyMode);
+    }
+    if (reason === 'option:worldSeason') {
+      sceneManager.setSeason(state.worldSeason);
     }
     if (hud && !hudRoot.hidden && reason !== 'care-decay') {
       hud.render();

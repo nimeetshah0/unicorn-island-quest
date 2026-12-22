@@ -268,25 +268,46 @@ export function createSceneManager(hostEl) {
 
   // Direct WebGL2 hardware-MSAA rendering (no postprocessing shader compile stall)
 
-  // Sky mood & reduced-motion state
+  // Sky mood, world season & reduced-motion state
   let targetSkyFactor = 0.0; // 0 = day, 1 = twilight
   let currentSkyFactor = 0.0;
+  let targetSunnyFactor = 0.0; // 0 = winter, 1 = sunny summer
+  let currentSunnyFactor = 0.0;
   let motionPaused = false;
   let internalElapsed = 0;
 
   const dayFogColor = new THREE.Color(0xa4cceb);
+  const sunnyFogColor = new THREE.Color(0xbbe4fa);
   const twFogColor = new THREE.Color(0x161b3a);
   const daySunColor = new THREE.Color(0xfff1d6);
+  const sunnySunColor = new THREE.Color(0xfff6dc);
   const twSunColor = new THREE.Color(0xb8d4ff);
   const dayRimColor = new THREE.Color(0x8cc0ff);
+  const sunnyRimColor = new THREE.Color(0xdcf0ff);
   const twRimColor = new THREE.Color(0x50e3c2);
   const dayHemiSky = new THREE.Color(0xaad4ff);
+  const sunnyHemiSky = new THREE.Color(0x9ad8ff);
   const twHemiSky = new THREE.Color(0x4b4c9e);
   const dayHemiGround = new THREE.Color(0x6b8fb8);
+  const sunnyHemiGround = new THREE.Color(0x78b05c);
   const twHemiGround = new THREE.Color(0x141836);
+  const winterParticleColor = new THREE.Color(0xffffff);
+  const sunnyParticleColor = new THREE.Color(0xfff2a6);
+  const tmpDayFog = new THREE.Color();
+  const tmpDaySun = new THREE.Color();
+  const tmpDayRim = new THREE.Color();
+  const tmpDayHemiSky = new THREE.Color();
+  const tmpDayHemiGround = new THREE.Color();
 
   function setSkyMode(mode) {
     targetSkyFactor = mode === 'twilight' || mode === 'aurora' || mode === 'sunset' ? 1.0 : 0.0;
+  }
+
+  function setSeason(season) {
+    const isSunny = season === 'sunny';
+    targetSunnyFactor = isSunny ? 1.0 : 0.0;
+    terrain.setSeason?.(isSunny ? 'sunny' : 'winter');
+    biomes.setSeason?.(isSunny ? 'sunny' : 'winter');
   }
 
   function setMotionPaused(paused) {
@@ -309,38 +330,59 @@ export function createSceneManager(hostEl) {
       sunLight.position.set(fx + SUN_POSITION.x, fy + SUN_POSITION.y, fz + SUN_POSITION.z);
     }
 
-    // Smoothly interpolate skyFactor
+    // Smoothly interpolate skyFactor & sunnyFactor
     currentSkyFactor += (targetSkyFactor - currentSkyFactor) * Math.min(1, safeDt * 2.2);
+    currentSunnyFactor += (targetSunnyFactor - currentSunnyFactor) * Math.min(1, safeDt * 3.0);
+
+    // Blend winter day <-> sunny summer day, then toward twilight
+    tmpDayFog.lerpColors(dayFogColor, sunnyFogColor, currentSunnyFactor);
+    tmpDaySun.lerpColors(daySunColor, sunnySunColor, currentSunnyFactor);
+    tmpDayRim.lerpColors(dayRimColor, sunnyRimColor, currentSunnyFactor);
+    tmpDayHemiSky.lerpColors(dayHemiSky, sunnyHemiSky, currentSunnyFactor);
+    tmpDayHemiGround.lerpColors(dayHemiGround, sunnyHemiGround, currentSunnyFactor);
+
+    const dayFogDensity = 0.0014 + (0.00095 - 0.0014) * currentSunnyFactor;
+    const daySunIntensity = 2.35 + (2.65 - 2.35) * currentSunnyFactor;
+    const dayHemiIntensity = 0.62 + (0.76 - 0.62) * currentSunnyFactor;
 
     // Sync lighting & fog smoothly
-    scene.fog.color.lerpColors(dayFogColor, twFogColor, currentSkyFactor);
-    scene.fog.density = 0.0014 + currentSkyFactor * 0.0014;
-    sunLight.color.lerpColors(daySunColor, twSunColor, currentSkyFactor);
-    sunLight.intensity = 2.35 - currentSkyFactor * 1.45;
-    rimLight.color.lerpColors(dayRimColor, twRimColor, currentSkyFactor);
+    scene.fog.color.lerpColors(tmpDayFog, twFogColor, currentSkyFactor);
+    scene.fog.density = dayFogDensity + currentSkyFactor * (0.0028 - dayFogDensity);
+    sunLight.color.lerpColors(tmpDaySun, twSunColor, currentSkyFactor);
+    sunLight.intensity = daySunIntensity + currentSkyFactor * (0.90 - daySunIntensity);
+    rimLight.color.lerpColors(tmpDayRim, twRimColor, currentSkyFactor);
     rimLight.intensity = 0.55 - currentSkyFactor * 0.1;
-    hemiLight.color.lerpColors(dayHemiSky, twHemiSky, currentSkyFactor);
-    hemiLight.groundColor.lerpColors(dayHemiGround, twHemiGround, currentSkyFactor);
-    hemiLight.intensity = 0.62 - currentSkyFactor * 0.24;
+    hemiLight.color.lerpColors(tmpDayHemiSky, twHemiSky, currentSkyFactor);
+    hemiLight.groundColor.lerpColors(tmpDayHemiGround, twHemiGround, currentSkyFactor);
+    hemiLight.intensity = dayHemiIntensity + currentSkyFactor * (0.38 - dayHemiIntensity);
     scene.environmentIntensity = 0.82 - currentSkyFactor * 0.44;
     cabinLight.intensity = 1.4 + currentSkyFactor * 2.4 + Math.sin(internalElapsed * 5.2) * 0.18;
 
     // Update sky dome, water ripples, rainbow arch
-    terrain.update(internalElapsed, currentSkyFactor);
+    terrain.update(internalElapsed, currentSkyFactor, currentSunnyFactor);
     biomes.update(internalElapsed, stepDt, unlockedBiomes, currentSkyFactor);
 
-    // Update drifting snowfall (keeps particles centered around player focus)
+    // Update drifting snowfall (winter) or floating sunlit golden meadow motes (sunny)
+    snowMat.color.lerpColors(winterParticleColor, sunnyParticleColor, currentSunnyFactor);
+    snowMat.opacity = 0.72 + (0.52 - 0.72) * currentSunnyFactor;
     if (!motionPaused) {
       const cx = focusPos?.x ?? 0;
       const cy = focusPos?.y ?? 2;
       const cz = focusPos?.z ?? 0;
+      const isSunnyDrift = currentSunnyFactor > 0.5;
       const attr = snowGeo.attributes.position;
       for (let i = 0; i < snowCount; i++) {
-        let x = attr.getX(i) + Math.sin(internalElapsed * 0.6 + i) * 0.45 * stepDt;
-        let y = attr.getY(i) - snowSpeeds[i] * stepDt;
+        const driftX = isSunnyDrift
+          ? Math.sin(internalElapsed * 0.9 + i * 1.3) * 0.75 * stepDt
+          : Math.sin(internalElapsed * 0.6 + i) * 0.45 * stepDt;
+        const driftY = isSunnyDrift
+          ? 0.25 * snowSpeeds[i] * stepDt
+          : -snowSpeeds[i] * stepDt;
+        let x = attr.getX(i) + driftX;
+        let y = attr.getY(i) + driftY;
         let z = attr.getZ(i);
-        if (y < cy - 2 || Math.abs(x - cx) > 54 || Math.abs(z - cz) > 54) {
-          y = cy + 20 + Math.random() * 8;
+        if (y < cy - 2 || y > cy + 26 || Math.abs(x - cx) > 54 || Math.abs(z - cz) > 54) {
+          y = isSunnyDrift ? cy + Math.random() * 6 : cy + 20 + Math.random() * 8;
           x = cx + (Math.random() - 0.5) * 96;
           z = cz + (Math.random() - 0.5) * 96;
         }
@@ -405,6 +447,7 @@ export function createSceneManager(hostEl) {
     biomes,
     getTerrainHeight,
     setSkyMode,
+    setSeason,
     setMotionPaused,
     spawnBurst,
     renderFrame,

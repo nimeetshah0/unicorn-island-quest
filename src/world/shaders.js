@@ -18,6 +18,7 @@ export function createSkyDomeMaterial(skyMode = 'day') {
     uniforms: {
       uTime: { value: 0 },
       uSkyFactor: { value: initialFactor },
+      uSunnyFactor: { value: 0 },
       uSunDir: { value: new THREE.Vector3(44, 28, 42).normalize() },
     },
     vertexShader: /* glsl */ `
@@ -31,6 +32,7 @@ export function createSkyDomeMaterial(skyMode = 'day') {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSkyFactor;
+      uniform float uSunnyFactor;
       uniform vec3 uSunDir;
       varying vec3 vWorldDir;
 
@@ -68,10 +70,16 @@ export function createSkyDomeMaterial(skyMode = 'day') {
         float h = clamp(dir.y, 0.0, 1.0);
         float horizonMask = pow(1.0 - smoothstep(0.0, 0.42, h), 1.65);
 
-        // Rich Rayleigh/Mie Alpine Day sky palette
-        vec3 dayZenith  = vec3(0.110, 0.341, 0.620); // #1c579e deep cobalt
-        vec3 dayMid     = vec3(0.408, 0.698, 0.910); // #68b2e8 crisp alpine blue
-        vec3 dayHorizon = vec3(1.000, 0.922, 0.816); // #ffebd0 warm sunlit horizon
+        // Rich Rayleigh/Mie Alpine Day sky palette, warmed & brightened in Sunny World
+        vec3 winterZenith  = vec3(0.110, 0.341, 0.620); // #1c579e deep cobalt
+        vec3 winterMid     = vec3(0.408, 0.698, 0.910); // #68b2e8 crisp alpine blue
+        vec3 winterHorizon = vec3(1.000, 0.922, 0.816); // #ffebd0 warm sunlit horizon
+        vec3 sunnyZenith   = vec3(0.080, 0.440, 0.800);
+        vec3 sunnyMid      = vec3(0.380, 0.780, 0.980);
+        vec3 sunnyHorizon  = vec3(1.000, 0.960, 0.840);
+        vec3 dayZenith  = mix(winterZenith, sunnyZenith, uSunnyFactor);
+        vec3 dayMid     = mix(winterMid, sunnyMid, uSunnyFactor);
+        vec3 dayHorizon = mix(winterHorizon, sunnyHorizon, uSunnyFactor);
         vec3 daySky = mix(dayMid, dayZenith, smoothstep(0.06, 0.78, h));
         daySky = mix(daySky, dayHorizon, horizonMask * 0.90);
 
@@ -97,7 +105,7 @@ export function createSkyDomeMaterial(skyMode = 'day') {
         float mieGlow = pow(sunDot, 5.0) * 0.26 * (0.4 + 0.6 * horizonMask);
         float sunHalo = pow(sunDot, 16.0) * 0.36 + pow(sunDot, 96.0) * 0.55;
         float sunDisc = smoothstep(0.9968, 0.9988, sunDot);
-        vec3 dayCelestial = vec3(1.0, 0.94, 0.80) * (mieGlow + sunHalo + sunDisc * 1.45);
+        vec3 dayCelestial = vec3(1.0, 0.94, 0.80) * (mieGlow + sunHalo + sunDisc * 1.45) * (1.0 + uSunnyFactor * 0.25);
 
         // Crisp glowing crescent moon (Twilight)
         vec3 moonDir = normalize(vec3(-0.42, 0.42, -0.80));
@@ -384,6 +392,7 @@ export function createClearPoolWaterMaterial(options = {}) {
       #include <fog_pars_fragment>
       uniform float uTime;
       uniform float uSkyFactor;
+      uniform float uSunnyFactor;
       uniform vec3 uSunDir;
       uniform vec3 uShallowColor;
       uniform vec3 uDeepColor;
@@ -647,6 +656,7 @@ export function createWaterMaterial() {
       #include <fog_pars_fragment>
       uniform float uTime;
       uniform float uSkyFactor;
+      uniform float uSunnyFactor;
       uniform vec3 uSunDir;
       uniform float uShoreRadius;
       varying vec3 vWorldPos;

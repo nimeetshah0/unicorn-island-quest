@@ -416,6 +416,7 @@ function buildSanctuaryPond(stoneMat, boulderRockMat, snowMat) {
     );
     snowCap.position.set(rx, SANCTUARY_POND.waterY + br * 0.22, rz);
     snowCap.scale.set(1.18, 0.42, 0.95);
+    snowCap.userData.isWinterSnow = true;
     pondGroup.add(snowCap);
   });
 
@@ -437,6 +438,7 @@ function buildSanctuaryPond(stoneMat, boulderRockMat, snowMat) {
       SANCTUARY_POND.waterY + 0.015,
       Math.sin(a) * (SANCTUARY_POND.rz * 0.78)
     );
+    shelf.userData.isWinterSnow = true;
     pondGroup.add(shelf);
   }
 
@@ -934,6 +936,7 @@ function buildGraniteBoulder(radius, seed, rockMat, snowMat, mossMat) {
   const cap = new THREE.Mesh(capGeo, snowMat);
   cap.position.y = radius * 0.36;
   cap.scale.set(1.06, 1.0, 0.92);
+  cap.userData.isWinterSnow = true;
   cap.receiveShadow = true;
   g.add(cap);
 
@@ -1097,12 +1100,14 @@ function buildCedarCabin(woodMat, stoneMat) {
   leftSnow.position.set(0, 4.40, -1.16);
   leftSnow.rotation.x = 0.56;
   leftSnow.receiveShadow = true;
+  leftSnow.userData.isWinterSnow = true;
   cabin.add(leftSnow);
 
   const rightSnow = new THREE.Mesh(new THREE.BoxGeometry(6.68, 0.34, 3.34), snowRoofMat);
   rightSnow.position.set(0, 4.40, 1.16);
   rightSnow.rotation.x = -0.56;
   rightSnow.receiveShadow = true;
+  rightSnow.userData.isWinterSnow = true;
   cabin.add(rightSnow);
 
   // Stacked split-firewood rack tucked neatly beside the porch
@@ -1389,6 +1394,7 @@ function buildUnicornStable(woodMat) {
   roofSnow.position.y = 3.08;
   roofSnow.rotation.x = 0.18;
   roofSnow.receiveShadow = true;
+  roofSnow.userData.isWinterSnow = true;
   stable.add(roofSnow);
 
   // Golden woven hay bales with baling twine
@@ -2399,6 +2405,7 @@ export function createBiomes(scene) {
     const geo = createSnowPillowGeometry(t.pillowR, t.pillowH, 12, t.seed);
     const mesh = new THREE.InstancedMesh(geo, snowPillowMat, pineCount);
     mesh.receiveShadow = true;
+    mesh.userData.isWinterSnow = true;
     return mesh;
   });
 
@@ -2466,6 +2473,67 @@ export function createBiomes(scene) {
     group.add(boulder);
     addCircleCollider(bx, bz, br * 1.08);
   });
+
+  // --- 7b. SUNNY WORLD WILDFLOWER MEADOWS (2 InstancedMesh draws, hidden in winter) ---
+  const sunnyWildflowersGroup = new THREE.Group();
+  sunnyWildflowersGroup.name = 'SunnyWildflowers';
+  sunnyWildflowersGroup.visible = false;
+  const flowerCenters = [
+    { x: 0, z: 2.5, r: 16, count: 48 },
+    { x: meadowBiome.x, z: meadowBiome.z, r: 17, count: 42 },
+    { x: woodsBiome.x, z: woodsBiome.z, r: 14, count: 24 },
+    { x: gladeBiome.x, z: gladeBiome.z, r: 15, count: 32 },
+    { x: tinkerBiome.x, z: tinkerBiome.z, r: 13, count: 18 },
+    { x: summitBiome.x, z: summitBiome.z, r: 13, count: 18 },
+  ];
+  const flowerCoords = [];
+  for (let ci = 0; ci < flowerCenters.length; ci++) {
+    const fc = flowerCenters[ci];
+    for (let k = 0; k < fc.count; k++) {
+      const ang = (k / fc.count) * Math.PI * 2 + ci * 1.13 + Math.sin(k * 3.7) * 0.4;
+      const dist = 3.6 + Math.abs(Math.sin(k * 2.3 + ci)) * (fc.r - 3.6);
+      const fx = fc.x + Math.cos(ang) * dist;
+      const fz = fc.z + Math.sin(ang) * dist;
+      // Skip pond, trails, and mini-game zones
+      const pDx = (fx - SANCTUARY_POND.x) / (SANCTUARY_POND.rx + 0.6);
+      const pDz = (fz - SANCTUARY_POND.z) / (SANCTUARY_POND.rz + 0.6);
+      if (Math.hypot(pDx, pDz) < 1.15) continue;
+      if (getTrailInfo(fx, fz).dist < 3.8) continue;
+      if (Math.hypot(fx - (-4.2), fz - (-5.2)) < 4.4) continue;
+      const fy = getTerrainHeight(fx, fz);
+      if (fy < 0.4) continue;
+      flowerCoords.push({ x: fx, y: fy, z: fz, s: 0.78 + Math.abs(Math.cos(k * 4.1)) * 0.55, ci, k });
+    }
+  }
+  if (flowerCoords.length > 0) {
+    const stemGeo = new THREE.CylinderGeometry(0.018, 0.025, 0.34, 5);
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3f9142, roughness: 0.8 });
+    const blossomGeo = new THREE.DodecahedronGeometry(0.11, 0);
+    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
+    const stemInst = new THREE.InstancedMesh(stemGeo, stemMat, flowerCoords.length);
+    const blossomInst = new THREE.InstancedMesh(blossomGeo, blossomMat, flowerCoords.length);
+    const fPalette = [0xfacc15, 0xf472b6, 0xa855f7, 0xfffbeb, 0x38bdf8, 0xfb923c];
+    const fDummy = new THREE.Object3D();
+    const fCol = new THREE.Color();
+    flowerCoords.forEach((fl, i) => {
+      fDummy.position.set(fl.x, fl.y + 0.16 * fl.s, fl.z);
+      fDummy.rotation.set(Math.sin(fl.k) * 0.14, fl.k * 0.7, Math.cos(fl.k) * 0.14);
+      fDummy.scale.set(fl.s, fl.s, fl.s);
+      fDummy.updateMatrix();
+      stemInst.setMatrixAt(i, fDummy.matrix);
+
+      fDummy.position.set(fl.x, fl.y + 0.34 * fl.s, fl.z);
+      fDummy.scale.set(fl.s * 1.15, fl.s * 0.58, fl.s * 1.15);
+      fDummy.updateMatrix();
+      blossomInst.setMatrixAt(i, fDummy.matrix);
+
+      fCol.setHex(fPalette[(fl.ci + fl.k) % fPalette.length]);
+      blossomInst.setColorAt(i, fCol);
+    });
+    if (blossomInst.instanceColor) blossomInst.instanceColor.needsUpdate = true;
+    sunnyWildflowersGroup.add(stemInst, blossomInst);
+    group.add(sunnyWildflowersGroup);
+  }
 
   // --- 7. REALISTIC 3D ALPINE CLOVER & WINTER-HERB TUFTS ---
   const cloverPositions = [
@@ -2710,6 +2778,22 @@ export function createBiomes(scene) {
   const pondSunDayCol = new THREE.Color(0xfff2d2);
   const pondSunTwCol = new THREE.Color(0xa6cbff);
 
+  const winterSnowMeshes = [];
+  group.traverse((obj) => {
+    if (obj.userData?.isWinterSnow) winterSnowMeshes.push(obj);
+  });
+
+  function setSeason(season) {
+    const isSunny = season === 'sunny';
+    for (let i = 0; i < winterSnowMeshes.length; i++) {
+      winterSnowMeshes[i].visible = !isSunny;
+    }
+    sunnyWildflowersGroup.visible = isSunny;
+    spruceDarkMat.color.setHex(isSunny ? 0x8ad68a : 0xbdd8c6);
+    spruceMidMat.color.setHex(isSunny ? 0xb4eca4 : 0xd6eada);
+    pondWaterDayCol.setHex(isSunny ? 0x1199b8 : 0x0c6f8a);
+  }
+
   function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0) {
     // Sync gate lock state smoothly
     Object.values(gates).forEach((gate) => {
@@ -2839,6 +2923,7 @@ export function createBiomes(scene) {
     removeApple,
     setGateUnlocked,
     shatterGate,
+    setSeason,
     update,
   };
 }
