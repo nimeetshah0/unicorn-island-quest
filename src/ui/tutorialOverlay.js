@@ -30,7 +30,7 @@ const STEPS = [
   {
     id: 'quest',
     title: 'Step 4 of 4 · First BC Learning Quest! ✨',
-    body: 'Follow the golden arrow to the ✨ BC Quest Crystal ahead — or tap Start Quest to solve your first Grade 2/3 puzzle!',
+    body: 'Follow the glowing 🧚 Fairy to the ✨ BC Quest Crystal ahead — or tap Start Quest to solve your first Grade 2/3 puzzle!',
     targetSelector: null,
   },
 ];

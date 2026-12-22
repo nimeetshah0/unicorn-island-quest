@@ -142,24 +142,205 @@ export function createWorldController(opts = {}) {
   let guideTarget = null; // { x, z }
   let lastNearby = null;
 
-  // Floating 3D golden guide arrow pointing toward current BC Quest objective
-  const guideArrowGroup = new THREE.Group();
-  const arrowMat = new THREE.MeshStandardMaterial({
+  // ── Magical Animated 3D Guide Fairy + Sparkle-Dust Trail ─────────────
+  function createFairyGlowTexture() {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    g.addColorStop(0.0, 'rgba(255, 255, 240, 0.96)');
+    g.addColorStop(0.28, 'rgba(236, 72, 153, 0.78)');
+    g.addColorStop(0.62, 'rgba(109, 40, 217, 0.36)');
+    g.addColorStop(1.0, 'rgba(76, 29, 149, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function createSparkleStarTexture() {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+    const cx = size / 2;
+    const cy = size / 2;
+    function traceStar(outerR, innerR) {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? outerR : innerR;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+    traceStar(26, 8);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#6d28d9';
+    ctx.stroke();
+
+    traceStar(23, 7);
+    ctx.fillStyle = '#fde047';
+    ctx.fill();
+
+    traceStar(13, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const guideFairyGroup = new THREE.Group();
+  const fairyScaleWrap = new THREE.Group();
+  fairyScaleWrap.scale.setScalar(1.32);
+  guideFairyGroup.add(fairyScaleWrap);
+
+  const fairyGlowTex = createFairyGlowTexture();
+  const fairyGlowMat = new THREE.SpriteMaterial({
+    map: fairyGlowTex,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const fairyGlowSprite = new THREE.Sprite(fairyGlowMat);
+  fairyGlowSprite.scale.set(1.55, 1.55, 1);
+  fairyGlowSprite.position.y = 0.08;
+  fairyScaleWrap.add(fairyGlowSprite);
+
+  const fairyDressGeo = new THREE.ConeGeometry(0.14, 0.34, 10);
+  const fairyDressMat = new THREE.MeshStandardMaterial({
+    color: 0xdb2777,
+    emissive: 0xbe185d,
+    emissiveIntensity: 0.55,
+    roughness: 0.3,
+    metalness: 0.12,
+  });
+  const fairyDress = new THREE.Mesh(fairyDressGeo, fairyDressMat);
+  fairyDress.position.y = -0.04;
+  fairyScaleWrap.add(fairyDress);
+
+  const fairySashGeo = new THREE.TorusGeometry(0.085, 0.022, 6, 14);
+  const fairyGoldMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     emissive: 0xf59e0b,
-    emissiveIntensity: 0.72,
-    roughness: 0.18,
-    metalness: 0.55,
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+    metalness: 0.72,
   });
-  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.44, 6), arrowMat);
-  arrowHead.rotation.x = Math.PI / 2;
-  arrowHead.position.z = 0.24;
-  const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.34, 8), arrowMat);
-  arrowShaft.rotation.x = Math.PI / 2;
-  arrowShaft.position.z = -0.10;
-  guideArrowGroup.add(arrowHead, arrowShaft);
-  guideArrowGroup.visible = false;
-  world?.scene?.add(guideArrowGroup);
+  const fairySash = new THREE.Mesh(fairySashGeo, fairyGoldMat);
+  fairySash.rotation.x = Math.PI / 2;
+  fairySash.position.y = 0.05;
+  fairyScaleWrap.add(fairySash);
+
+  const fairyHeadGeo = new THREE.SphereGeometry(0.095, 12, 10);
+  const fairySkinMat = new THREE.MeshStandardMaterial({
+    color: 0xfde6c8,
+    roughness: 0.5,
+  });
+  const fairyHead = new THREE.Mesh(fairyHeadGeo, fairySkinMat);
+  fairyHead.position.y = 0.21;
+  fairyScaleWrap.add(fairyHead);
+
+  const fairyHairGeo = new THREE.SphereGeometry(0.082, 10, 8);
+  const fairyHairMat = new THREE.MeshStandardMaterial({
+    color: 0x4c1d95,
+    roughness: 0.42,
+    metalness: 0.1,
+  });
+  const fairyBun = new THREE.Mesh(fairyHairGeo, fairyHairMat);
+  fairyBun.position.set(0, 0.27, -0.06);
+  fairyScaleWrap.add(fairyBun);
+
+  const fairyStarGeo = new THREE.OctahedronGeometry(0.055, 0);
+  const fairyHeadStar = new THREE.Mesh(fairyStarGeo, fairyGoldMat);
+  fairyHeadStar.position.set(0, 0.30, 0.07);
+  fairyHeadStar.scale.setScalar(0.65);
+  fairyScaleWrap.add(fairyHeadStar);
+
+  // Tiny star wand held out in front
+  const wandShaftGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.28, 6);
+  const wandShaft = new THREE.Mesh(wandShaftGeo, fairyGoldMat);
+  wandShaft.rotation.x = Math.PI / 2 - 0.35;
+  wandShaft.position.set(0.11, 0.08, 0.18);
+  const wandStar = new THREE.Mesh(fairyStarGeo, fairyGoldMat);
+  wandStar.position.set(0.11, 0.13, 0.31);
+  fairyScaleWrap.add(wandShaft, wandStar);
+
+  // 4 Fluttering translucent butterfly wings with dark-indigo rim outline
+  const wingGeo = new THREE.SphereGeometry(0.19, 10, 8);
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0xc084fc,
+    emissiveIntensity: 0.65,
+    roughness: 0.18,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const wingOutlineMat = new THREE.MeshBasicMaterial({
+    color: 0x312e81,
+    side: THREE.BackSide,
+  });
+
+  function makeFairyWing(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.04, 0.09, -0.08);
+    const upper = new THREE.Mesh(wingGeo, wingMat);
+    upper.scale.set(1.25, 0.72, 0.08);
+    upper.position.set(side * 0.19, 0.10, -0.02);
+    upper.rotation.z = side * 0.48;
+    const upperRim = new THREE.Mesh(wingGeo, wingOutlineMat);
+    upperRim.scale.set(1.36, 0.84, 0.12);
+    upperRim.position.copy(upper.position);
+    upperRim.rotation.copy(upper.rotation);
+
+    const lower = new THREE.Mesh(wingGeo, wingMat);
+    lower.scale.set(0.92, 0.56, 0.08);
+    lower.position.set(side * 0.14, -0.09, -0.02);
+    lower.rotation.z = -side * 0.38;
+    const lowerRim = new THREE.Mesh(wingGeo, wingOutlineMat);
+    lowerRim.scale.set(1.02, 0.66, 0.12);
+    lowerRim.position.copy(lower.position);
+    lowerRim.rotation.copy(lower.rotation);
+
+    pivot.add(upper, upperRim, lower, lowerRim);
+    return pivot;
+  }
+
+  const fairyWingL = makeFairyWing(-1);
+  const fairyWingR = makeFairyWing(1);
+  fairyScaleWrap.add(fairyWingL, fairyWingR);
+
+  guideFairyGroup.visible = false;
+  world?.scene?.add(guideFairyGroup);
+
+  // 6 Shimmering fairy-dust sparkle stars rippling toward the BC objective
+  const sparkleTex = createSparkleStarTexture();
+  const fairyTrail = [];
+  for (let i = 0; i < 6; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: sparkleTex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 6;
+    sprite.visible = false;
+    world?.scene?.add(sprite);
+    fairyTrail.push({ sprite, mat, dist: 1.6 + i * 1.4 });
+  }
 
   avatar?.group.position.copy(playerPos);
   if (avatar?.group) avatar.group.rotation.y = playerYaw;
@@ -719,27 +900,64 @@ export function createWorldController(opts = {}) {
       camera.lookAt(camTarget);
     }
 
-    // Update 3D floating golden guide arrow pointing toward current BC objective
+    // Update magical animated 3D Guide Fairy & shimmering sparkle-dust trail
     if (!studioMode && guideTarget) {
       const gx = guideTarget.x - playerPos.x;
       const gz = guideTarget.z - playerPos.z;
       const gd = Math.hypot(gx, gz);
+      const wingFlap = Math.sin(elapsed * 26.0) * 0.65;
+      fairyWingL.rotation.y = 0.28 + wingFlap;
+      fairyWingR.rotation.y = -0.28 - wingFlap;
+      guideFairyGroup.visible = true;
+
       if (gd > 3.2) {
-        guideArrowGroup.visible = true;
         const dirX = gx / gd;
         const dirZ = gz / gd;
-        const bob = Math.sin(elapsed * 4.5) * 0.14;
-        guideArrowGroup.position.set(
-          playerPos.x + dirX * 1.75,
-          playerPos.y + (isRiding ? 2.15 : 1.75) + bob,
-          playerPos.z + dirZ * 1.75
-        );
-        guideArrowGroup.rotation.y = Math.atan2(dirX, dirZ);
+        const perpX = -dirZ;
+        const perpZ = dirX;
+        const yawToTarget = Math.atan2(dirX, dirZ);
+        const leadDist = Math.min(2.6, gd * 0.55);
+        const weave = Math.cos(elapsed * 2.4) * 0.35;
+        const fx = playerPos.x + dirX * leadDist + perpX * weave;
+        const fz = playerPos.z + dirZ * leadDist + perpZ * weave;
+        const fy = getTerrainHeight(fx, fz) + (isRiding ? 2.25 : 1.75) + Math.sin(elapsed * 4.2) * 0.24;
+
+        guideFairyGroup.position.set(fx, fy, fz);
+        guideFairyGroup.rotation.set(0.18, yawToTarget, Math.sin(elapsed * 2.4) * 0.14);
+
+        const glowPulse = 1.42 + Math.sin(elapsed * 6.0) * 0.18;
+        fairyGlowSprite.scale.set(glowPulse, glowPulse, 1);
+
+        for (let i = 0; i < fairyTrail.length; i++) {
+          const mote = fairyTrail[i];
+          if (mote.dist < gd - 0.8) {
+            const sway = Math.sin(elapsed * 3.0 + i * 1.1) * 0.32;
+            const mx = playerPos.x + dirX * mote.dist + perpX * sway;
+            const mz = playerPos.z + dirZ * mote.dist + perpZ * sway;
+            const my = getTerrainHeight(mx, mz) + 0.72 + (i % 3) * 0.22 + Math.sin(elapsed * 4.5 + i) * 0.18;
+            const wave = 0.5 + 0.5 * Math.sin(elapsed * 5.2 - i * 0.9);
+            mote.sprite.visible = true;
+            mote.sprite.position.set(mx, my, mz);
+            const s = 0.42 + wave * 0.36;
+            mote.sprite.scale.set(s, s, 1);
+            mote.mat.opacity = 0.38 + wave * 0.62;
+          } else {
+            mote.sprite.visible = false;
+          }
+        }
       } else {
-        guideArrowGroup.visible = false;
+        // Arrived! Fairy orbits joyfully around the target BC Quest Crystal
+        const orbitAng = elapsed * 2.4;
+        const ox = guideTarget.x + Math.cos(orbitAng) * 1.15;
+        const oz = guideTarget.z + Math.sin(orbitAng) * 1.15;
+        const oy = getTerrainHeight(guideTarget.x, guideTarget.z) + 2.1 + Math.sin(elapsed * 4.5) * 0.22;
+        guideFairyGroup.position.set(ox, oy, oz);
+        guideFairyGroup.rotation.set(0.1, -orbitAng, 0.12);
+        fairyTrail.forEach((m) => { m.sprite.visible = false; });
       }
     } else {
-      guideArrowGroup.visible = false;
+      guideFairyGroup.visible = false;
+      fairyTrail.forEach((m) => { m.sprite.visible = false; });
     }
 
     lastNearby = !studioMode && inputEnabled ? findNearbyInteractable() : null;
@@ -758,10 +976,27 @@ export function createWorldController(opts = {}) {
     }
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
-    if (guideArrowGroup.parent) guideArrowGroup.parent.remove(guideArrowGroup);
-    arrowHead.geometry.dispose();
-    arrowShaft.geometry.dispose();
-    arrowMat.dispose();
+    if (guideFairyGroup.parent) guideFairyGroup.parent.remove(guideFairyGroup);
+    fairyDressGeo.dispose();
+    fairyDressMat.dispose();
+    fairySashGeo.dispose();
+    fairyGoldMat.dispose();
+    fairyHeadGeo.dispose();
+    fairySkinMat.dispose();
+    fairyHairGeo.dispose();
+    fairyHairMat.dispose();
+    fairyStarGeo.dispose();
+    wandShaftGeo.dispose();
+    wingGeo.dispose();
+    wingMat.dispose();
+    wingOutlineMat.dispose();
+    fairyGlowMat.dispose();
+    fairyGlowTex.dispose();
+    fairyTrail.forEach((m) => {
+      if (m.sprite.parent) m.sprite.parent.remove(m.sprite);
+      m.mat.dispose();
+    });
+    sparkleTex.dispose();
   }
 
   // Expose biome helper safely
