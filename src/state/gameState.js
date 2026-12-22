@@ -57,6 +57,7 @@ function createDefaultState() {
         mane: 'rosePink',
         horn: 'classicGold',
         accessory: 'cozyScarf',
+        tattoo: 'none',
       },
     },
     unlockedItems: getAllCatalogItems()

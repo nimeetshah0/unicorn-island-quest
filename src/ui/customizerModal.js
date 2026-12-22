@@ -13,6 +13,7 @@ import {
   UNICORN_MANES,
   UNICORN_HORNS,
   UNICORN_ACCESSORIES,
+  UNICORN_TATTOOS,
 } from '../data/catalog.js';
 import {
   getState,
@@ -58,11 +59,33 @@ const UNICORN_SECTIONS = [
   { key: 'mane', label: 'Mane', items: UNICORN_MANES },
   { key: 'horn', label: 'Horn', items: UNICORN_HORNS },
   { key: 'accessory', label: 'Accessory', items: UNICORN_ACCESSORIES },
+  { key: 'tattoo', label: 'Magic Tattoo ✨', items: UNICORN_TATTOOS },
 ];
+
+function getFocusKey(target, fieldKey, itemId) {
+  if (target === 'avatar') {
+    if (fieldKey === 'skinTone' || fieldKey === 'hairStyle' || fieldKey === 'hairColor') return 'avatar_head';
+    if (fieldKey === 'accessory') {
+      if (itemId === 'crystalCape' || itemId === 'fairyWings') return 'avatar_back';
+      if (itemId === 'knitBeanie' || itemId === 'starlightCrown' || itemId === 'flowerGarland') return 'avatar_head';
+    }
+    return 'avatar_overview';
+  }
+  if (fieldKey === 'horn') return 'unicorn_horn';
+  if (fieldKey === 'mane') return 'unicorn_mane';
+  if (fieldKey === 'tattoo') return 'unicorn_tattoo';
+  if (fieldKey === 'accessory') {
+    if (itemId === 'flowerCrown' || itemId === 'royalTiara') return 'unicorn_horn';
+    if (itemId === 'pegasusWings') return 'unicorn_mane';
+    if (itemId === 'starlightAnklets') return 'unicorn_hooves';
+  }
+  return 'unicorn_overview';
+}
 
 export function initCustomizerModal(dialogEl, callbacks = {}) {
   let activeTab = 'avatar';
   let selectedLockedItem = null;
+  let previewOverrides = { avatar: {}, unicorn: {} };
   let feedbackMsg = '';
   let feedbackEl = null;
   let lockedPanelEl = null;
@@ -72,6 +95,7 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
   dialogEl?.addEventListener('close', () => {
     dialogEl.returnValue = '';
     selectedLockedItem = null;
+    previewOverrides = { avatar: {}, unicorn: {} };
     feedbackMsg = '';
     feedbackEl = null;
     lockedPanelEl = null;
@@ -99,11 +123,12 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
   }
 
   function applyItemInPlace(target, fieldKey, item, grid, activeBtn) {
+    delete previewOverrides[target][fieldKey];
     setAppearance(target, { [fieldKey]: item.id });
     playSound('coin');
     feedbackMsg = `Equipped ${item.emoji} ${item.name}!`;
     updateFeedbackNode();
-    if (selectedLockedItem) {
+    if (selectedLockedItem && selectedLockedItem.target === target && selectedLockedItem.fieldKey === fieldKey) {
       selectedLockedItem = null;
       if (lockedPanelEl) {
         lockedPanelEl.remove();
@@ -113,21 +138,29 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     for (const sibling of grid.querySelectorAll('button.swatch-btn')) {
       const isSelected = sibling === activeBtn;
       sibling.setAttribute('aria-pressed', String(isSelected));
+      sibling.classList.remove('is-previewing');
       const existingBadge = sibling.querySelector('[data-wearing-badge="true"]');
       if (isSelected && !existingBadge) {
         sibling.appendChild(createWearingBadge());
       } else if (!isSelected && existingBadge) {
         existingBadge.remove();
       }
+      const prevBadge = sibling.querySelector('[data-preview-badge="true"]');
+      if (prevBadge) prevBadge.remove();
     }
+    callbacks.onPreviewAppearance?.(previewOverrides);
+    callbacks.onFocusChange?.(getFocusKey(target, fieldKey, item.id));
     callbacks.onAppearanceChange?.();
   }
 
   function applyItem(target, fieldKey, item) {
+    delete previewOverrides[target][fieldKey];
     setAppearance(target, { [fieldKey]: item.id });
     playSound('coin');
     feedbackMsg = `Equipped ${item.emoji} ${item.name}!`;
     selectedLockedItem = null;
+    callbacks.onPreviewAppearance?.(previewOverrides);
+    callbacks.onFocusChange?.(getFocusKey(target, fieldKey, item.id));
     callbacks.onAppearanceChange?.();
     render();
   }
@@ -166,19 +199,34 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       callbacks.onLaunchUnlockQuest?.(itemToUnlock);
     });
 
-    return el('div', { className: 'parent-card', style: { borderColor: 'var(--accent-2)', gap: '10px' } }, [
+    const clearBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '40px', padding: '0 10px', fontSize: '0.8rem' },
+      text: '↺ Clear',
+    });
+    clearBtn.addEventListener('click', () => {
+      playSound('tap');
+      delete previewOverrides[target][fieldKey];
+      selectedLockedItem = null;
+      feedbackMsg = '';
+      callbacks.onPreviewAppearance?.(previewOverrides);
+      render();
+    });
+
+    return el('div', { className: 'parent-card', style: { borderColor: 'var(--accent-2)', gap: '8px', padding: '10px 12px' } }, [
       el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
         el('span', {
           className: 'swatch-dot',
-          style: { backgroundColor: item.color, width: '32px', height: '32px' },
+          style: { backgroundColor: item.color, width: '28px', height: '28px', flexShrink: '0' },
           'aria-hidden': 'true',
         }),
-        el('div', {}, [
-          el('div', { style: { fontWeight: '800', fontSize: '1rem' }, text: `🔒 ${item.emoji} ${item.name}` }),
-          el('div', { style: { fontSize: '0.84rem', color: 'var(--ink-muted)' }, text: item.desc }),
+        el('div', { style: { flex: '1', minWidth: '0' } }, [
+          el('div', { style: { fontWeight: '800', fontSize: '0.94rem' }, text: `👀 Previewing 🔒 ${item.emoji} ${item.name}` }),
+          el('div', { style: { fontSize: '0.78rem', color: 'var(--ink-muted)' }, text: item.desc }),
         ]),
       ]),
-      el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } }, [buyBtn, questBtn]),
+      el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } }, [buyBtn, questBtn, clearBtn]),
     ]);
   }
 
@@ -189,13 +237,14 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     for (const item of section.items) {
       const unlocked = isItemUnlocked(item.id);
       const equipped = item.id === currentId;
+      const isPreviewing = previewOverrides[target]?.[section.key] === item.id;
       const btn = el(
         'button',
         {
           type: 'button',
-          className: 'swatch-btn',
+          className: `swatch-btn${isPreviewing ? ' is-previewing' : ''}`,
           'aria-pressed': String(equipped),
-          style: unlocked ? undefined : { opacity: '0.88', borderStyle: 'dashed' },
+          style: unlocked ? undefined : { opacity: isPreviewing ? '1' : '0.88', borderStyle: 'dashed' },
         },
         [
           el('span', {
@@ -208,7 +257,13 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
             ? equipped
               ? createWearingBadge()
               : null
-            : el('span', { style: { fontSize: '0.72rem', color: 'var(--accent-gold)' }, text: `🔒 ${item.unlockCost} ✨` }),
+            : isPreviewing
+              ? el('span', {
+                  dataset: { previewBadge: 'true' },
+                  style: { fontSize: '0.72rem', color: 'var(--accent-2)', fontWeight: '800' },
+                  text: '👀 Preview',
+                })
+              : el('span', { style: { fontSize: '0.72rem', color: 'var(--accent-gold)' }, text: `🔒 ${item.unlockCost} ✨` }),
         ]
       );
       btn.addEventListener('click', () => {
@@ -217,7 +272,10 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
         } else {
           playSound('tap');
           selectedLockedItem = { target, fieldKey: section.key, item };
+          previewOverrides[target][section.key] = item.id;
           feedbackMsg = '';
+          callbacks.onPreviewAppearance?.(previewOverrides);
+          callbacks.onFocusChange?.(getFocusKey(target, section.key, item.id));
           render();
         }
       });
@@ -270,6 +328,7 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       playSound('tap');
       activeTab = 'avatar';
       selectedLockedItem = null;
+      callbacks.onFocusChange?.('avatar_overview');
       render();
     });
 
@@ -284,6 +343,7 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       playSound('tap');
       activeTab = 'unicorn';
       selectedLockedItem = null;
+      callbacks.onFocusChange?.('unicorn_overview');
       render();
     });
 
@@ -294,8 +354,6 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
 
     const sections = activeTab === 'avatar' ? AVATAR_SECTIONS : UNICORN_SECTIONS;
 
-    const innerChildren = [header, tabRow];
-
     feedbackEl = el('div', {
       className: 'quest-feedback',
       role: 'status',
@@ -304,9 +362,9 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       style: { borderColor: 'var(--accent-teal)' },
       text: feedbackMsg,
     });
-    innerChildren.push(feedbackEl);
 
     lockedPanelEl = null;
+    const stickyChildren = [header, tabRow, feedbackEl];
     if (selectedLockedItem && selectedLockedItem.target === activeTab) {
       lockedPanelEl = renderLockedPanel(
         selectedLockedItem.target,
@@ -314,8 +372,10 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
         selectedLockedItem.item,
         state
       );
-      innerChildren.push(lockedPanelEl);
+      stickyChildren.push(lockedPanelEl);
     }
+    const stickyTop = el('div', { className: 'customizer-sticky' }, stickyChildren);
+    const innerChildren = [stickyTop];
 
     for (const sec of sections) {
       innerChildren.push(renderSection(activeTab, sec, state));
@@ -344,7 +404,9 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
   function open(tab = 'avatar') {
     activeTab = tab === 'unicorn' ? 'unicorn' : 'avatar';
     selectedLockedItem = null;
+    previewOverrides = { avatar: {}, unicorn: {} };
     feedbackMsg = '';
+    callbacks.onFocusChange?.(activeTab === 'unicorn' ? 'unicorn_overview' : 'avatar_overview');
     render();
     if (dialogEl && !dialogEl.open) {
       dialogEl.showModal();

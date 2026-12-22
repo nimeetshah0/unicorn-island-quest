@@ -87,6 +87,17 @@ export const UNICORN_ACCESSORIES = [
   { id: 'starlightAnklets', name: 'Starlight Anklets', category: 'unicornAccessory', color: '#38bdf8', hex: 0x38bdf8, emoji: '💫', unlockedByDefault: false, unlockCost: 24, questSubject: 'math', desc: 'Glittering hoof anklets that leave sparkles.' },
 ];
 
+export const UNICORN_TATTOOS = [
+  { id: 'none', name: 'None', category: 'unicornTattoo', color: '#94a3b8', hex: 0x94a3b8, emoji: '➖', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Pure natural unicorn coat.' },
+  { id: 'starBurst', name: 'Golden Starburst', category: 'unicornTattoo', color: '#fbbf24', hex: 0xfbbf24, emoji: '⭐', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Radiant golden shooting star crest.' },
+  { id: 'rainbowHeart', name: 'Rainbow Heart', category: 'unicornTattoo', color: '#ec4899', hex: 0xec4899, emoji: '💖', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Joyful berry-pink heart with a rainbow arc.' },
+  { id: 'crystalSnowflake', name: 'Glacier Snowflake', category: 'unicornTattoo', color: '#38bdf8', hex: 0x38bdf8, emoji: '❄️', unlockedByDefault: false, unlockCost: 18, questSubject: 'science', desc: 'Frosted alpine snowflake crystal mark.' },
+  { id: 'moonCrescent', name: 'Starlight Moon', category: 'unicornTattoo', color: '#a78bfa', hex: 0xa78bfa, emoji: '🌙', unlockedByDefault: false, unlockCost: 22, questSubject: 'word', desc: 'Dreamy violet crescent moon surrounded by stars.' },
+  { id: 'mapleLeaf', name: 'BC Maple Magic', category: 'unicornTattoo', color: '#ef4444', hex: 0xef4444, emoji: '🍁', unlockedByDefault: false, unlockCost: 20, questSubject: 'world', desc: 'Proud Canadian crimson-gold maple emblem.' },
+  { id: 'lightningBolt', name: 'Prism Lightning', category: 'unicornTattoo', color: '#facc15', hex: 0xfacc15, emoji: '⚡', unlockedByDefault: false, unlockCost: 26, questSubject: 'math', desc: 'Electric golden-cyan academy speed crest.' },
+  { id: 'auroraButterfly', name: 'Aurora Butterfly', category: 'unicornTattoo', color: '#2dd4bf', hex: 0x2dd4bf, emoji: '🦋', unlockedByDefault: false, unlockCost: 34, questSubject: 'artsPhe', desc: 'Iridescent teal-violet Northern Lights butterfly.' },
+];
+
 export const BIOMES = [
   {
     id: 'sanctuary',
@@ -238,6 +249,7 @@ export function getAllCatalogItems() {
     ...UNICORN_MANES,
     ...UNICORN_HORNS,
     ...UNICORN_ACCESSORIES,
+    ...UNICORN_TATTOOS,
   ];
 }
 

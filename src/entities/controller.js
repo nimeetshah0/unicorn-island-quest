@@ -140,6 +140,7 @@ export function createWorldController(opts = {}) {
   let isGliding = false;
   let isRiding = false;
   let studioMode = false;
+  let studioFocus = 'default';
   let inputEnabled = true;
 
   // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
@@ -916,6 +917,10 @@ export function createWorldController(opts = {}) {
     stickY = (y / mag) * clamped;
   }
 
+  function setStudioFocus(focusKey = 'default') {
+    studioFocus = focusKey || 'default';
+  }
+
   function setStudioCamera(enabled) {
     const wasStudio = studioMode;
     studioMode = Boolean(enabled);
@@ -927,6 +932,7 @@ export function createWorldController(opts = {}) {
       playerYaw = STUDIO_PLAYER_YAW;
       if (avatar?.group) avatar.group.rotation.y = playerYaw;
     } else if (wasStudio) {
+      studioFocus = 'default';
       // Snap cleanly into classic Roblox 3rd-person over-the-back view facing the cabin & island
       playerYaw = Math.PI;
       camYaw = DEFAULT_CAM_YAW;
@@ -1055,7 +1061,7 @@ export function createWorldController(opts = {}) {
       playerPos.z = resolved.z;
       const targetYaw = Math.atan2(moveX, moveZ);
       playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 12);
-    } else if (studioMode) {
+    } else if (studioMode && studioFocus === 'default') {
       // Rotate playerYaw directly toward +Z 3/4 portrait so we always see Vaani's smiling face
       playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, clampedDt * 8);
     }
@@ -1120,26 +1126,72 @@ export function createWorldController(opts = {}) {
     // Camera framing
     if (camera) {
       if (studioMode) {
-        // Adapt framing for both wide (1280x800) and narrow (~780x820) split panes
-        // so Vaani and Starlight stand fully visible in the left ~52% clear of the right card
         const aspect = camera.aspect || 1.6;
         const isNarrow = aspect < 1.2;
-        const midX = isNarrow ? playerPos.x + 1.95 : playerPos.x + 1.42;
-        const midZ = isNarrow ? playerPos.z - 0.12 : playerPos.z - 0.1;
-        const midY = isNarrow ? playerPos.y + 0.92 : playerPos.y + 0.88;
-        const studioDist = isNarrow ? 6.0 : 4.85;
-        desiredLookAt.set(midX, midY, midZ);
-        desiredCamPos.set(midX - 0.12, midY + (isNarrow ? 0.50 : 0.44), midZ + studioDist);
+        const rightShiftFactor = isNarrow ? 0.27 : 0.23;
 
-        // Pose Starlight warmly beside Vaani facing into the portrait
+        const STUDIO_PRESETS = {
+          avatar_overview: { who: 'avatar', dist: 3.15, targetY: 0.78, camLift: 0.26, avatarYaw: 0.22 },
+          avatar_head: { who: 'avatar', dist: 2.05, targetY: 1.18, camLift: 0.16, avatarYaw: 0.38 },
+          avatar_back: { who: 'avatar', dist: 2.45, targetY: 0.92, camLift: 0.24, avatarYaw: Math.PI - 0.48 },
+          unicorn_overview: { who: 'unicorn', dist: 3.1, targetY: 0.90, camLift: 0.26, starYaw: 0.85 },
+          unicorn_horn: { who: 'unicorn', dist: 2.05, targetY: 1.36, camLift: 0.22, starYaw: 0.55, fwd: 0.44 },
+          unicorn_mane: { who: 'unicorn', dist: 2.65, targetY: 1.05, camLift: 0.24, starYaw: 1.15 },
+          unicorn_tattoo: { who: 'unicorn', dist: 1.95, targetY: 0.86, camLift: 0.10, starYaw: 1.50, fwd: -0.30 },
+          unicorn_hooves: { who: 'unicorn', dist: 2.3, targetY: 0.42, camLift: 0.18, starYaw: 1.12 },
+        };
+        const preset = STUDIO_PRESETS[studioFocus];
+
+        // Keep Starlight parked gracefully beside Vaani when not riding
         if (unicorn?.group && !isRiding) {
           const sx = isNarrow ? playerPos.x + 1.22 : playerPos.x + 1.34;
           const sz = isNarrow ? playerPos.z - 0.12 : playerPos.z + 0.08;
-          const targetStarYaw = isNarrow ? -0.42 : -0.48;
           unicorn.group.position.x += (sx - unicorn.group.position.x) * Math.min(1, clampedDt * 6);
           unicorn.group.position.z += (sz - unicorn.group.position.z) * Math.min(1, clampedDt * 6);
           unicorn.group.position.y = getTerrainHeight(unicorn.group.position.x, unicorn.group.position.z);
-          unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 6);
+        }
+
+        if (preset) {
+          const isUnicornFocus = preset.who === 'unicorn' && unicorn?.group;
+          const basePos = isUnicornFocus ? unicorn.group.position : playerPos;
+          if (isUnicornFocus) {
+            const targetStarYaw = preset.starYaw ?? 0.85;
+            if (isRiding) {
+              playerYaw = lerpAngle(playerYaw, targetStarYaw, clampedDt * 7.5);
+              unicorn.group.rotation.y = playerYaw;
+            } else {
+              unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 7.5);
+            }
+          } else {
+            const targetAvYaw = preset.avatarYaw ?? STUDIO_PLAYER_YAW;
+            playerYaw = lerpAngle(playerYaw, targetAvYaw, clampedDt * 7.5);
+            if (avatar?.group) avatar.group.rotation.y = playerYaw;
+            if (unicorn?.group && !isRiding) {
+              unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, -0.45, clampedDt * 5);
+            }
+          }
+
+          const yawForOffset = isUnicornFocus ? unicorn.group.rotation.y : 0;
+          const fwdOff = preset.fwd || 0;
+          const anchorX = basePos.x + Math.sin(yawForOffset) * fwdOff;
+          const anchorZ = basePos.z + Math.cos(yawForOffset) * fwdOff;
+          const anchorY = basePos.y + preset.targetY;
+          const shiftX = preset.dist * rightShiftFactor;
+
+          desiredLookAt.set(anchorX + shiftX, anchorY, anchorZ);
+          desiredCamPos.set(anchorX + shiftX, anchorY + preset.camLift, anchorZ + preset.dist);
+        } else {
+          // Default dual-portrait framing for Onboarding Studio
+          const midX = isNarrow ? playerPos.x + 1.95 : playerPos.x + 1.42;
+          const midZ = isNarrow ? playerPos.z - 0.12 : playerPos.z - 0.1;
+          const midY = isNarrow ? playerPos.y + 0.92 : playerPos.y + 0.88;
+          const studioDist = isNarrow ? 6.0 : 4.85;
+          desiredLookAt.set(midX, midY, midZ);
+          desiredCamPos.set(midX - 0.12, midY + (isNarrow ? 0.50 : 0.44), midZ + studioDist);
+          if (unicorn?.group && !isRiding) {
+            const targetStarYaw = isNarrow ? -0.42 : -0.48;
+            unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 6);
+          }
         }
       } else {
         if (autoCamYaw !== null) {
@@ -1404,6 +1456,7 @@ export function createWorldController(opts = {}) {
   return {
     update,
     setStudioCamera,
+    setStudioFocus,
     setRiding,
     setStickVector,
     setGuideTarget,

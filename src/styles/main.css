@@ -472,6 +472,26 @@ dialog[open] {
   box-shadow: 0 0 0 2px rgba(219, 39, 119, 0.25);
 }
 
+.swatch-btn.is-previewing {
+  border-color: #f59e0b;
+  border-style: dashed;
+  background: #fdf4ff;
+  box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.42);
+}
+
+.customizer-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  background: #ffffff;
+  margin: -20px -22px 0;
+  padding: 16px 22px 10px;
+  border-bottom: 1.5px solid var(--border);
+  box-shadow: 0 4px 14px rgba(30, 27, 75, 0.08);
+}
+
 .swatch-dot {
   width: 24px;
   height: 24px;

@@ -761,8 +761,19 @@ function bootstrap() {
   });
 
   customizer = initCustomizerModal(customizerDialog, {
+    onPreviewAppearance(overrides) {
+      const s = gameState.getState();
+      const bond = gameState.getBondLevel().level;
+      avatar.applyAppearance({ ...s.appearance.avatar, ...(overrides?.avatar || {}) });
+      unicorn.applyAppearance({ ...s.appearance.unicorn, ...(overrides?.unicorn || {}) }, bond);
+    },
+    onFocusChange(focusKey) {
+      controller.setStudioFocus(focusKey);
+      if (String(focusKey).startsWith('unicorn')) {
+        unicorn.setState('follow');
+      }
+    },
     onAppearanceChange() {
-      syncEntitiesFromState();
       const pos = controller.getPlayerPos();
       sceneManager.spawnBurst({ x: pos.x + 0.5, y: pos.y + 1.2, z: pos.z }, 0xf472b6, 12);
     },
@@ -774,6 +785,8 @@ function bootstrap() {
       });
     },
     onClose() {
+      syncEntitiesFromState();
+      controller.setStudioFocus('default');
       if (gameState.getState().onboardingComplete) {
         controller.setStudioCamera(false);
       }
@@ -810,6 +823,7 @@ function bootstrap() {
           unicornMane: ['unicorn', 'mane'],
           unicornHorn: ['unicorn', 'horn'],
           unicornAccessory: ['unicorn', 'accessory'],
+          unicornTattoo: ['unicorn', 'tattoo'],
         };
         const mapping = catToField[item.category];
         if (mapping) {
