@@ -587,6 +587,9 @@ export function createWorldController(opts = {}) {
       if (ud.type === 'gate' || ud.kind === 'gate') {
         return { kind: 'gate', biomeId: ud.biomeId };
       }
+      if (ud.type === 'stableRest' || ud.kind === 'stableRest') {
+        return { kind: 'stableRest', biomeId: ud.biomeId };
+      }
       if (ud.type === 'customizer' || ud.kind === 'customizer' || ud.type === 'cabin' || ud.kind === 'cabin' || ud.type === 'stable' || ud.kind === 'stable') {
         return { kind: 'customizer' };
       }
@@ -637,6 +640,10 @@ export function createWorldController(opts = {}) {
             callbacks.onBlockedGate?.(meta.biomeId);
             return;
           }
+        }
+        if (meta.kind === 'stableRest') {
+          callbacks.onStableRest?.();
+          return;
         }
         if (meta.kind === 'customizer') {
           callbacks.onOpenCustomizer?.();
@@ -1098,7 +1105,9 @@ export function createWorldController(opts = {}) {
 
     const baseSpeed = isRiding ? (getBondLevelNum() >= 2 ? 9.8 : 8.6) : 5.2;
     const isRunning = isMoving && (isRiding || keys.has('ShiftLeft') || keys.has('ShiftRight') || moveMag >= 0.65);
-    const speed = (isRunning && !isRiding ? 6.4 : baseSpeed) * speedBoostMult;
+    const energy = stateApi?.getState?.()?.care?.energy ?? 100;
+    const tiredMult = isRiding && energy < 20 ? 0.78 : 1.0;
+    const speed = (isRunning && !isRiding ? 6.4 : baseSpeed) * speedBoostMult * tiredMult;
 
     const prevX = playerPos.x;
     const prevZ = playerPos.z;

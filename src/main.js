@@ -115,6 +115,7 @@ function bootstrap() {
   let isRiding = false;
   let activeApple = null; // { id, x, z }
   let careDecayAccum = 0;
+  let rideDistAccum = 0;
 
   function syncEntitiesFromState() {
     const s = gameState.getState();
@@ -212,7 +213,8 @@ function bootstrap() {
     }
     if (!bond.careReady) {
       playSound('retry');
-      hud.showToast(`First care for Starlight: ${bond.missingCare.join(' · ')} (60%+ each)!`);
+      const uName = gameState.getState().unicornName || 'Starlight';
+      hud.showToast(`First care for ${uName}: ${bond.missingCare.join(' · ')}!`);
       return;
     }
     quest.open({
@@ -612,6 +614,9 @@ function bootstrap() {
     if (!it) return;
     if (it.kind === 'minigame') {
       startMiniGame(it.gameId);
+    } else if (it.kind === 'stableRest') {
+      playSound('rest');
+      handleCare('rest', { inStable: true });
     } else if (it.kind === 'bondMission') {
       startBondMission();
     } else if (it.kind === 'customizer') {
@@ -649,6 +654,7 @@ function bootstrap() {
     }
     let label = '✨ Interact';
     if (it.kind === 'minigame') label = `🎮 Play ${it.name}!`;
+    else if (it.kind === 'stableRest') label = '😴 Rest in Cozy Stable! (+Energy)';
     else if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
     else if (it.kind === 'customizer') label = '🎨 Open Style Mirror!';
     else if (it.kind === 'shrine') label = it.subject === 'next' ? '✨ Start BC Quest!' : `✨ ${it.name}!`;
@@ -679,8 +685,12 @@ function bootstrap() {
   }
 
   // 3. Pet / Care helper
-  function handleCare(type) {
-    const res = gameState.careAction(type);
+  function handleCare(type, opts = {}) {
+    const nearStable =
+      Math.hypot(avatar.group.position.x - 6.2, avatar.group.position.z - -4.6) <= 4.2;
+    const inStable = Boolean(opts.inStable || (type === 'rest' && nearStable));
+    const wasCareReady = Boolean(gameState.getBondLevel().careReady);
+    const res = gameState.careAction(type, { inStable });
     if (!res.ok) return;
 
     const uName = gameState.getState().unicornName || 'Starlight';
@@ -709,6 +719,30 @@ function bootstrap() {
       avatar.setAnimationState('pet');
       sceneManager.spawnBurst({ x: pos.x, y: pos.y + 1.25, z: pos.z }, 0xf472b6, 16);
       hud.showBubble(`💖 ${uName} nuzzles you happily!`);
+    } else if (type === 'rest') {
+      if (isRiding) {
+        isRiding = false;
+        controller.setRiding(false);
+        hud?.setRidingState(false);
+        touchControls?.setRiding(false);
+        touchControls?.setGlideHint(false);
+      }
+      unicorn.setState('rest');
+      avatar.setAnimationState('pet');
+      sceneManager.spawnBurst(
+        { x: pos.x, y: pos.y + 0.9, z: pos.z },
+        inStable ? 0xfde047 : 0x7dd3fc,
+        16
+      );
+      hud.showBubble(
+        inStable
+          ? `😴 Cozy nap in the Unicorn Stable! ${uName} feels super rested!`
+          : `😴 Sweet dreams! ${uName} curls up for a cozy rest!`
+      );
+    }
+
+    if (!wasCareReady && res.careReady && gameState.getBondLevel().nextLevel) {
+      hud.showToast('✨ All 4 care needs complete! Tap ⬆️ Bond Up! for your BC Bond Mission!');
     }
 
     tutorial?.notifyCare();
@@ -729,6 +763,10 @@ function bootstrap() {
       onPetUnicorn() {
         playSound('pet');
         handleCare('pet');
+      },
+      onStableRest() {
+        playSound('rest');
+        handleCare('rest', { inStable: true });
       },
       onOpenShrine(biomeId, subject) {
         if (subject === 'next') {
@@ -1286,9 +1324,9 @@ function bootstrap() {
       elapsed += dt;
       if (gameState.getState().onboardingComplete && !anyModalOpen()) {
         careDecayAccum += dt;
-        if (careDecayAccum >= 45) {
+        if (careDecayAccum >= 18) {
           careDecayAccum = 0;
-          if (gameState.tickCareDecay() && !hudRoot.hidden) {
+          if (gameState.tickCareDecay(isRiding) && !hudRoot.hidden) {
             hud.render();
           }
         }
@@ -1297,6 +1335,15 @@ function bootstrap() {
 
     cutsceneDirector?.update(isPaused ? 0 : dt, elapsed);
     const ctrl = controller.update(isPaused ? 0 : dt, elapsed);
+    if (!isPaused && isRiding && ctrl.movedDelta > 0 && !anyModalOpen()) {
+      rideDistAccum += ctrl.movedDelta;
+      if (rideDistAccum >= 20) {
+        rideDistAccum -= 20;
+        if (gameState.drainCareForActivity('ride') && !hudRoot.hidden) {
+          hud.render();
+        }
+      }
+    }
     if (ctrl.movedDelta > 0 && tutorial?.isActive()) {
       tutorial.notifyMove(ctrl.movedDelta);
     }
@@ -1338,6 +1385,7 @@ function bootstrap() {
       isMoving: ctrl.studioMode ? false : ctrl.isMoving,
       isRiding: ctrl.isRiding,
       studioMode: ctrl.studioMode,
+      careState: gameState.getState().care,
       getTerrainHeight: sceneManager.getTerrainHeight,
       colliders: sceneManager.biomes.colliders,
       resolveCollisions: controller.resolveCollisions,
@@ -1365,6 +1413,7 @@ function bootstrap() {
     playerYaw: 0,
     isMoving: false,
     isRiding: false,
+    careState: gameState.getState().care,
     getTerrainHeight: sceneManager.getTerrainHeight,
     activeApple: null,
   });

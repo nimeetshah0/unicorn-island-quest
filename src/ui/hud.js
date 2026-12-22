@@ -40,20 +40,6 @@ export function initHud(rootEl, callbacks = {}) {
   function getCompassGoal(state, bond) {
     if (statusText) return statusText;
 
-    const guideOn = Boolean(callbacks.isGuideVisible?.());
-    const fairyToggleBtn = el('button', {
-      type: 'button',
-      className: `ui-btn ui-btn-sm${guideOn ? ' ui-btn-primary' : ''}`,
-      style: { minWidth: '42px', minHeight: '42px', padding: '0 8px' },
-      title: 'Show or hide Pip the Guide Fairy (G)',
-      'aria-label': guideOn ? 'Hide Pip the Guide Fairy' : 'Call Pip the Guide Fairy',
-      'aria-pressed': String(guideOn),
-      text: '🧚',
-    });
-    fairyToggleBtn.addEventListener('click', () => {
-      callbacks.onToggleGuide?.();
-    });
-
     const activeGoal = callbacks.getGuideGoal?.();
     if (activeGoal?.cardText) return activeGoal.cardText;
 
@@ -98,9 +84,13 @@ export function initHud(rootEl, callbacks = {}) {
     render();
   }
 
-  function renderCareBar(emoji, label, meterKey, value) {
+  function renderCareBar(emoji, label, meterKey, value, isDone = false) {
     const pct = Math.max(0, Math.min(100, Math.round(value)));
-    return el('div', { className: 'care-row', title: `${label}: ${pct}%` }, [
+    const isLow = pct < 50;
+    return el('div', {
+      className: `care-row${isLow ? ' is-low' : ''}`,
+      title: `${label}: ${pct}%${isDone ? ' ✓ Done' : ''}`,
+    }, [
       el('span', { 'aria-hidden': 'true', text: emoji }),
       el('div', {
         className: 'care-track',
@@ -117,6 +107,11 @@ export function initHud(rootEl, callbacks = {}) {
         }),
       ]),
       el('span', { style: { textAlign: 'right' }, text: `${pct}%` }),
+      el('span', {
+        className: `care-check${isDone ? ' is-done' : ''}`,
+        'aria-label': isDone ? `${label} cared for` : `${label} still needed`,
+        text: isDone ? '✓' : '○',
+      }),
     ]);
   }
 
@@ -162,8 +157,8 @@ export function initHud(rootEl, callbacks = {}) {
         style: { minHeight: '36px', padding: '0 10px', fontSize: '0.82rem' },
         title: bond.careReady
           ? `Start ${bond.nextLevel.missionTitle}`
-          : `First: ${bond.missingCare.join(', ')}`,
-        text: bond.careReady ? `⬆️ Bond Up!` : '🔒 Care First',
+          : `Care needed: ${bond.missingCare.join(', ')}`,
+        text: bond.careReady ? '⬆️ Bond Up!' : `🔒 Care ${bond.careDoneCount}/${bond.careTotal}`,
       });
       bondUpBtn.addEventListener('click', () => {
         playSound('tap');
@@ -238,10 +233,18 @@ export function initHud(rootEl, callbacks = {}) {
     const topBar = el('div', { className: 'hud-top' }, [topLeft, topRight]);
 
     // ── Middle-Top Cluster: Care Mini-Bars + Quest Compass Pill ───────
+    const careHead = el('div', {
+      className: `care-panel-head${bond.careReady ? ' is-ready' : ''}`,
+      text: bond.nextLevel
+        ? (bond.careReady ? '✨ Care Ready! (4/4)' : `🦄 Care for Lv Up · ${bond.careDoneCount}/${bond.careTotal}`)
+        : '🦄 Starlight Care',
+    });
     const carePanel = el('div', { className: 'hud-panel care-bar-group', 'aria-label': 'Unicorn care meters' }, [
-      renderCareBar('🍎', 'Hunger', 'hunger', state.care.hunger),
-      renderCareBar('🪮', 'Groom', 'sparkle', state.care.sparkle),
-      renderCareBar('💖', 'Joy', 'happiness', state.care.happiness),
+      careHead,
+      renderCareBar('🍎', 'Hunger', 'hunger', state.care.hunger, bond.careStatus?.feed),
+      renderCareBar('⚡', 'Energy', 'energy', state.care.energy, bond.careStatus?.rest),
+      renderCareBar('🪮', 'Groom', 'sparkle', state.care.sparkle, bond.careStatus?.brush),
+      renderCareBar('💖', 'Joy', 'happiness', state.care.happiness, bond.careStatus?.pet),
     ]);
 
     const readGoalBtn = el('button', {
@@ -385,25 +388,37 @@ export function initHud(rootEl, callbacks = {}) {
       : null;
 
     // ── Bottom Kid Action Dock ─────────────────────────────────────────
-    const feedBtn = el('button', { type: 'button', className: 'ui-btn hud-care-btn', text: '🍎 Feed' });
+    const careBtnCls = (meterVal, statusKey) => {
+      const done = Boolean(bond.careStatus?.[statusKey]);
+      const urgent = Number(meterVal ?? 100) < 50 || Boolean(bond.nextLevel && !done);
+      return `ui-btn hud-care-btn${urgent ? ' needs-care' : ''}${bond.nextLevel && done ? ' is-done' : ''}`;
+    };
+
+    const feedBtn = el('button', { type: 'button', className: careBtnCls(state.care.hunger, 'feed'), text: '🍎 Feed' });
     feedBtn.addEventListener('click', () => {
       playSound('munch');
       callbacks.onCare?.('feed');
     });
 
-    const brushBtn = el('button', { type: 'button', className: 'ui-btn hud-care-btn', text: '🪮 Brush' });
+    const brushBtn = el('button', { type: 'button', className: careBtnCls(state.care.sparkle, 'brush'), text: '🪮 Brush' });
     brushBtn.addEventListener('click', () => {
       playSound('shatter');
       callbacks.onCare?.('brush');
     });
 
-    const petBtn = el('button', { type: 'button', className: 'ui-btn hud-care-btn', text: '💖 Pet' });
+    const petBtn = el('button', { type: 'button', className: careBtnCls(state.care.happiness, 'pet'), text: '💖 Pet' });
     petBtn.addEventListener('click', () => {
       playSound('pet');
       callbacks.onCare?.('pet');
     });
 
-    const dockButtons = [feedBtn, brushBtn, petBtn];
+    const restBtn = el('button', { type: 'button', className: careBtnCls(state.care.energy, 'rest'), text: '😴 Rest' });
+    restBtn.addEventListener('click', () => {
+      playSound('rest');
+      callbacks.onCare?.('rest');
+    });
+
+    const dockButtons = [feedBtn, brushBtn, petBtn, restBtn];
 
     if (bond.level >= 4) {
       const magicBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-primary', text: '🌈 Magic' });

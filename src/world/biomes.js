@@ -1426,6 +1426,10 @@ function buildUnicornStable(woodMat) {
     stable.add(apple);
   }
 
+  const stableSign = createFloatingSignSprite('😴 Cozy Stable', '#0284c7');
+  stableSign.position.set(0, 3.65, 0.3);
+  stable.add(stableSign);
+
   return { group: stable, waterMat: troughWaterMat };
 }
 
@@ -1585,7 +1589,20 @@ export function createBiomes(scene) {
   addLocalBox(-5.4, -6.0, 0.52, 0, 2.86, 2.85, 0.92);
 
   const stable = buildUnicornStable(woodMat);
+  stable.group.traverse((c) => {
+    c.userData.kind = 'stableRest';
+    c.userData.biomeId = 'sanctuary';
+  });
   group.add(stable.group);
+  interactableMeshes.push(stable.group);
+  interactables.push({
+    id: 'stable-rest',
+    kind: 'stableRest',
+    biomeId: 'sanctuary',
+    name: 'Cozy Unicorn Stable',
+    position: new THREE.Vector3(5.3, getTerrainHeight(5.3, -2.9), -2.9),
+    radius: 3.4,
+  });
   // Stable back wall, hay bales, water trough, apple barrel & 4 corner posts
   addLocalBox(6.2, -4.6, -0.45, 0, -1.7, 2.45, 0.24);
   addLocalBox(6.2, -4.6, -0.45, -1.5, -0.98, 0.72, 0.48);

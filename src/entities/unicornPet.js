@@ -583,9 +583,118 @@ function createFeatherGeometry(length = 0.55, width = 0.11) {
   return geom;
 }
 
+function createNeedBubbleTexture(text, borderHex = '#f59e0b', bgHex = 'rgba(255, 255, 255, 0.96)') {
+  if (typeof document === 'undefined') return null;
+  const w = 256;
+  const h = 84;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, w, h);
+  const r = 34;
+  const x = 10;
+  const y = 8;
+  const rw = w - 20;
+  const rh = h - 18;
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + rw - r, y);
+  ctx.quadraticCurveTo(x + rw, y, x + rw, y + r);
+  ctx.lineTo(x + rw, y + rh - r);
+  ctx.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+  ctx.lineTo(x + r, y + rh);
+  ctx.quadraticCurveTo(x, y + rh, x, y + rh - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+
+  ctx.fillStyle = bgHex;
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = borderHex;
+  ctx.stroke();
+
+  ctx.font = '800 30px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#1e1b4b';
+  ctx.fillText(text, w / 2, y + rh / 2 + 1);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createZzzTexture() {
+  if (typeof document === 'undefined') return null;
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.font = '900 54px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.strokeText('💤', size / 2, size / 2 + 2);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('💤', size / 2, size / 2 + 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   const group = new THREE.Group();
   group.name = 'UnicornPet';
+
+  // Floating 3D Need Thought-Bubble Sprite (shown when any care meter < 50%)
+  const needBubbleDefs = {
+    hunger: { text: "🍎 Hungry!", border: '#f59e0b' },
+    energy: { text: "😴 Sleepy!", border: '#0284c7' },
+    sparkle: { text: "🪮 Brush me!", border: '#6366f1' },
+    happiness: { text: "💖 Pet me!", border: '#ec4899' },
+  };
+  const needBubbleTexCache = {};
+  const needBubbleMat = new THREE.SpriteMaterial({
+    transparent: true,
+    opacity: 0.96,
+    depthWrite: false,
+  });
+  const needBubbleSprite = new THREE.Sprite(needBubbleMat);
+  needBubbleSprite.scale.set(1.5, 0.5, 1);
+  needBubbleSprite.position.set(0, 1.98, 0.15);
+  needBubbleSprite.visible = false;
+  let activeNeedKey = null;
+  group.add(needBubbleSprite);
+
+  // Floating 3D Zzz sprites during cozy Rest nap
+  const zzzTex = createZzzTexture();
+  const zzzSprites = [];
+  for (let i = 0; i < 3; i++) {
+    const zMat = new THREE.SpriteMaterial({
+      map: zzzTex || undefined,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const zSp = new THREE.Sprite(zMat);
+    zSp.visible = false;
+    zSp.scale.set(0.38, 0.38, 1);
+    group.add(zSp);
+    zzzSprites.push(zSp);
+  }
 
   // Soft radial contact shadow disc under hooves
   const shadowTex = createContactShadowTexture();
@@ -1431,6 +1540,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       isMoving = false,
       isRiding = false,
       studioMode = false,
+      careState = null,
       getTerrainHeight = () => 0,
       activeApple = null,
       onEatApple = null,
@@ -1438,15 +1548,15 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       resolveCollisions = null,
     } = ctx;
 
-    // Blink animation
+    // Blink animation (peacefully closed eyes while resting!)
     blinkTimer -= dt;
     if (blinkTimer <= 0) {
       isBlinking = !isBlinking;
       blinkTimer = isBlinking ? 0.13 : 2.2 + Math.random() * 2.5;
     }
-    const eyeY = isBlinking ? 0.12 : 1.0;
-    eyeL.scale.y += (eyeY - eyeL.scale.y) * Math.min(1, dt * 22);
-    eyeR.scale.y += (eyeY - eyeR.scale.y) * Math.min(1, dt * 22);
+    const eyeY = state === 'rest' ? 0.10 : (isBlinking ? 0.12 : 1.0);
+    eyeL.scale.y += (eyeY - eyeL.scale.y) * Math.min(1, dt * (state === 'rest' ? 8 : 22));
+    eyeR.scale.y += (eyeY - eyeR.scale.y) * Math.min(1, dt * (state === 'rest' ? 8 : 22));
 
     // Bond Aura animation
     if (auraGroup.visible) {
@@ -1492,6 +1602,9 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
     // Riding mode: parent controller drives group position, we animate galloping smoothly
     if (isRiding) {
+      if (state === 'rest') setState('follow');
+      needBubbleSprite.visible = false;
+      for (const zSp of zzzSprites) zSp.visible = false;
       idleStillTime = 0;
       if (isMoving) gaitPhase += dt * 11.5;
       else gaitPhase += dt * 1.8;
@@ -1517,8 +1630,13 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       stateTimer = 0;
     }
 
-    if (studioMode && state === 'graze') {
+    if (studioMode && (state === 'graze' || state === 'rest')) {
       setState('follow');
+    } else if (state === 'rest') {
+      const farFromPlayer = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > 5.2;
+      if (stateTimer > 4.4 || (isMoving && farFromPlayer)) {
+        setState('follow');
+      }
     } else if (isMoving) {
       idleStillTime = 0;
       if (state === 'graze') setState('follow');
@@ -1531,6 +1649,59 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
     if ((state === 'pet' || state === 'groom' || state === 'celebrate') && stateTimer > 2.3) {
       setState('follow');
+    }
+
+    const isLowEnergyOrHungry = Boolean(
+      careState && (careState.energy < 25 || careState.hunger < 25)
+    );
+    const tirednessFactor = isLowEnergyOrHungry ? 0.78 : 1.0;
+
+    // Floating 3D Need Thought-Bubble when any meter < 50%
+    if (!studioMode && state !== 'rest' && careState) {
+      const pairs = [
+        ['hunger', Number(careState.hunger ?? 100)],
+        ['energy', Number(careState.energy ?? 100)],
+        ['sparkle', Number(careState.sparkle ?? 100)],
+        ['happiness', Number(careState.happiness ?? 100)],
+      ];
+      pairs.sort((a, b) => a[1] - b[1]);
+      const [worstKey, worstVal] = pairs[0];
+      if (worstVal < 50) {
+        if (activeNeedKey !== worstKey) {
+          activeNeedKey = worstKey;
+          if (!needBubbleTexCache[worstKey]) {
+            const def = needBubbleDefs[worstKey];
+            needBubbleTexCache[worstKey] = createNeedBubbleTexture(def.text, def.border);
+          }
+          needBubbleMat.map = needBubbleTexCache[worstKey] || null;
+          needBubbleMat.needsUpdate = true;
+        }
+        needBubbleSprite.visible = Boolean(needBubbleMat.map);
+        needBubbleSprite.position.set(0, 1.98 + Math.sin(elapsed * 3.0) * 0.07, 0.15);
+      } else {
+        needBubbleSprite.visible = false;
+      }
+    } else {
+      needBubbleSprite.visible = false;
+    }
+
+    // Floating Zzz sprites during cozy nap
+    if (state === 'rest') {
+      for (let i = 0; i < zzzSprites.length; i++) {
+        const zSp = zzzSprites[i];
+        const phase = ((elapsed * 0.42 + i / zzzSprites.length) % 1);
+        zSp.visible = true;
+        zSp.position.set(
+          0.18 + Math.sin(elapsed * 1.8 + i * 2.1) * 0.14,
+          0.95 + phase * 0.85,
+          0.42 + i * 0.05
+        );
+        const sc = 0.28 + phase * 0.22;
+        zSp.scale.set(sc, sc, 1);
+        zSp.material.opacity = Math.sin(phase * Math.PI) * 0.95;
+      }
+    } else {
+      for (const zSp of zzzSprites) zSp.visible = false;
     }
 
     let speed = 0;
@@ -1568,7 +1739,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
       if (dist > 0.45 && (state === 'follow' || dist > 2.2)) {
         if (state === 'graze') setState('follow');
-        const targetSpeed = Math.min(6.4, 2.2 + dist * 1.25);
+        const targetSpeed = Math.min(6.4, 2.2 + dist * 1.25) * tirednessFactor;
         speed = targetSpeed;
         const step = Math.min(dist, dt * targetSpeed);
         group.position.x += (dx / dist) * step;
@@ -1619,6 +1790,18 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       legBL.rotation.x *= 0.85;
       legBR.rotation.x *= 0.85;
       tailPivot.rotation.y = Math.sin(elapsed * 8.5) * 0.42;
+    } else if (state === 'rest') {
+      const restLerp = Math.min(1, dt * 5.0);
+      bodyPivot.position.y += (BODY_BASE_Y - 0.36 + Math.sin(elapsed * 2.0) * 0.018 - bodyPivot.position.y) * restLerp;
+      bodyPivot.rotation.x += (0.05 - bodyPivot.rotation.x) * restLerp;
+      legFL.rotation.x += (-1.08 - legFL.rotation.x) * restLerp;
+      legFR.rotation.x += (-0.96 - legFR.rotation.x) * restLerp;
+      legBL.rotation.x += (0.94 - legBL.rotation.x) * restLerp;
+      legBR.rotation.x += (1.04 - legBR.rotation.x) * restLerp;
+      neckPivot.rotation.x += (0.52 - neckPivot.rotation.x) * restLerp;
+      headPivot.rotation.x += (-0.18 - headPivot.rotation.x) * restLerp;
+      headPivot.rotation.z += (0.14 - headPivot.rotation.z) * restLerp;
+      tailPivot.rotation.y = Math.sin(elapsed * 1.2) * 0.08;
     } else if (state === 'celebrate') {
       const rear = Math.max(0, Math.sin(elapsed * 7.5));
       bodyPivot.position.y = BODY_BASE_Y + rear * 0.24;
@@ -1645,7 +1828,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     } else {
       bodyPivot.position.y = BODY_BASE_Y + Math.sin(elapsed * 2.2) * 0.015;
       bodyPivot.rotation.x *= 0.88;
-      neckPivot.rotation.x += (0.02 - neckPivot.rotation.x) * Math.min(1, dt * 5);
+      const idleNeckTarget = isLowEnergyOrHungry ? 0.18 : 0.02;
+      neckPivot.rotation.x += (idleNeckTarget - neckPivot.rotation.x) * Math.min(1, dt * 5);
       headPivot.rotation.x += (0 - headPivot.rotation.x) * Math.min(1, dt * 5);
       headPivot.rotation.z = Math.sin(elapsed * 1.5) * 0.04;
       legFL.rotation.x *= 0.86;
@@ -1657,6 +1841,10 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   }
 
   function dispose() {
+    Object.values(needBubbleTexCache).forEach((t) => t?.dispose());
+    needBubbleMat.dispose();
+    if (zzzTex) zzzTex.dispose();
+    for (const zSp of zzzSprites) zSp.material.dispose();
     if (activeTattooMat) {
       activeTattooMat.dispose();
       activeTattooMat = null;

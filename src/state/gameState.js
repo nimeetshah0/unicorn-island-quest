@@ -45,9 +45,16 @@ function createDefaultState() {
       finaleCompleted: false,
     },
     care: {
-      hunger: 85,
-      happiness: 85,
-      sparkle: 85,
+      hunger: 75,
+      energy: 75,
+      sparkle: 75,
+      happiness: 75,
+    },
+    careChecklist: {
+      feed: false,
+      brush: false,
+      pet: false,
+      rest: false,
     },
     appearance: {
       avatar: {
@@ -123,8 +130,15 @@ function mergeWithDefaults(parsed) {
     },
     care: {
       hunger: clamp100(parsed.care?.hunger ?? def.care.hunger),
-      happiness: clamp100(parsed.care?.happiness ?? def.care.happiness),
+      energy: clamp100(parsed.care?.energy ?? def.care.energy),
       sparkle: clamp100(parsed.care?.sparkle ?? def.care.sparkle),
+      happiness: clamp100(parsed.care?.happiness ?? def.care.happiness),
+    },
+    careChecklist: {
+      feed: Boolean(parsed.careChecklist?.feed),
+      brush: Boolean(parsed.careChecklist?.brush),
+      pet: Boolean(parsed.careChecklist?.pet),
+      rest: Boolean(parsed.careChecklist?.rest),
     },
     appearance: {
       avatar: { ...def.appearance.avatar, ...(parsed.appearance?.avatar || {}) },
@@ -189,11 +203,20 @@ export function getBondLevel() {
   const next = BOND_LEVELS[lvl] || null;
   const progress = (lvl - 1) / Math.max(1, BOND_LEVELS.length - 1);
 
+  const feedOk = Boolean(_state.careChecklist?.feed) && _state.care.hunger >= 60;
+  const restOk = Boolean(_state.careChecklist?.rest) && _state.care.energy >= 60;
+  const brushOk = Boolean(_state.careChecklist?.brush) && _state.care.sparkle >= 60;
+  const petOk = Boolean(_state.careChecklist?.pet) && _state.care.happiness >= 60;
+
   const missingCare = [];
-  if (_state.care.hunger < 60) missingCare.push('Feed 🍎');
-  if (_state.care.sparkle < 60) missingCare.push('Brush 🪮');
-  if (_state.care.happiness < 60) missingCare.push('Pet 💖');
-  const careReady = missingCare.length === 0;
+  if (!feedOk) missingCare.push(_state.care.hunger < 60 ? 'Feed 🍎 (hungry!)' : 'Feed 🍎');
+  if (!restOk) missingCare.push(_state.care.energy < 60 ? 'Rest 😴 (sleepy!)' : 'Rest 😴');
+  if (!brushOk) missingCare.push(_state.care.sparkle < 60 ? 'Brush 🪮 (dusty!)' : 'Brush 🪮');
+  if (!petOk) missingCare.push(_state.care.happiness < 60 ? 'Pet 💖 (lonely!)' : 'Pet 💖');
+
+  const careDoneCount = [feedOk, restOk, brushOk, petOk].filter(Boolean).length;
+  const careTotal = 4;
+  const careReady = careDoneCount === careTotal;
 
   return {
     ...current,
@@ -202,6 +225,20 @@ export function getBondLevel() {
     progress,
     xpIntoLevel: lvl - 1,
     xpForNext: BOND_LEVELS.length - 1,
+    careStatus: {
+      feed: feedOk,
+      rest: restOk,
+      brush: brushOk,
+      pet: petOk,
+    },
+    careChecklist: {
+      feed: Boolean(_state.careChecklist?.feed),
+      brush: Boolean(_state.careChecklist?.brush),
+      pet: Boolean(_state.careChecklist?.pet),
+      rest: Boolean(_state.careChecklist?.rest),
+    },
+    careDoneCount,
+    careTotal,
     careReady,
     missingCare,
   };
@@ -239,18 +276,30 @@ function autoUnlockEligibleBiomes() {
   return newlyUnlocked;
 }
 
-export function careAction(type) {
+export function careAction(type, opts = {}) {
   // Caring keeps Starlight energized for BC Curriculum Bond Missions —
   // it NEVER raises Bond Level or Bond XP on its own (prevents pet-spam!).
+  if (!_state.careChecklist) {
+    _state.careChecklist = { feed: false, brush: false, pet: false, rest: false };
+  }
+  const inStable = Boolean(opts.inStable);
   if (type === 'feed') {
-    _state.care.hunger = clamp100(_state.care.hunger + 22);
-    _state.care.happiness = clamp100(_state.care.happiness + 8);
+    _state.care.hunger = clamp100(_state.care.hunger + 28);
+    _state.care.energy = clamp100(_state.care.energy + 6);
+    _state.care.happiness = clamp100(_state.care.happiness + 6);
+    _state.careChecklist.feed = true;
   } else if (type === 'brush') {
-    _state.care.sparkle = clamp100(_state.care.sparkle + 24);
-    _state.care.happiness = clamp100(_state.care.happiness + 10);
+    _state.care.sparkle = clamp100(_state.care.sparkle + 30);
+    _state.care.happiness = clamp100(_state.care.happiness + 8);
+    _state.careChecklist.brush = true;
   } else if (type === 'pet') {
-    _state.care.happiness = clamp100(_state.care.happiness + 20);
-    _state.care.sparkle = clamp100(_state.care.sparkle + 6);
+    _state.care.happiness = clamp100(_state.care.happiness + 26);
+    _state.care.sparkle = clamp100(_state.care.sparkle + 4);
+    _state.careChecklist.pet = true;
+  } else if (type === 'rest') {
+    _state.care.energy = clamp100(_state.care.energy + (inStable ? 55 : 38));
+    _state.care.happiness = clamp100(_state.care.happiness + 6);
+    _state.careChecklist.rest = true;
   } else {
     return { ok: false };
   }
@@ -262,6 +311,8 @@ export function careAction(type) {
     newBondLevel: bond.level,
     newlyUnlockedBiomes: [],
     careReady: bond.careReady,
+    careDoneCount: bond.careDoneCount,
+    inStable,
   };
 }
 
@@ -290,7 +341,10 @@ export function completeBondMission(subjectsSolved = [], gems = 20, topicIds = [
     }
   }
   _state.gems += Math.max(0, Math.round(gems)) + bonusGems;
+  _state.care.energy = clamp100(_state.care.energy - 8);
+  _state.care.hunger = clamp100(_state.care.hunger - 6);
   _state.care.happiness = clamp100(_state.care.happiness + 12);
+  _state.careChecklist = { feed: false, brush: false, pet: false, rest: false };
 
   const newlyUnlockedBiomes = autoUnlockEligibleBiomes();
   notify('levelup');
@@ -354,6 +408,9 @@ export function awardQuestWin(subject, gems = 12, _bondXp = 0, unlockTargetId = 
   if (subject && Object.prototype.hasOwnProperty.call(_state.stats, subject)) {
     _state.stats[subject] += 1;
   }
+  _state.care.hunger = clamp100(_state.care.hunger - 4);
+  _state.care.energy = clamp100(_state.care.energy - 4);
+  _state.care.sparkle = clamp100(_state.care.sparkle - 2);
   _state.care.happiness = clamp100(_state.care.happiness + 6);
 
   let unlockedItem = null;
@@ -433,19 +490,41 @@ export function resetAll() {
   return _state;
 }
 
-export function tickCareDecay() {
-  const nextHunger = clamp100(_state.care.hunger - 1);
-  const nextHappiness = clamp100(_state.care.happiness - 1);
+export function tickCareDecay(isRiding = false) {
+  const nextHunger = clamp100(_state.care.hunger - (isRiding ? 3 : 2));
+  const nextEnergy = clamp100(_state.care.energy - (isRiding ? 3 : 2));
   const nextSparkle = clamp100(_state.care.sparkle - 1);
+  const nextHappiness = clamp100(_state.care.happiness - 1);
   if (
     nextHunger === _state.care.hunger &&
-    nextHappiness === _state.care.happiness &&
-    nextSparkle === _state.care.sparkle
+    nextEnergy === _state.care.energy &&
+    nextSparkle === _state.care.sparkle &&
+    nextHappiness === _state.care.happiness
   ) {
     return false;
   }
   _state.care.hunger = nextHunger;
+  _state.care.energy = nextEnergy;
+  _state.care.sparkle = nextSparkle;
   _state.care.happiness = nextHappiness;
+  notify('care-decay');
+  return true;
+}
+
+export function drainCareForActivity(kind) {
+  if (kind !== 'ride') return false;
+  const nextEnergy = clamp100(_state.care.energy - 3);
+  const nextHunger = clamp100(_state.care.hunger - 2);
+  const nextSparkle = clamp100(_state.care.sparkle - 1);
+  if (
+    nextEnergy === _state.care.energy &&
+    nextHunger === _state.care.hunger &&
+    nextSparkle === _state.care.sparkle
+  ) {
+    return false;
+  }
+  _state.care.energy = nextEnergy;
+  _state.care.hunger = nextHunger;
   _state.care.sparkle = nextSparkle;
   notify('care-decay');
   return true;
@@ -490,8 +569,10 @@ export function recordMiniGameResult(gameId, { score = 0, timeSec = null, won = 
 
   const gemsEarned = Math.max(0, Math.round(gems));
   _state.gems += gemsEarned;
+  _state.care.energy = clamp100(_state.care.energy - 14);
+  _state.care.hunger = clamp100(_state.care.hunger - 10);
+  _state.care.sparkle = clamp100(_state.care.sparkle - 6);
   _state.care.happiness = clamp100(_state.care.happiness + 10);
-  _state.care.sparkle = clamp100(_state.care.sparkle + 4);
   notify('minigame-win');
   return { isNewBest, gemsEarned, miniGames: { ...mg } };
 }

@@ -102,6 +102,12 @@ export function playSound(kind = 'tap') {
       tone(ctx, 1174.66, 0.0, 0.1, 'sine', 0.12);
       tone(ctx, 1567.98, 0.06, 0.2, 'triangle', 0.11);
       break;
+    case 'rest':
+      tone(ctx, 392.0, 0.0, 0.34, 'sine', 0.09);
+      tone(ctx, 329.63, 0.16, 0.38, 'sine', 0.09);
+      tone(ctx, 261.63, 0.32, 0.48, 'sine', 0.09);
+      tone(ctx, 523.25, 0.44, 0.52, 'sine', 0.08);
+      break;
     case 'tap':
     default:
       tone(ctx, 620, 0.0, 0.06, 'sine', 0.07);
