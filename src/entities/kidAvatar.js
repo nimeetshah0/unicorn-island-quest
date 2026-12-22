@@ -13,44 +13,114 @@ import {
 
 const RAINBOW_HEXES = [0xec4899, 0xf97316, 0xfacc15, 0x34d399, 0x38bdf8, 0xa855f7];
 
-function createHairStrandTexture() {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, size, size);
-  for (let x = 0; x < size; x += 2) {
-    const shade = 92 + Math.floor(Math.sin(x * 0.65) * 28 + Math.random() * 26);
-    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-    ctx.fillRect(x, 0, 2, size);
+function heightToNormalTex(heights, size, strength = 2.4, rx = 1, ry = 1) {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dx = (heights[y * size + xp] - heights[y * size + xm]) * strength;
+      const dy = (heights[yp * size + x] - heights[ym * size + x]) * strength;
+      const len = Math.hypot(dx, dy, 1.0);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(((-dx / len) * 0.5 + 0.5) * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(((-dy / len) * 0.5 + 0.5) * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(((1.0 / len) * 0.5 + 0.5) * 255)));
+      data[idx + 3] = 255;
+    }
   }
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
+  tex.repeat.set(rx, ry);
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
   return tex;
 }
 
-function createFabricWeaveTexture() {
-  const size = 128;
+function createHairStrandTexture() {
+  const size = 256;
+  const heights = new Float32Array(size * size);
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, size, size);
-  for (let y = 0; y < size; y += 4) {
-    for (let x = 0; x < size; x += 4) {
-      const bright = ((x + y) / 4) % 2 === 0;
-      ctx.fillStyle = bright ? '#989898' : '#686868';
-      ctx.fillRect(x, y, 3, 3);
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * Math.PI * 2;
+      const s =
+        Math.sin(nx * 26 + Math.sin(ny * 2) * 0.7) * 0.42
+        + Math.cos(nx * 54 - ny * 1.2) * 0.24;
+      const h = Math.max(0, Math.min(1, 0.5 + s * 0.48));
+      heights[y * size + x] = h;
+      const v = Math.round(192 + (h - 0.5) * 60);
+      const idx = (y * size + x) * 4;
+      d[idx] = v;
+      d[idx + 1] = v;
+      d[idx + 2] = v;
+      d[idx + 3] = 255;
     }
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 4);
-  return tex;
+  ctx.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2);
+  const normalMap = heightToNormalTex(heights, size, 2.8, 3, 2);
+  return { map, normalMap };
+}
+
+function createFabricWeaveTexture() {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+  const rImg = rCtx.createImageData(size, size);
+  const rd = rImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * Math.PI * 2;
+      const weave = Math.sin(nx * 36) * Math.sin(ny * 36) * 0.14;
+      // Subtle horizontal quilted parka baffle stitch lines
+      const quilt = Math.abs(Math.sin(ny * 4)) * 0.72;
+      const h = Math.max(0, Math.min(1, 0.18 + quilt * 0.68 + weave));
+      heights[y * size + x] = h;
+      const rv = Math.max(110, Math.min(220, Math.round(168 - quilt * 28 + weave * 40)));
+      const idx = (y * size + x) * 4;
+      rd[idx] = rv;
+      rd[idx + 1] = rv;
+      rd[idx + 2] = rv;
+      rd[idx + 3] = 255;
+    }
+  }
+  rCtx.putImageData(rImg, 0, 0);
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 2);
+  const normalMap = heightToNormalTex(heights, size, 3.0, 2, 2);
+  return { roughnessMap, normalMap };
+}
+
+function createLeatherNormalTexture() {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const n =
+        Math.sin(x * 0.9 + Math.cos(y * 0.8) * 1.4) * 0.35
+        + Math.cos(y * 1.1 - Math.sin(x * 0.7) * 1.2) * 0.35;
+      heights[y * size + x] = Math.max(0, Math.min(1, 0.5 + n * 0.45));
+    }
+  }
+  return heightToNormalTex(heights, size, 2.2, 3, 3);
 }
 
 function getHex(id, list, fallback) {
@@ -205,17 +275,20 @@ export function createKidAvatar(initialAppearance = {}) {
   const bodyRoot = new THREE.Group();
   group.add(bodyRoot);
 
-  // Shared dynamic materials with soft Pixar sheen
-  const skinMat = new THREE.MeshStandardMaterial({
+  // Shared dynamic PBR materials with natural sheen, quilting & silky hair highlights
+  const skinMat = new THREE.MeshPhysicalMaterial({
     color: 0xdba174,
     roughness: 0.56,
     metalness: 0.01,
+    sheen: 0.34,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0xffd7c4),
   });
   const blushMat = new THREE.MeshStandardMaterial({
-    color: 0xfb7185,
-    roughness: 0.88,
+    color: 0xe8798e,
+    roughness: 0.92,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.24,
   });
   const eyeWhiteMat = makeMat(0xfefefe, { roughness: 0.14 });
   const irisTex = createWarmIrisTexture();
@@ -229,233 +302,290 @@ export function createKidAvatar(initialAppearance = {}) {
   const eyeCorneaMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.22,
-    roughness: 0.04,
+    opacity: 0.24,
+    roughness: 0.03,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.02,
     depthWrite: false,
   });
   const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const lashMat = makeMat(0x1f1926, { roughness: 0.5 });
-  const lipMat = makeMat(0xb95368, { roughness: 0.48 });
-  const fabricBump = createFabricWeaveTexture();
-  const hairBump = createHairStrandTexture();
-  const coatMat = new THREE.MeshStandardMaterial({
+  const lipMat = new THREE.MeshPhysicalMaterial({
+    color: 0xb9586e,
+    roughness: 0.42,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.38,
+  });
+  const fabricTex = createFabricWeaveTexture();
+  const hairTex = createHairStrandTexture();
+  const leatherNorm = createLeatherNormalTexture();
+  const coatMat = new THREE.MeshPhysicalMaterial({
     color: 0x0d9488,
-    bumpMap: fabricBump,
-    bumpScale: 0.008,
+    normalMap: fabricTex.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: fabricTex.roughnessMap,
     roughness: 0.62,
-    metalness: 0.03,
+    metalness: 0.02,
+    sheen: 0.42,
+    sheenRoughness: 0.58,
+    sheenColor: new THREE.Color(0xffffff),
   });
-  const coatAccentMat = new THREE.MeshStandardMaterial({
+  const coatAccentMat = new THREE.MeshPhysicalMaterial({
     color: 0x14b8a6,
-    bumpMap: fabricBump,
-    bumpScale: 0.006,
-    roughness: 0.58,
+    roughnessMap: fabricTex.roughnessMap,
+    roughness: 0.56,
     metalness: 0.03,
+    sheen: 0.38,
+    sheenRoughness: 0.6,
   });
-  const furMat = new THREE.MeshStandardMaterial({
+  const furMat = new THREE.MeshPhysicalMaterial({
     color: 0xf8fafc,
     roughness: 0.92,
+    sheen: 0.9,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xffffff),
   });
   const brassMat = makeMat(0xf4c95d, { roughness: 0.22, metalness: 0.86 });
   const pantsMat = makeMat(0x1e293b, { roughness: 0.84 });
-  const bootMat = new THREE.MeshStandardMaterial({
+  const bootMat = new THREE.MeshPhysicalMaterial({
     color: 0x5c3622,
-    roughness: 0.42,
+    normalMap: leatherNorm,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.38,
     metalness: 0.08,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.35,
   });
   const bootSoleMat = makeMat(0x1f1c24, { roughness: 0.92 });
   const laceMat = makeMat(0xe7d8c1, { roughness: 0.82 });
-  const hairBaseMat = new THREE.MeshStandardMaterial({
+  const hairBaseMat = new THREE.MeshPhysicalMaterial({
     color: 0x221f26,
-    bumpMap: hairBump,
-    bumpScale: 0.015,
-    roughness: 0.36,
-    metalness: 0.09,
+    map: hairTex.map,
+    normalMap: hairTex.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.34,
+    metalness: 0.07,
+    sheen: 0.65,
+    sheenRoughness: 0.34,
+    sheenColor: new THREE.Color(0xffffff),
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.32,
   });
   const eyebrowMat = makeMat(0x221f26, { roughness: 0.58 });
 
   // -------------------------------------------------------------------
-  // Insulated Riding Trousers & Laced Leather Winter Boots (rest at y = 0)
+  // 2-Joint Articulated Riding Trousers & Pebbled-Leather Boots (y = 0)
   // -------------------------------------------------------------------
   function buildLeg(side) {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.105, 0.56, 0);
+    const hipPivot = new THREE.Group();
+    hipPivot.position.set(side * 0.102, 0.56, 0);
 
-    // Tapered riding trouser leg
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.34, 14), pantsMat);
-    thigh.position.y = -0.17;
+    // Tapered thigh
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.26, 16), pantsMat);
+    thigh.position.y = -0.13;
     thigh.castShadow = true;
-    pivot.add(thigh);
+    hipPivot.add(thigh);
+
+    // Articulated knee pivot
+    const kneePivot = new THREE.Group();
+    kneePivot.position.set(0, -0.26, 0);
+    hipPivot.add(kneePivot);
+
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), pantsMat);
+    kneePivot.add(kneeCap);
+
+    // Tapered calf inside boot cuff
+    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.052, 0.10, 14), pantsMat);
+    calf.position.y = -0.05;
+    calf.castShadow = true;
+    kneePivot.add(calf);
 
     // Soft shearling boot collar cuff
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.024, 10, 18), furMat);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.022, 10, 18), furMat);
     cuff.rotation.x = Math.PI / 2;
-    cuff.position.y = -0.34;
+    cuff.position.y = -0.085;
     cuff.castShadow = true;
-    pivot.add(cuff);
+    kneePivot.add(cuff);
 
-    // Leather boot shaft
-    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.18, 16), bootMat);
-    bootShaft.position.y = -0.43;
+    // Pebbled-leather boot shaft
+    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.066, 0.175, 16), bootMat);
+    bootShaft.position.y = -0.175;
     bootShaft.castShadow = true;
-    pivot.add(bootShaft);
+    kneePivot.add(bootShaft);
 
     // Crisscrossing boot laces
     for (let i = 0; i < 3; i++) {
-      const ly = -0.39 - i * 0.036;
-      const lace = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.010, 0.016), laceMat);
-      lace.position.set(0, ly, 0.062);
+      const ly = -0.135 - i * 0.036;
+      const lace = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.010, 0.016), laceMat);
+      lace.position.set(0, ly, 0.060);
       lace.rotation.z = i % 2 === 0 ? 0.18 : -0.18;
-      pivot.add(lace);
+      kneePivot.add(lace);
     }
 
     // Rounded leather toe box
-    const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.095, 8, 14), bootMat);
+    const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.095, 8, 14), bootMat);
     foot.rotation.x = Math.PI / 2;
     foot.scale.set(1.0, 1.0, 0.72);
-    foot.position.set(0, -0.505, 0.042);
+    foot.position.set(0, -0.245, 0.042);
     foot.castShadow = true;
-    pivot.add(foot);
+    kneePivot.add(foot);
 
-    // Treaded dark rubber sole (bottom at local y = -0.56 => world y = 0)
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.030, 0.22), bootSoleMat);
-    sole.position.set(0, -0.545, 0.038);
-    pivot.add(sole);
+    // Treaded dark rubber sole (bottom at local y = -0.30 => world y = 0)
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.110, 0.030, 0.215), bootSoleMat);
+    sole.position.set(0, -0.285, 0.038);
+    kneePivot.add(sole);
 
-    return pivot;
+    return { hip: hipPivot, knee: kneePivot };
   }
 
   const legL = buildLeg(-1);
   const legR = buildLeg(1);
-  bodyRoot.add(legL, legR);
+  bodyRoot.add(legL.hip, legR.hip);
 
   // -------------------------------------------------------------------
-  // Detailed Quilted Winter Riding Parka (~1.48 units total height)
+  // Tailored Continuous Quilted A-Line Winter Parka (LatheGeometry)
   // -------------------------------------------------------------------
   const torsoGroup = new THREE.Group();
   torsoGroup.position.set(0, 0.78, 0);
   bodyRoot.add(torsoGroup);
 
-  // Inner tapered parka core
-  const coatBody = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.228, 0.48, 22), coatMat);
-  coatBody.position.y = -0.02;
-  coatBody.scale.set(1.0, 1.0, 0.88);
+  // Single smooth contoured quilted parka silhouette (replaces stacked torus rings!)
+  const parkaProfile = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20; // 0 hem (-0.26) -> 1 collar (+0.23)
+    const y = -0.26 + t * 0.49;
+    // Graceful A-line hem tapering slightly at waist then widening gently to shoulders
+    let r = 0.224 - t * 0.088 + Math.sin(t * Math.PI * 1.1) * 0.016;
+    if (t > 0.35 && t < 0.65) {
+      r -= Math.sin((t - 0.35) * Math.PI / 0.30) * 0.014;
+    }
+    // Subtle quilted down baffle pillowing
+    r += Math.abs(Math.sin(t * Math.PI * 5)) * 0.014;
+    if (i === 0) r = 0.01;
+    if (i === 20) r = 0.085;
+    parkaProfile.push(new THREE.Vector2(r, y));
+  }
+  const coatBody = new THREE.Mesh(new THREE.LatheGeometry(parkaProfile, 28), coatMat);
+  coatBody.scale.set(1.0, 1.0, 0.84);
   coatBody.castShadow = true;
   coatBody.receiveShadow = true;
   torsoGroup.add(coatBody);
 
-  // 4 quilted puffer down baffle segments along the torso
-  const baffleHeights = [0.14, 0.04, -0.06, -0.16];
-  const baffleRadii = [0.162, 0.172, 0.188, 0.208];
-  baffleHeights.forEach((by, idx) => {
-    const baffle = new THREE.Mesh(
-      new THREE.TorusGeometry(baffleRadii[idx], 0.036, 10, 26),
-      coatMat
-    );
-    baffle.rotation.x = Math.PI / 2;
-    baffle.scale.set(1.0, 0.85, 0.78);
-    baffle.position.y = by;
-    baffle.castShadow = true;
-    torsoGroup.add(baffle);
-  });
-
   // Rounded shoulders cap
-  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 18, 12), coatMat);
-  shoulderCap.scale.set(1.12, 0.56, 0.82);
-  shoulderCap.position.y = 0.20;
+  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.174, 20, 14), coatMat);
+  shoulderCap.scale.set(1.10, 0.52, 0.80);
+  shoulderCap.position.y = 0.205;
   shoulderCap.castShadow = true;
   torsoGroup.add(shoulderCap);
 
   // Plush shearling hem trim
-  const hemTrim = new THREE.Mesh(new THREE.TorusGeometry(0.222, 0.028, 10, 26), furMat);
+  const hemTrim = new THREE.Mesh(new THREE.TorusGeometry(0.214, 0.025, 10, 28), furMat);
   hemTrim.rotation.x = Math.PI / 2;
-  hemTrim.scale.set(1.0, 0.86, 1.0);
-  hemTrim.position.y = -0.25;
+  hemTrim.scale.set(1.0, 0.84, 1.0);
+  hemTrim.position.y = -0.252;
   hemTrim.castShadow = true;
   torsoGroup.add(hemTrim);
 
   // Plush shearling hood / collar trim wrapping warmly around neck & upper back
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.046, 12, 24), furMat);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.136, 0.042, 12, 26), furMat);
   collar.rotation.x = Math.PI / 2 - 0.1;
-  collar.position.set(0, 0.235, -0.01);
+  collar.position.set(0, 0.232, -0.01);
   collar.castShadow = true;
   torsoGroup.add(collar);
 
-  const hoodBack = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), coatMat);
-  hoodBack.position.set(0, 0.18, -0.13);
-  hoodBack.scale.set(1.05, 0.72, 0.65);
+  const hoodBack = new THREE.Mesh(new THREE.SphereGeometry(0.150, 16, 12), coatMat);
+  hoodBack.position.set(0, 0.18, -0.125);
+  hoodBack.scale.set(1.04, 0.70, 0.62);
   hoodBack.castShadow = true;
   torsoGroup.add(hoodBack);
 
   // Front placket & polished brass zipper
-  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.44, 0.024), coatAccentMat);
-  placket.position.set(0, -0.02, 0.182);
-  placket.rotation.x = -0.12;
+  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.44, 0.022), coatAccentMat);
+  placket.position.set(0, -0.02, 0.168);
+  placket.rotation.x = -0.10;
   torsoGroup.add(placket);
 
-  const zipperTrack = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.44, 0.028), brassMat);
-  zipperTrack.position.set(0, -0.02, 0.186);
-  zipperTrack.rotation.x = -0.12;
+  const zipperTrack = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.44, 0.026), brassMat);
+  zipperTrack.position.set(0, -0.02, 0.172);
+  zipperTrack.rotation.x = -0.10;
   torsoGroup.add(zipperTrack);
 
-  const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.032, 0.012), brassMat);
-  zipPull.position.set(0, 0.16, 0.175);
+  const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.030, 0.012), brassMat);
+  zipPull.position.set(0, 0.16, 0.162);
   torsoGroup.add(zipPull);
 
-  // Waist belt with polished brass buckle
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.196, 0.020, 8, 26), coatAccentMat);
+  // Tailored waist belt with polished brass buckle + angled pocket welts
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.018, 8, 28), coatAccentMat);
   belt.rotation.x = Math.PI / 2;
-  belt.scale.set(1.0, 0.86, 1.0);
-  belt.position.y = -0.08;
+  belt.scale.set(1.0, 0.84, 1.0);
+  belt.position.y = -0.06;
   torsoGroup.add(belt);
 
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.044, 0.020), brassMat);
-  buckle.position.set(0, -0.08, 0.196);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.040, 0.018), brassMat);
+  buckle.position.set(0, -0.06, 0.172);
   torsoGroup.add(buckle);
 
+  [-0.105, 0.105].forEach((px) => {
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.014, 0.016), coatAccentMat);
+    pocket.position.set(px, -0.135, 0.158);
+    pocket.rotation.z = px < 0 ? 0.22 : -0.22;
+    pocket.rotation.y = px < 0 ? -0.35 : 0.35;
+    torsoGroup.add(pocket);
+  });
+
   // -------------------------------------------------------------------
-  // Articulated Quilted Arms & Knit Mittens
+  // 2-Joint Articulated Quilted Arms & Sculpted Winter Gloves
   // -------------------------------------------------------------------
   function buildArm(side) {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.195, 0.185, 0);
+    const shoulderPivot = new THREE.Group();
+    shoulderPivot.position.set(side * 0.188, 0.188, 0);
 
-    const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.13, 8, 14), coatMat);
-    upperSleeve.position.set(side * 0.02, -0.09, 0);
-    upperSleeve.rotation.z = side * 0.18;
+    const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.050, 0.125, 8, 14), coatMat);
+    upperSleeve.position.set(side * 0.018, -0.088, 0);
+    upperSleeve.rotation.z = side * 0.14;
     upperSleeve.castShadow = true;
-    pivot.add(upperSleeve);
+    shoulderPivot.add(upperSleeve);
 
-    const lowerSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.12, 8, 14), coatMat);
-    lowerSleeve.position.set(side * 0.044, -0.21, 0.015);
-    lowerSleeve.rotation.z = side * 0.14;
-    lowerSleeve.rotation.x = -0.14;
+    const elbowPivot = new THREE.Group();
+    elbowPivot.position.set(side * 0.036, -0.175, 0.008);
+    shoulderPivot.add(elbowPivot);
+
+    const lowerSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.11, 8, 14), coatMat);
+    lowerSleeve.position.set(side * 0.014, -0.072, 0.012);
+    lowerSleeve.rotation.z = side * 0.08;
+    lowerSleeve.rotation.x = -0.12;
     lowerSleeve.castShadow = true;
-    pivot.add(lowerSleeve);
+    elbowPivot.add(lowerSleeve);
 
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.019, 8, 16), furMat);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.017, 8, 16), furMat);
     cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(side * 0.055, -0.275, 0.026);
-    pivot.add(cuff);
+    cuff.position.set(side * 0.020, -0.135, 0.024);
+    elbowPivot.add(cuff);
 
-    const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), coatAccentMat);
-    mitten.position.set(side * 0.06, -0.32, 0.036);
-    mitten.scale.set(0.88, 1.1, 0.92);
-    mitten.castShadow = true;
-    pivot.add(mitten);
+    // Sculpted ergonomic winter glove (palm + curved fingers + angled thumb)
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.040, 12, 10), coatAccentMat);
+    palm.position.set(side * 0.022, -0.175, 0.032);
+    palm.scale.set(0.76, 1.05, 0.90);
+    palm.castShadow = true;
+    elbowPivot.add(palm);
 
-    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), coatAccentMat);
-    thumb.position.set(side * 0.034, -0.31, 0.058);
-    pivot.add(thumb);
+    const fingers = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.032, 6, 10), coatAccentMat);
+    fingers.position.set(side * 0.022, -0.205, 0.042);
+    fingers.rotation.x = -0.28;
+    elbowPivot.add(fingers);
 
-    return pivot;
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.024, 6, 8), coatAccentMat);
+    thumb.position.set(side * 0.002, -0.172, 0.058);
+    thumb.rotation.x = -0.45;
+    thumb.rotation.z = -side * 0.35;
+    elbowPivot.add(thumb);
+
+    return { shoulder: shoulderPivot, elbow: elbowPivot };
   }
 
   const armL = buildArm(-1);
   const armR = buildArm(1);
-  torsoGroup.add(armL, armR);
+  torsoGroup.add(armL.shoulder, armR.shoulder);
 
   // -------------------------------------------------------------------
   // Lifelike Pixar Head Pivot (~1.48 units tall total)
@@ -468,34 +598,73 @@ export function createKidAvatar(initialAppearance = {}) {
   neck.position.y = -0.015;
   headPivot.add(neck);
 
-  // Smooth proportioned head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.215, 28, 24), skinMat);
+  // Continuous sculpted anatomically proportioned head (refined oval, jawline, chin & integrated nose!)
+  const headGeo = new THREE.SphereGeometry(0.206, 32, 24);
+  const hPos = headGeo.attributes.position;
+  for (let i = 0; i < hPos.count; i++) {
+    let x = hPos.getX(i);
+    let y = hPos.getY(i);
+    let z = hPos.getZ(i);
+    const yn = y / 0.206;
+    const zn = z / 0.206;
+    const xn = x / 0.206;
+    // Gentle jaw taper below cheeks toward soft chin
+    if (yn < -0.1) {
+      const jawT = Math.min(1, (-0.1 - yn) / 0.9);
+      x *= 1.0 - jawT * 0.22;
+      if (zn > 0.1) z += jawT * 0.014;
+    }
+    // Slight cranial fullness at back & soft cheekbones
+    if (yn > -0.35 && yn < 0.05 && zn > 0.45) {
+      x *= 1.03;
+    }
+    // Subtle integrated nose bridge & soft tip
+    const noseMask = Math.exp(-Math.pow(xn / 0.17, 2) - Math.pow((yn + 0.14) / 0.22, 2));
+    if (zn > 0.55) {
+      z += noseMask * 0.026 * (yn < -0.1 ? 1.15 : 0.72);
+    }
+    hPos.setXYZ(i, x, y * 1.04, z * 0.97);
+  }
+  headGeo.computeVertexNormals();
+  const head = new THREE.Mesh(headGeo, skinMat);
   head.position.y = 0.21;
-  head.scale.set(1.0, 1.02, 0.98);
   head.castShadow = true;
   head.receiveShadow = true;
   headPivot.add(head);
 
-  // Delicate rounded chin blend
-  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), skinMat);
-  chin.position.set(0, 0.095, 0.065);
-  chin.scale.set(0.95, 0.72, 0.85);
-  headPivot.add(chin);
-
-  // Delicate sculpted ears
-  const earGeo = new THREE.SphereGeometry(0.044, 12, 10);
-  const earL = new THREE.Mesh(earGeo, skinMat);
-  earL.position.set(-0.215, 0.195, -0.01);
-  earL.scale.set(0.62, 1.02, 0.72);
-  const earR = earL.clone();
-  earR.position.x = 0.215;
+  // Delicate sculpted ears with shaded inner curve
+  function buildEar(side) {
+    const g = new THREE.Group();
+    g.position.set(side * 0.202, 0.195, -0.012);
+    g.rotation.y = side * 0.18;
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skinMat);
+    outer.scale.set(0.54, 1.04, 0.72);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), blushMat);
+    inner.scale.set(0.45, 0.72, 0.45);
+    inner.position.set(side * 0.010, 0, 0.012);
+    g.add(outer, inner);
+    return g;
+  }
+  const earL = buildEar(-1);
+  const earR = buildEar(1);
   headPivot.add(earL, earR);
 
-  // Delicate sculpted nose
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), skinMat);
-  nose.position.set(0, 0.175, 0.212);
-  nose.scale.set(1.05, 0.85, 0.92);
-  headPivot.add(nose);
+  // Sculpted natural lips (upper Cupid's-bow + soft cushioned lower lip)
+  const upperLipCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.040, 0.128, 0.188),
+    new THREE.Vector3(-0.016, 0.126, 0.202),
+    new THREE.Vector3(0.0, 0.123, 0.204),
+    new THREE.Vector3(0.016, 0.126, 0.202),
+    new THREE.Vector3(0.040, 0.128, 0.188),
+  ]);
+  const upperLip = new THREE.Mesh(new THREE.TubeGeometry(upperLipCurve, 14, 0.0046, 7, false), lipMat);
+  const lowerLipCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.032, 0.124, 0.190),
+    new THREE.Vector3(0.0, 0.112, 0.204),
+    new THREE.Vector3(0.032, 0.124, 0.190),
+  ]);
+  const lowerLip = new THREE.Mesh(new THREE.TubeGeometry(lowerLipCurve, 12, 0.0056, 7, false), lipMat);
+  headPivot.add(upperLip, lowerLip);
 
   // Glossy Clearcoat Multi-Layer Eyes (sclera + iris + pupil + cornea + catchlights + lashes)
   function buildEye(side) {
@@ -557,25 +726,16 @@ export function createKidAvatar(initialAppearance = {}) {
     headPivot.add(brow);
   });
 
-  // Soft rosy cheeks
-  const blushGeo = new THREE.SphereGeometry(0.038, 12, 10);
+  // Soft warm rosy cheeks (blended softly beneath eyes)
+  const blushGeo = new THREE.SphereGeometry(0.036, 12, 10);
   const blushL = new THREE.Mesh(blushGeo, blushMat);
-  blushL.position.set(-0.125, 0.148, 0.172);
-  blushL.scale.set(1.18, 0.62, 0.28);
+  blushL.position.set(-0.118, 0.150, 0.166);
+  blushL.scale.set(1.15, 0.56, 0.22);
   blushL.rotation.y = -0.5;
   const blushR = blushL.clone();
-  blushR.position.x = 0.125;
+  blushR.position.x = 0.118;
   blushR.rotation.y = 0.5;
   headPivot.add(blushL, blushR);
-
-  // Warm curved smile
-  const smileCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.042, 0.132, 0.198),
-    new THREE.Vector3(0, 0.116, 0.214),
-    new THREE.Vector3(0.042, 0.132, 0.198),
-  ]);
-  const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 14, 0.0062, 8, false), lipMat);
-  headPivot.add(smile);
 
   // -------------------------------------------------------------------
   // Dynamic Containers for Hair & Accessories
@@ -832,11 +992,13 @@ export function createKidAvatar(initialAppearance = {}) {
     capeMesh = null;
 
     if (accId === 'knitBeanie') {
-      const beanieMat = new THREE.MeshStandardMaterial({
+      const beanieMat = new THREE.MeshPhysicalMaterial({
         color: 0xe11d48,
-        bumpMap: fabricBump,
-        bumpScale: 0.012,
-        roughness: 0.9,
+        normalMap: fabricTex.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.88,
+        sheen: 0.65,
+        sheenRoughness: 0.72,
       });
       const brimMat = furMat;
       const dome = new THREE.Mesh(
@@ -1025,17 +1187,21 @@ export function createKidAvatar(initialAppearance = {}) {
       h.pivot.rotation.x = (animState === 'run' || animState === 'ride' ? 0.18 : 0.03) + Math.sin(elapsed * 3.8 + h.phase) * amp;
     }
 
-    // Pose blending based on animation state
+    // Pose blending based on animation state (with true 2-joint knee & elbow flexion!)
     let bodyY = 0;
     let bodyTiltX = 0;
     let legLX = 0;
     let legRX = 0;
     let legLZ = 0;
     let legRZ = 0;
+    let kneeLX = 0;
+    let kneeRX = 0;
     let armLX = 0;
     let armRX = 0;
     let armLZ = -0.1;
     let armRZ = 0.1;
+    let elbowLX = -0.12;
+    let elbowRX = -0.12;
     let headY = 0.27;
     let headX = 0;
     let headZ = 0;
@@ -1046,46 +1212,63 @@ export function createKidAvatar(initialAppearance = {}) {
       bodyTiltX = 0.05;
       legLX = Math.sin(t) * 0.45;
       legRX = -Math.sin(t) * 0.45;
-      armLX = -Math.sin(t) * 0.40;
-      armRX = Math.sin(t) * 0.40;
+      kneeLX = Math.max(0, -Math.cos(t)) * 0.55;
+      kneeRX = Math.max(0, Math.cos(t)) * 0.55;
+      armLX = -Math.sin(t) * 0.36;
+      armRX = Math.sin(t) * 0.36;
+      elbowLX = -0.22 - Math.max(0, -Math.sin(t)) * 0.22;
+      elbowRX = -0.22 - Math.max(0, Math.sin(t)) * 0.22;
     } else if (animState === 'run') {
       const t = elapsed * 13.5;
       bodyY = Math.abs(Math.sin(t)) * 0.095;
       bodyTiltX = 0.15;
       legLX = Math.sin(t) * 0.72;
       legRX = -Math.sin(t) * 0.72;
-      armLX = -Math.sin(t) * 0.64;
-      armRX = Math.sin(t) * 0.64;
+      kneeLX = Math.max(0, -Math.cos(t)) * 0.85;
+      kneeRX = Math.max(0, Math.cos(t)) * 0.85;
+      armLX = -Math.sin(t) * 0.60;
+      armRX = Math.sin(t) * 0.60;
+      elbowLX = -0.68;
+      elbowRX = -0.68;
       headX = -0.07;
     } else if (animState === 'ride') {
       const t = elapsed * 7.2;
       bodyY = Math.sin(t * 2) * 0.032;
       bodyTiltX = 0.09;
-      legLX = -0.35;
-      legRX = -0.35;
+      legLX = -0.45;
+      legRX = -0.45;
       legLZ = -0.56;
       legRZ = 0.56;
-      armLX = -0.58;
-      armRX = -0.58;
-      armLZ = -0.22;
-      armRZ = 0.22;
+      kneeLX = 0.62;
+      kneeRX = 0.62;
+      armLX = -0.52;
+      armRX = -0.52;
+      armLZ = -0.20;
+      armRZ = 0.20;
+      elbowLX = -0.42;
+      elbowRX = -0.42;
     } else if (animState === 'pet') {
       bodyY = Math.sin(elapsed * 3.5) * 0.015;
       bodyTiltX = 0.10;
-      armRX = -1.12 + Math.sin(elapsed * 9) * 0.22;
-      armRZ = 0.24 + Math.cos(elapsed * 9) * 0.14;
+      armRX = -1.02 + Math.sin(elapsed * 9) * 0.18;
+      armRZ = 0.22 + Math.cos(elapsed * 9) * 0.12;
+      elbowRX = -0.35 + Math.sin(elapsed * 9) * 0.14;
       armLX = -0.15;
       headX = 0.10;
       headZ = -0.10;
     } else if (animState === 'celebrate') {
       const t = elapsed * 10;
       bodyY = Math.abs(Math.sin(t * 0.7)) * 0.22;
-      armLX = -2.4 + Math.sin(t) * 0.25;
-      armRX = -2.4 - Math.sin(t) * 0.25;
+      armLX = -2.35 + Math.sin(t) * 0.25;
+      armRX = -2.35 - Math.sin(t) * 0.25;
       armLZ = -0.35;
       armRZ = 0.35;
+      elbowLX = -0.18;
+      elbowRX = -0.18;
       legLX = Math.sin(t * 0.7) * 0.20;
       legRX = -Math.sin(t * 0.7) * 0.20;
+      kneeLX = Math.max(0, Math.sin(t * 0.7)) * 0.28;
+      kneeRX = Math.max(0, -Math.sin(t * 0.7)) * 0.28;
       headZ = Math.sin(t * 0.5) * 0.09;
     } else {
       bodyY = Math.sin(elapsed * 2.4) * 0.010;
@@ -1097,14 +1280,18 @@ export function createKidAvatar(initialAppearance = {}) {
     const lerp = Math.min(1, dt * 11);
     bodyRoot.position.y += (bodyY - bodyRoot.position.y) * lerp;
     torsoGroup.rotation.x += (bodyTiltX - torsoGroup.rotation.x) * lerp;
-    legL.rotation.x += (legLX - legL.rotation.x) * lerp;
-    legR.rotation.x += (legRX - legR.rotation.x) * lerp;
-    legL.rotation.z += (legLZ - legL.rotation.z) * lerp;
-    legR.rotation.z += (legRZ - legR.rotation.z) * lerp;
-    armL.rotation.x += (armLX - armL.rotation.x) * lerp;
-    armR.rotation.x += (armRX - armR.rotation.x) * lerp;
-    armL.rotation.z += (armLZ - armL.rotation.z) * lerp;
-    armR.rotation.z += (armRZ - armR.rotation.z) * lerp;
+    legL.hip.rotation.x += (legLX - legL.hip.rotation.x) * lerp;
+    legR.hip.rotation.x += (legRX - legR.hip.rotation.x) * lerp;
+    legL.hip.rotation.z += (legLZ - legL.hip.rotation.z) * lerp;
+    legR.hip.rotation.z += (legRZ - legR.hip.rotation.z) * lerp;
+    legL.knee.rotation.x += (kneeLX - legL.knee.rotation.x) * lerp;
+    legR.knee.rotation.x += (kneeRX - legR.knee.rotation.x) * lerp;
+    armL.shoulder.rotation.x += (armLX - armL.shoulder.rotation.x) * lerp;
+    armR.shoulder.rotation.x += (armRX - armR.shoulder.rotation.x) * lerp;
+    armL.shoulder.rotation.z += (armLZ - armL.shoulder.rotation.z) * lerp;
+    armR.shoulder.rotation.z += (armRZ - armR.shoulder.rotation.z) * lerp;
+    armL.elbow.rotation.x += (elbowLX - armL.elbow.rotation.x) * lerp;
+    armR.elbow.rotation.x += (elbowRX - armR.elbow.rotation.x) * lerp;
     headPivot.position.y += (headY - headPivot.position.y) * lerp;
     headPivot.rotation.x += (headX - headPivot.rotation.x) * lerp;
     headPivot.rotation.z += (headZ - headPivot.rotation.z) * lerp;
