@@ -1,0 +1,184 @@
+/* =====================================================================
+   Unicorn Island 3D — Catalog of Appearance Items, Biomes & Bond Levels
+   Every catalog item includes:
+   { id, name, category, color, hex, emoji, unlockedByDefault, unlockCost, questSubject, desc }
+   ===================================================================== */
+
+export const SKIN_TONES = [
+  { id: 'skinPorcelain', name: 'Warm Porcelain', category: 'skinTone', color: '#fce3d2', hex: 0xfce3d2, emoji: '🏻', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Soft fair warm tone.' },
+  { id: 'skinPeach', name: 'Sunlit Peach', category: 'skinTone', color: '#f3c6a5', hex: 0xf3c6a5, emoji: '🏼', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Bright peachy glow.' },
+  { id: 'skinHoney', name: 'Honey Gold', category: 'skinTone', color: '#dba174', hex: 0xdba174, emoji: '🏽', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Warm golden honey tone.' },
+  { id: 'skinCaramel', name: 'Rich Caramel', category: 'skinTone', color: '#b97a4e', hex: 0xb97a4e, emoji: '🏽', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Cozy toasted caramel tone.' },
+  { id: 'skinCocoa', name: 'Deep Cocoa', category: 'skinTone', color: '#8a5534', hex: 0x8a5534, emoji: '🏾', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Smooth warm cocoa tone.' },
+  { id: 'skinEspresso', name: 'Espresso Glow', category: 'skinTone', color: '#5c3620', hex: 0x5c3620, emoji: '🏿', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Rich deep espresso tone.' },
+];
+
+export const HAIR_STYLES = [
+  { id: 'braids', name: 'Twin Braids', category: 'hairStyle', color: '#6b4226', hex: 0x6b4226, emoji: '👧', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Classic academy braids ready for riding.' },
+  { id: 'pigtails', name: 'Bouncy Pigtails', category: 'hairStyle', color: '#6b4226', hex: 0x6b4226, emoji: '🎀', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Playful twin puffs that bob when you run.' },
+  { id: 'long', name: 'Flowing Waves', category: 'hairStyle', color: '#6b4226', hex: 0x6b4226, emoji: '✨', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Long shimmering hair for windy flights.' },
+  { id: 'curly', name: 'Cloud Curls', category: 'hairStyle', color: '#6b4226', hex: 0x6b4226, emoji: '☁️', unlockedByDefault: false, unlockCost: 15, questSubject: 'word', desc: 'Bouncy spiral curls unlocked in Whispering Woods or for 15 gems.' },
+  { id: 'bob', name: 'Starlight Bob', category: 'hairStyle', color: '#6b4226', hex: 0x6b4226, emoji: '💫', unlockedByDefault: false, unlockCost: 15, questSubject: 'math', desc: 'Crisp explorer bob unlocked in Sunbeam Meadow or for 15 gems.' },
+];
+
+export const HAIR_COLORS = [
+  { id: 'midnight', name: 'Midnight Black', category: 'hairColor', color: '#221f26', hex: 0x221f26, emoji: '🖤', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Shiny starry-night black.' },
+  { id: 'chestnut', name: 'Chestnut Brown', category: 'hairColor', color: '#6b4226', hex: 0x6b4226, emoji: '🤎', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Warm BC cedar brown.' },
+  { id: 'goldenBlonde', name: 'Honey Blonde', category: 'hairColor', color: '#d4a353', hex: 0xd4a353, emoji: '💛', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Sunlit meadow gold.' },
+  { id: 'auburn', name: 'Maple Auburn', category: 'hairColor', color: '#9c4221', hex: 0x9c4221, emoji: '🍁', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Autumn maple leaf shimmer.' },
+  { id: 'pastelPink', name: 'Pastel Blossom', category: 'hairColor', color: '#f472b6', hex: 0xf472b6, emoji: '🌸', unlockedByDefault: false, unlockCost: 18, questSubject: 'word', desc: 'Cherry-blossom pink magic dye.' },
+  { id: 'starlightViolet', name: 'Starlight Violet', category: 'hairColor', color: '#a78bfa', hex: 0xa78bfa, emoji: '💜', unlockedByDefault: false, unlockCost: 22, questSubject: 'science', desc: 'Twilight crystal violet.' },
+  { id: 'oceanTeal', name: 'Pacific Teal', category: 'hairColor', color: '#2dd4bf', hex: 0x2dd4bf, emoji: '🌊', unlockedByDefault: false, unlockCost: 22, questSubject: 'world', desc: 'Glowing coastal seafoam teal.' },
+  { id: 'rainbowTips', name: 'Rainbow Tips', category: 'hairColor', color: '#ec4899', hex: 0xec4899, emoji: '🌈', unlockedByDefault: false, unlockCost: 35, questSubject: 'math', desc: 'Prism-dipped rainbow ends!' },
+];
+
+export const OUTFITS = [
+  { id: 'cozyTeal', name: 'Cozy Teal Jacket', category: 'outfit', color: '#0d9488', hex: 0x0d9488, emoji: '🧥', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Warm rain-ready BC coastal jacket.' },
+  { id: 'berryParka', name: 'Berry Parka', category: 'outfit', color: '#be123c', hex: 0xbe123c, emoji: '🍓', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Huckleberry red explorer coat.' },
+  { id: 'alpineBlue', name: 'Alpine Blue Tunic', category: 'outfit', color: '#2563eb', hex: 0x2563eb, emoji: '🏔️', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Crisp mountain-sky rider tunic.' },
+  { id: 'academyStarlight', name: 'Academy Starlight', category: 'outfit', color: '#7c3aed', hex: 0x7c3aed, emoji: '🎓', unlockedByDefault: false, unlockCost: 25, questSubject: 'word', desc: 'Official Unicorn Academy violet crest coat.' },
+  { id: 'crystalRoyal', name: 'Crystal Royal', category: 'outfit', color: '#38bdf8', hex: 0x38bdf8, emoji: '💎', unlockedByDefault: false, unlockCost: 30, questSubject: 'science', desc: 'Glittering ice-palace tunic with silver trim.' },
+  { id: 'auroraCloak', name: 'Aurora Cloak', category: 'outfit', color: '#10b981', hex: 0x10b981, emoji: '🌌', unlockedByDefault: false, unlockCost: 40, questSubject: 'world', desc: 'Shimmering Northern Lights rider cloak.' },
+];
+
+export const AVATAR_ACCESSORIES = [
+  { id: 'none', name: 'None', category: 'avatarAccessory', color: '#94a3b8', hex: 0x94a3b8, emoji: '➖', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Simple & breezy.' },
+  { id: 'knitBeanie', name: 'Cozy Knit Toque', category: 'avatarAccessory', color: '#f43f5e', hex: 0xf43f5e, emoji: '🧶', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Warm pom-pom toque for breezy BC mornings.' },
+  { id: 'starlightCrown', name: 'Starlight Crown', category: 'avatarAccessory', color: '#fbbf24', hex: 0xfbbf24, emoji: '👑', unlockedByDefault: false, unlockCost: 25, questSubject: 'math', desc: 'Golden twinkling academy crown.' },
+  { id: 'crystalCape', name: 'Crystal Cape', category: 'avatarAccessory', color: '#67e8f9', hex: 0x67e8f9, emoji: '🧊', unlockedByDefault: false, unlockCost: 30, questSubject: 'science', desc: 'Translucent shimmering glacier cape.' },
+  { id: 'fairyWings', name: 'Fairy Wings', category: 'avatarAccessory', color: '#f0abfc', hex: 0xf0abfc, emoji: '🧚', unlockedByDefault: false, unlockCost: 40, questSubject: 'word', desc: 'Iridescent sparkle wings that flutter.' },
+  { id: 'flowerGarland', name: 'Meadow Garland', category: 'avatarAccessory', color: '#4ade80', hex: 0x4ade80, emoji: '🌺', unlockedByDefault: false, unlockCost: 20, questSubject: 'world', desc: 'Woven wildflower crown from Sunbeam Meadow.' },
+];
+
+export const UNICORN_COATS = [
+  { id: 'snowWhite', name: 'Snow White', category: 'unicornCoat', color: '#f8fafc', hex: 0xf8fafc, emoji: '🤍', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Pure sparkling winter pearl coat.' },
+  { id: 'warmCream', name: 'Warm Cream', category: 'unicornCoat', color: '#fef3c7', hex: 0xfef3c7, emoji: '🍦', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Soft vanilla-sunbeam coat.' },
+  { id: 'softBlush', name: 'Soft Blush', category: 'unicornCoat', color: '#fce7f3', hex: 0xfce7f3, emoji: '🌸', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Delicate rose-petal shimmer.' },
+  { id: 'glacierBlue', name: 'Glacier Blue', category: 'unicornCoat', color: '#bae6fd', hex: 0xbae6fd, emoji: '❄️', unlockedByDefault: false, unlockCost: 22, questSubject: 'science', desc: 'Frosted alpine glacier coat.' },
+  { id: 'lavenderMist', name: 'Lavender Mist', category: 'unicornCoat', color: '#e9d5ff', hex: 0xe9d5ff, emoji: '💜', unlockedByDefault: false, unlockCost: 24, questSubject: 'word', desc: 'Dreamy twilight lavender.' },
+  { id: 'goldenSunset', name: 'Golden Sunset', category: 'unicornCoat', color: '#fde68a', hex: 0xfde68a, emoji: '🌅', unlockedByDefault: false, unlockCost: 30, questSubject: 'math', desc: 'Radiant coastal sunset gold.' },
+  { id: 'starlightGalaxy', name: 'Starlight Galaxy', category: 'unicornCoat', color: '#312e81', hex: 0x312e81, emoji: '🌌', unlockedByDefault: false, unlockCost: 45, questSubject: 'world', desc: 'Deep midnight sky twinkling with stars.' },
+];
+
+export const UNICORN_MANES = [
+  { id: 'rosePink', name: 'Rose Pink', category: 'unicornMane', color: '#ec4899', hex: 0xec4899, emoji: '💗', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Bright berry-pink flowing mane.' },
+  { id: 'skyBlue', name: 'Sky Blue', category: 'unicornMane', color: '#38bdf8', hex: 0x38bdf8, emoji: '💙', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Clear Pacific sky mane.' },
+  { id: 'honeyGold', name: 'Honey Gold', category: 'unicornMane', color: '#f59e0b', hex: 0xf59e0b, emoji: '💛', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Warm golden sunbeam locks.' },
+  { id: 'rainbowPrism', name: 'Rainbow Prism', category: 'unicornMane', color: '#f472b6', hex: 0xf472b6, emoji: '🌈', unlockedByDefault: false, unlockCost: 28, questSubject: 'math', desc: 'Multi-hue shimmering rainbow mane.' },
+  { id: 'northernLights', name: 'Northern Lights', category: 'unicornMane', color: '#2dd4bf', hex: 0x2dd4bf, emoji: '✨', unlockedByDefault: false, unlockCost: 32, questSubject: 'science', desc: 'Aurora teal & violet flowing strands.' },
+  { id: 'berrySwirl', name: 'Berry Swirl', category: 'unicornMane', color: '#a855f7', hex: 0xa855f7, emoji: '🍇', unlockedByDefault: false, unlockCost: 20, questSubject: 'word', desc: 'Plum, magenta, and rose swirl.' },
+  { id: 'crystalSilver', name: 'Crystal Silver', category: 'unicornMane', color: '#cbd5e1', hex: 0xcbd5e1, emoji: '🤍', unlockedByDefault: false, unlockCost: 35, questSubject: 'world', desc: 'Luminous frosted silver mane.' },
+];
+
+export const UNICORN_HORNS = [
+  { id: 'classicGold', name: 'Classic Gold', category: 'unicornHorn', color: '#fbbf24', hex: 0xfbbf24, emoji: '✨', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Timeless polished gold spiral horn.' },
+  { id: 'crystalSpiral', name: 'Crystal Spiral', category: 'unicornHorn', color: '#7dd3fc', hex: 0x7dd3fc, emoji: '💎', unlockedByDefault: false, unlockCost: 22, questSubject: 'science', desc: 'Glowing translucent ice-crystal horn.' },
+  { id: 'rainbowGem', name: 'Rainbow Gem', category: 'unicornHorn', color: '#f472b6', hex: 0xf472b6, emoji: '🌈', unlockedByDefault: false, unlockCost: 30, questSubject: 'math', desc: 'Prism horn radiating soft rainbow light.' },
+  { id: 'starlightHalo', name: 'Starlight Halo', category: 'unicornHorn', color: '#fde047', hex: 0xfde047, emoji: '🌟', unlockedByDefault: false, unlockCost: 42, questSubject: 'world', desc: 'Radiant horn crowned with a floating star halo.' },
+];
+
+export const UNICORN_ACCESSORIES = [
+  { id: 'none', name: 'None', category: 'unicornAccessory', color: '#94a3b8', hex: 0x94a3b8, emoji: '➖', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Natural & free-spirited.' },
+  { id: 'cozyScarf', name: 'Cozy Scarf', category: 'unicornAccessory', color: '#ef4444', hex: 0xef4444, emoji: '🧣', unlockedByDefault: true, unlockCost: 0, questSubject: null, desc: 'Soft woven red trail scarf.' },
+  { id: 'pegasusWings', name: 'Pegasus Wings', category: 'unicornAccessory', color: '#e0f2fe', hex: 0xe0f2fe, emoji: '🪽', unlockedByDefault: false, unlockCost: 35, questSubject: 'science', desc: 'Feathered sky-glide wings!' },
+  { id: 'rainbowSaddle', name: 'Rainbow Saddle', category: 'unicornAccessory', color: '#a855f7', hex: 0xa855f7, emoji: '🌈', unlockedByDefault: false, unlockCost: 28, questSubject: 'math', desc: 'Jeweled riding saddle with rainbow trim.' },
+  { id: 'flowerCrown', name: 'Flower Crown', category: 'unicornAccessory', color: '#fb7185', hex: 0xfb7185, emoji: '🌸', unlockedByDefault: false, unlockCost: 20, questSubject: 'word', desc: 'Fresh daisy & rose wreath.' },
+  { id: 'royalTiara', name: 'Royal Tiara', category: 'unicornAccessory', color: '#facc15', hex: 0xfacc15, emoji: '👑', unlockedByDefault: false, unlockCost: 32, questSubject: 'world', desc: 'Academy champion golden tiara.' },
+  { id: 'starlightAnklets', name: 'Starlight Anklets', category: 'unicornAccessory', color: '#38bdf8', hex: 0x38bdf8, emoji: '💫', unlockedByDefault: false, unlockCost: 24, questSubject: 'math', desc: 'Glittering hoof anklets that leave sparkles.' },
+];
+
+export const BIOMES = [
+  {
+    id: 'sanctuary',
+    name: 'Crystal Sanctuary',
+    emoji: '🏰',
+    x: 0,
+    z: 0,
+    subject: null,
+    alwaysOpen: true,
+    unlockRule: { bondLevel: 1, questsCompleted: 0 },
+    color: '#a855f7',
+    hex: 0xa855f7,
+    desc: 'Your cozy home plaza, wardrobe crystal, and care meadow.',
+  },
+  {
+    id: 'meadow',
+    name: 'Sunbeam Meadow',
+    emoji: '🌻',
+    x: -26,
+    z: 12,
+    subject: 'math',
+    alwaysOpen: true,
+    unlockRule: { bondLevel: 1, questsCompleted: 0 },
+    color: '#f59e0b',
+    hex: 0xf59e0b,
+    desc: 'Solve BC Grade 2/3 Math crystals, Canadian coins & fractions!',
+  },
+  {
+    id: 'woods',
+    name: 'Whispering Woods',
+    emoji: '🌲',
+    x: 28,
+    z: 10,
+    subject: 'word',
+    alwaysOpen: false,
+    unlockRule: { bondLevel: 2, questsCompleted: 2 },
+    color: '#10b981',
+    hex: 0x10b981,
+    desc: 'Crack story clues, word families, prefixes & suffixes!',
+  },
+  {
+    id: 'glacier',
+    name: 'Glacier Cove',
+    emoji: '🧊',
+    x: -22,
+    z: -28,
+    subject: 'science',
+    alwaysOpen: false,
+    unlockRule: { bondLevel: 3, questsCompleted: 4 },
+    color: '#38bdf8',
+    hex: 0x38bdf8,
+    desc: 'Explore BC life cycles, matter changes, forces & water!',
+  },
+  {
+    id: 'summit',
+    name: 'Aurora Summit',
+    emoji: '🌌',
+    x: 24,
+    z: -30,
+    subject: 'world',
+    alwaysOpen: false,
+    unlockRule: { bondLevel: 4, questsCompleted: 6 },
+    color: '#ec4899',
+    hex: 0xec4899,
+    desc: 'Discover Canada regions, Indigenous innovations & ADST builds!',
+  },
+];
+
+export const BOND_LEVELS = [
+  { level: 1, minXp: 0, title: 'Sparkle Seeker', perk: 'Feed, Brush & Pet your unicorn!', unlockBiome: 'meadow' },
+  { level: 2, minXp: 40, title: 'Rainbow Rider', perk: 'Ride Unicorn + Whispering Woods opens!', unlockBiome: 'woods' },
+  { level: 3, minXp: 100, title: 'Sky Glider', perk: 'Sky Glide jump + Glacier Cove opens!', unlockBiome: 'glacier' },
+  { level: 4, minXp: 180, title: 'Aurora Guardian', perk: 'Rainbow Burst + Aurora Summit opens!', unlockBiome: 'summit' },
+  { level: 5, minXp: 280, title: 'Royal Unicorn Hero', perk: 'Golden Royal Halo!', unlockBiome: null },
+];
+
+export function getAllCatalogItems() {
+  return [
+    ...SKIN_TONES,
+    ...HAIR_STYLES,
+    ...HAIR_COLORS,
+    ...OUTFITS,
+    ...AVATAR_ACCESSORIES,
+    ...UNICORN_COATS,
+    ...UNICORN_MANES,
+    ...UNICORN_HORNS,
+    ...UNICORN_ACCESSORIES,
+  ];
+}
+
+const _ITEM_MAP = new Map(getAllCatalogItems().map((item) => [item.id, item]));
+
+export function findCatalogItem(id) {
+  return _ITEM_MAP.get(id) || null;
+}
