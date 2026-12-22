@@ -3,6 +3,9 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { BIOMES } from '../data/catalog.js';
 import {
   getTerrainHeight,
+  getTrailInfo,
+  getCoastRadius,
+  WORLD_TRAILS,
   createWoodTexture,
   createStoneTexture,
   SANCTUARY_POND,
@@ -2197,32 +2200,32 @@ export function createBiomes(scene) {
   addLocalCircle(chX, chZ, -0.35, -1.75, 0, 0.25);
   addLocalCircle(chX, chZ, -0.35, 1.75, 0, 0.25);
 
-  // --- 6. REALISTIC BC SPRUCE/FIR TREES (Instanced, 6 drooping tiers + snow pillows + grounded shadows) ---
+  // --- 6. DENSE INSTANCED BC SPRUCE/FIR FORESTS + TRAILHEAD SIGNPOSTS ---
   const MINI_GAME_CLEAR_SPOTS = [
-    // South Oval Race course checkpoints
-    { x: 0, z: 17.5, r: 5.8 },
-    { x: 12, z: 19, r: 5.8 },
-    { x: 18, z: 28, r: 5.8 },
-    { x: 11, z: 37, r: 5.8 },
-    { x: 0, z: 40, r: 5.8 },
-    { x: -11, z: 37, r: 5.8 },
-    { x: -18, z: 28, r: 5.8 },
-    { x: -12, z: 19, r: 5.8 },
-    // Rainbow Sky-Hoops SW course
-    { x: -14, z: 15, r: 5.2 },
-    { x: -20, z: 21, r: 5.2 },
-    { x: -28, z: 26, r: 5.2 },
-    { x: -35, z: 22, r: 5.2 },
-    { x: -38, z: 13, r: 5.2 },
-    { x: -35, z: 4, r: 5.2 },
-    { x: -25, z: 2, r: 5.2 },
-    { x: -16, z: 6, r: 5.2 },
-    // Falling Starlight Catch Bowl
-    { x: 0, z: -21, r: 10.5 },
-    { x: 0, z: -13, r: 4.5 },
-    // Rainbow Melody Steps Meadow
-    { x: 16.5, z: -2.5, r: 6.2 },
-    { x: 12.2, z: -1.5, r: 4.0 },
+    // South Valley Race course checkpoints
+    { x: 0, z: 30, r: 6.2 },
+    { x: 14, z: 32, r: 6.2 },
+    { x: 21, z: 44, r: 6.2 },
+    { x: 13, z: 56, r: 6.2 },
+    { x: 0, z: 59, r: 6.2 },
+    { x: -13, z: 56, r: 6.2 },
+    { x: -21, z: 44, r: 6.2 },
+    { x: -14, z: 32, r: 6.2 },
+    // Rainbow Sky-Hoops course around Sunbeam Meadow Valley
+    { x: -36, z: 29, r: 5.5 },
+    { x: -42, z: 36, r: 5.5 },
+    { x: -50, z: 47, r: 5.5 },
+    { x: -62, z: 46, r: 5.5 },
+    { x: -68, z: 36, r: 5.5 },
+    { x: -65, z: 24, r: 5.5 },
+    { x: -52, z: 20, r: 5.5 },
+    { x: -41, z: 22, r: 5.5 },
+    // Falling Starlight Catch Canyon Bowl
+    { x: 0, z: -38, r: 11.2 },
+    { x: 0, z: -28, r: 5.2 },
+    // Rainbow Melody Steps Clearing
+    { x: 22, z: -3, r: 6.5 },
+    { x: 17, z: -2, r: 4.2 },
   ];
 
   function isInsideMiniGameZone(x, z, pad = 0) {
@@ -2233,30 +2236,88 @@ export function createBiomes(scene) {
     return false;
   }
 
+  // Rustic Wooden Trailhead Signposts at major crossroads
+  const signposts = [
+    { x: -8.2, z: 7.8, rotY: 0.72, label: '↙ Sunbeam · ← Timber' },
+    { x: 4.0, z: -11.5, rotY: -0.05, label: '↑ Glacier & Summit' },
+    { x: 11.2, z: 3.8, rotY: -1.12, label: '→ Woods · ↗ Glade' },
+    { x: 3.6, z: -33.2, rotY: 0.0, label: '↖ Glacier · ↗ Summit' },
+  ];
+  signposts.forEach((sp) => {
+    const sy = getTerrainHeight(sp.x, sp.z);
+    const postGroup = new THREE.Group();
+    postGroup.position.set(sp.x, sy, sp.z);
+    postGroup.rotation.y = sp.rotY;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.5, 7), woodMat);
+    pole.position.y = 1.25;
+    pole.castShadow = true;
+    postGroup.add(pole);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.12), woodMat);
+    board.position.set(0.22, 2.1, 0);
+    board.rotation.z = 0.04;
+    board.castShadow = true;
+    postGroup.add(board);
+    const tag = createFloatingSignSprite(sp.label, '#7c3aed');
+    tag.scale.set(3.2, 0.68, 1);
+    tag.position.set(0, 2.95, 0);
+    postGroup.add(tag);
+    group.add(postGroup);
+    addCircleCollider(sp.x, sp.z, 0.28);
+  });
+
   const pinePositions = [];
   const goldenAngle = 2.3999632;
-  for (let i = 0; i < 92; i++) {
-    const rad = 11.5 + Math.sqrt(i / 92) * 39.0;
+
+  function tryAddPine(px, pz, scale, phase) {
+    const r = Math.hypot(px, pz);
+    const coastR = getCoastRadius(Math.atan2(pz, px));
+    if (r < 12.2 || r > coastR - 9.5) return;
+    if (isInsideMiniGameZone(px, pz, 0.5)) return;
+    for (const b of BIOMES) {
+      if (Math.hypot(px - b.x, pz - b.z) < 11.2) return;
+    }
+    const trail = getTrailInfo(px, pz);
+    if (trail.dist < 4.1) return;
+    const py = getTerrainHeight(px, pz);
+    if (py < 0.45 || py > 13.5) return;
+    const slope = Math.hypot(
+      getTerrainHeight(px + 1.0, pz) - py,
+      getTerrainHeight(px, pz + 1.0) - py
+    );
+    if (slope > 0.62) return;
+    pinePositions.push({ x: px, y: py, z: pz, scale, phase });
+  }
+
+  for (let i = 0; i < 460; i++) {
+    const rad = 12.5 + Math.sqrt(i / 460) * 92.0;
     const ang = i * goldenAngle;
     const px = Math.cos(ang) * rad;
     const pz = Math.sin(ang) * rad;
+    tryAddPine(px, pz, 0.85 + (i % 5) * 0.2, i * 0.7);
+  }
 
-    // Keep clear of all 7 biome clearings & all 4 mini-game courses
-    let tooClose = isInsideMiniGameZone(px, pz, 0.5);
-    if (!tooClose) {
-      for (const b of BIOMES) {
-        if (Math.hypot(px - b.x, pz - b.z) < 9.2) {
-          tooClose = true;
-          break;
+  // Extra dense spruce framing directly flanking the mountain/forest trails
+  WORLD_TRAILS.forEach((tr, ti) => {
+    for (let s = 0; s < tr.points.length - 1; s++) {
+      const a = tr.points[s];
+      const b = tr.points[s + 1];
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const dx = (b.x - a.x) / (segLen || 1);
+      const dz = (b.z - a.z) / (segLen || 1);
+      const px = -dz;
+      const pz = dx;
+      const count = Math.max(1, Math.floor(segLen / 9.5));
+      for (let k = 0; k < count; k++) {
+        const frac = (k + 0.5) / count;
+        const bx = a.x + (b.x - a.x) * frac;
+        const bz = a.z + (b.z - a.z) * frac;
+        for (const side of [-1, 1]) {
+          const offset = 5.6 + ((k * 7 + ti * 3 + (side > 0 ? 1 : 0)) % 4) * 1.1;
+          tryAddPine(bx + px * side * offset, bz + pz * side * offset, 0.9 + ((k + ti) % 4) * 0.18, (k + ti) * 1.3);
         }
       }
     }
-    if (tooClose) continue;
-    const py = getTerrainHeight(px, pz);
-    if (py < 0.35) continue;
-
-    pinePositions.push({ x: px, y: py, z: pz, scale: 0.8 + (i % 5) * 0.18, phase: i * 0.7 });
-  }
+  });
 
   const barkTex = createCedarBarkTexture();
   const barkMat = new THREE.MeshStandardMaterial({
@@ -2364,21 +2425,24 @@ export function createBiomes(scene) {
     [-8.6, -3.8, 0.92, 0.3],
     [-8.2, -8.4, 1.15, 1.4],
     [8.8, -6.2, 0.84, 2.5],
-    [-11.8, 4.2, 1.05, 3.6],
-    [11.2, 3.4, 0.78, 4.7],
-    [-18.5, 17.5, 1.18, 5.1],
-    [-31.8, 16.4, 0.95, 6.2],
-    [22.4, 16.8, 1.02, 7.3],
-    [34.2, 5.6, 1.24, 8.4],
-    [-16.2, -23.5, 1.12, 9.5],
-    [-28.8, -32.2, 1.35, 10.6],
-    [18.2, -26.4, 0.96, 11.7],
-    [30.5, -24.5, 1.16, 12.8],
+    [-12.2, 4.2, 1.05, 3.6],
+    [11.8, 3.4, 0.78, 4.7],
+    [meadowBiome.x + 8.5, meadowBiome.z + 6.5, 1.25, 5.1],
+    [meadowBiome.x - 8.2, meadowBiome.z + 5.2, 1.05, 6.2],
+    [woodsBiome.x - 7.4, woodsBiome.z + 6.8, 1.1, 7.3],
+    [woodsBiome.x + 8.2, woodsBiome.z - 5.2, 1.32, 8.4],
+    [glacierBiome.x + 7.2, glacierBiome.z + 5.5, 1.22, 9.5],
+    [glacierBiome.x - 8.0, glacierBiome.z - 4.4, 1.45, 10.6],
+    [summitBiome.x - 7.2, summitBiome.z + 5.2, 1.08, 11.7],
+    [summitBiome.x + 8.0, summitBiome.z + 4.8, 1.28, 12.8],
+    [tinkerBiome.x + 7.6, tinkerBiome.z + 5.4, 1.16, 13.5],
+    [gladeBiome.x - 7.8, gladeBiome.z + 5.6, 1.12, 14.2],
   ];
   boulderPlacements.forEach(([bx, bz, br, seed]) => {
     if (isInsideMiniGameZone(bx, bz, br * 0.6)) return;
+    if (getTrailInfo(bx, bz).dist < 4.2) return;
     const by = getTerrainHeight(bx, bz);
-    if (by < 0.3) return;
+    if (by < 0.35) return;
     const boulder = buildGraniteBoulder(br, seed, boulderRockMat, snowPillowMat, boulderMossMat);
     boulder.position.set(bx, by + br * 0.28, bz);
     boulder.rotation.y = seed * 0.9;
@@ -2391,8 +2455,8 @@ export function createBiomes(scene) {
     new THREE.Vector3(-1.2, getTerrainHeight(-1.2, 3.3), 3.3),
     new THREE.Vector3(3.4, getTerrainHeight(3.4, 5.2), 5.2),
     new THREE.Vector3(-8.2, getTerrainHeight(-8.2, 2.2), 2.2),
-    new THREE.Vector3(-22.5, getTerrainHeight(-22.5, 16.0), 16.0),
-    new THREE.Vector3(-29.2, getTerrainHeight(-29.2, 9.2), 9.2),
+    new THREE.Vector3(meadowBiome.x + 3.5, getTerrainHeight(meadowBiome.x + 3.5, meadowBiome.z + 4.0), meadowBiome.z + 4.0),
+    new THREE.Vector3(meadowBiome.x - 3.2, getTerrainHeight(meadowBiome.x - 3.2, meadowBiome.z - 2.8), meadowBiome.z - 2.8),
   ];
   const mossBaseMat = new THREE.MeshStandardMaterial({ color: 0x3b4f33, roughness: 0.94 });
   const cloverLeafMat = new THREE.MeshStandardMaterial({ color: 0x2f6a3c, roughness: 0.72, side: THREE.DoubleSide });
@@ -2437,12 +2501,17 @@ export function createBiomes(scene) {
     group.add(patch);
   });
 
-  // --- 8. INTERACTIVE LOCKED RAINBOW GATES ---
+  // --- 8. INTERACTIVE LOCKED RAINBOW GATES (positioned right across incoming mountain trails) ---
   const padlockTex = createPadlockIconTexture();
   ['woods', 'tinker', 'glacier', 'glade', 'summit'].forEach((biomeId) => {
     const biome = BIOMES.find((b) => b.id === biomeId);
-    const dir = new THREE.Vector3(biome.x, 0, biome.z).normalize();
-    const gatePos = dir.clone().multiplyScalar(Math.hypot(biome.x, biome.z) - 10.2);
+    const incoming = WORLD_TRAILS.find((tr) => tr.to === biomeId);
+    let prevPt = { x: 0, z: 0 };
+    if (incoming && incoming.points.length >= 2) {
+      prevPt = incoming.points[incoming.points.length - 2];
+    }
+    const dir = new THREE.Vector3(biome.x - prevPt.x, 0, biome.z - prevPt.z).normalize();
+    const gatePos = new THREE.Vector3(biome.x, 0, biome.z).addScaledVector(dir, -12.0);
     const gy = getTerrainHeight(gatePos.x, gatePos.z);
 
     const g = new THREE.Group();
@@ -2538,19 +2607,21 @@ export function createBiomes(scene) {
     }
   }
 
-  // --- 9. FLOATING STARDUST CRYSTALS ---
+  // --- 9. FLOATING STARDUST CRYSTALS (placed along winding mountain & forest trails) ---
   const gemGeo = new THREE.OctahedronGeometry(0.36, 0);
   const gemColors = [0xf472b6, 0x38bdf8, 0xfbbf24, 0xa855f7, 0x34d399];
   const gemLocations = [];
-  for (const b of BIOMES) {
-    if (b.id === 'sanctuary') continue;
-    for (let s = 1; s <= 4; s++) {
-      const t = s / 5;
-      const gx = b.x * t + Math.sin(s * 2.1 + b.x) * 1.4;
-      const gz = b.z * t + Math.cos(s * 1.7 + b.z) * 1.4;
-      gemLocations.push({ x: gx, z: gz, biomeId: b.id });
+  WORLD_TRAILS.forEach((tr, ti) => {
+    const pts = tr.points;
+    for (let s = 1; s < pts.length - 1; s++) {
+      const p = pts[s];
+      gemLocations.push({
+        x: p.x + Math.sin(s * 2.1 + ti) * 0.85,
+        z: p.z + Math.cos(s * 1.7 + ti) * 0.85,
+        biomeId: tr.to,
+      });
     }
-  }
+  });
   const gemMats = gemColors.map((hex) => new THREE.MeshStandardMaterial({
     color: hex,
     emissive: hex,

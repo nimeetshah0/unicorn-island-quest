@@ -146,7 +146,7 @@ export function createSceneManager(hostEl) {
   }
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xa4cceb, 0.0022);
+  scene.fog = new THREE.FogExp2(0xa4cceb, 0.0014);
 
   // Custom procedural equirectangular Alpine Sky HDR environment lighting
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -158,7 +158,7 @@ export function createSceneManager(hostEl) {
   scene.environment = envTex;
   scene.environmentIntensity = 0.78;
 
-  const camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 420);
+  const camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 760);
   camera.position.set(0, 6.5, 13.5);
 
   // 3-point alpine cinema lighting:
@@ -176,6 +176,7 @@ export function createSceneManager(hostEl) {
   sunLight.shadow.bias = -0.0004;
   sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight);
+  scene.add(sunLight.target);
 
   // 2) Cool glacial rim light from opposite rear-left for crisp alpine edge separation
   const rimLight = new THREE.DirectionalLight(0x8cc0ff, 0.55);
@@ -277,11 +278,20 @@ export function createSceneManager(hostEl) {
     motionPaused = Boolean(paused);
   }
 
-  function renderFrame(dt = 0.016, elapsed = undefined, unlockedBiomes = []) {
+  function renderFrame(dt = 0.016, elapsed = undefined, unlockedBiomes = [], focusPos = null) {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
     const stepDt = motionPaused ? 0 : safeDt;
     if (!motionPaused) {
       internalElapsed = elapsed !== undefined ? elapsed : internalElapsed + safeDt;
+    }
+
+    // Track player across the large 260x260 world so shadows & snowfall stay sharp
+    if (focusPos && typeof focusPos.x === 'number' && typeof focusPos.z === 'number') {
+      const fx = focusPos.x;
+      const fy = typeof focusPos.y === 'number' ? focusPos.y : 1.2;
+      const fz = focusPos.z;
+      sunLight.target.position.set(fx, fy, fz);
+      sunLight.position.set(fx + SUN_POSITION.x, fy + SUN_POSITION.y, fz + SUN_POSITION.z);
     }
 
     // Smoothly interpolate skyFactor
@@ -289,7 +299,7 @@ export function createSceneManager(hostEl) {
 
     // Sync lighting & fog smoothly
     scene.fog.color.lerpColors(dayFogColor, twFogColor, currentSkyFactor);
-    scene.fog.density = 0.0022 + currentSkyFactor * 0.0018;
+    scene.fog.density = 0.0014 + currentSkyFactor * 0.0014;
     sunLight.color.lerpColors(daySunColor, twSunColor, currentSkyFactor);
     sunLight.intensity = 2.35 - currentSkyFactor * 1.45;
     rimLight.color.lerpColors(dayRimColor, twRimColor, currentSkyFactor);
@@ -304,16 +314,20 @@ export function createSceneManager(hostEl) {
     terrain.update(internalElapsed, currentSkyFactor);
     biomes.update(internalElapsed, stepDt, unlockedBiomes, currentSkyFactor);
 
-    // Update drifting snowfall
+    // Update drifting snowfall (keeps particles centered around player focus)
     if (!motionPaused) {
+      const cx = focusPos?.x ?? 0;
+      const cy = focusPos?.y ?? 2;
+      const cz = focusPos?.z ?? 0;
       const attr = snowGeo.attributes.position;
       for (let i = 0; i < snowCount; i++) {
         let x = attr.getX(i) + Math.sin(internalElapsed * 0.6 + i) * 0.45 * stepDt;
         let y = attr.getY(i) - snowSpeeds[i] * stepDt;
-        const z = attr.getZ(i);
-        if (y < 0.2) {
-          y = 28 + Math.random() * 4;
-          x = (Math.random() - 0.5) * 96;
+        let z = attr.getZ(i);
+        if (y < cy - 2 || Math.abs(x - cx) > 54 || Math.abs(z - cz) > 54) {
+          y = cy + 20 + Math.random() * 8;
+          x = cx + (Math.random() - 0.5) * 96;
+          z = cz + (Math.random() - 0.5) * 96;
         }
         attr.setXYZ(i, x, y, z);
       }

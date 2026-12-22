@@ -1144,8 +1144,26 @@ function bootstrap() {
   });
 
   map = initMapModal(mapDialog, {
+    getPlayerPos: () => controller.getPlayerPos(),
+    onFollowTrail(biome) {
+      currentGuideGoal = {
+        id: `trail_${biome.id}`,
+        kind: 'biome',
+        x: biome.x,
+        z: biome.z,
+        label: `${biome.emoji} ${biome.name}`,
+        cardText: `Ride the mountain trail to ${biome.emoji} ${biome.name}!`,
+        subject: biome.subject || 'math',
+        biomeId: biome.id,
+      };
+      controller.setGuideTarget({ x: biome.x, z: biome.z, label: `${biome.emoji} ${biome.name}` });
+      controller.summonGuide(18.0, { face: true });
+      hud.showBubble(`🧭 Follow the mountain trail to ${biome.emoji} ${biome.name}!`);
+      hud.setStatus(`Following trail to ${biome.emoji} ${biome.name} — mount up with Ride!`);
+      hud.render();
+    },
     onTravel(biome) {
-      controller.teleportTo(biome.x, biome.z + 4.0);
+      controller.teleportTo(biome.x, biome.z + 5.0);
       hud.showBubble(`${biome.emoji} Welcome to ${biome.name}!`);
       if (biome.subject) {
         hud.setStatus(`Near ${biome.emoji} ${biome.name} — tap the glowing crystal to quest!`);
@@ -1154,7 +1172,7 @@ function bootstrap() {
       }
     },
     onLaunchBiomeQuest(biome) {
-      quest.open({
+      openQuestWithBriefing({
         biomeId: biome.id,
         subject: biome.subject || 'math',
         title: `Unlock ${biome.emoji} ${biome.name}`,
@@ -1472,7 +1490,7 @@ function bootstrap() {
       },
     });
 
-    sceneManager.renderFrame(dt, elapsed, gameState.getState().unlockedBiomes);
+    sceneManager.renderFrame(dt, elapsed, gameState.getState().unlockedBiomes, ctrl.playerPos);
   }
 
   // Compile shaders & paint Frame 1 immediately before dismissing splash

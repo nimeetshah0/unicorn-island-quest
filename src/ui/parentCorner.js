@@ -5,8 +5,9 @@
 
 import { BIOMES } from '../data/catalog.js';
 import { MINI_GAME_CATALOG } from '../world/miniGames.js';
+import { WORLD_TRAILS, INTERIOR_MOUNTAINS, getCoastRadius } from '../world/terrainAndSky.js';
 import { PARENT_DATA, CURRICULUM_PILLARS, CURRICULUM_TOPICS } from '../data/curriculum.js';
-import { getState, isBiomeUnlocked, setOption, getCurriculumProgress } from '../state/gameState.js';
+import { getState, isBiomeUnlocked, hasClearedShrine, setOption, getCurriculumProgress } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -380,10 +381,96 @@ export function initMapModal(dialogEl, callbacks = {}) {
       closeBtn,
     ]);
 
+    // ── Live SVG Island Trail & Mountain Map ──────────────────────────
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const sEl = (tag, attrs = {}) => {
+      const n = document.createElementNS(svgNS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+      return n;
+    };
+    const svgMap = sEl('svg', {
+      viewBox: '-122 -118 244 236',
+      class: 'island-trail-map-svg',
+      role: 'img',
+      'aria-label': 'Unicorn Island valley and mountain trail map',
+    });
+    const coastPts = [];
+    for (let i = 0; i < 64; i++) {
+      const ang = (i / 64) * Math.PI * 2;
+      const cr = getCoastRadius(ang);
+      coastPts.push(`${(Math.cos(ang) * cr).toFixed(1)},${(Math.sin(ang) * cr).toFixed(1)}`);
+    }
+    svgMap.appendChild(sEl('polygon', {
+      points: coastPts.join(' '),
+      fill: '#e2eef8',
+      stroke: '#38bdf8',
+      'stroke-width': '2.8',
+    }));
+    // Interior mountain peak triangles
+    for (const m of INTERIOR_MOUNTAINS) {
+      svgMap.appendChild(sEl('polygon', {
+        points: `${m.x},${m.z - 8} ${m.x - 8},${m.z + 6} ${m.x + 8},${m.z + 6}`,
+        fill: '#94a3b8',
+        opacity: '0.58',
+      }));
+    }
+    // Winding trails
+    for (const tr of WORLD_TRAILS) {
+      const d = tr.points.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.z}`).join(' ');
+      svgMap.appendChild(sEl('path', {
+        d,
+        fill: 'none',
+        stroke: '#b45309',
+        'stroke-width': '2.2',
+        'stroke-dasharray': '4 3',
+        opacity: '0.78',
+      }));
+    }
+    // Biome markers
+    for (const biome of BIOMES) {
+      const unlocked = isBiomeUnlocked(biome.id);
+      svgMap.appendChild(sEl('circle', {
+        cx: biome.x,
+        cy: biome.z,
+        r: biome.id === 'sanctuary' ? 7 : 6,
+        fill: unlocked ? biome.color : '#64748b',
+        stroke: '#ffffff',
+        'stroke-width': '1.8',
+      }));
+      const lbl = sEl('text', {
+        x: biome.x,
+        y: biome.z + 14,
+        'text-anchor': 'middle',
+        'font-size': '7.4',
+        'font-weight': '800',
+        fill: '#1e1b4b',
+      });
+      lbl.textContent = biome.name.split(' ')[0];
+      svgMap.appendChild(lbl);
+    }
+    // Live player marker
+    const pPos = callbacks.getPlayerPos?.() || { x: 0, z: 6.5 };
+    svgMap.appendChild(sEl('circle', {
+      cx: pPos.x,
+      cy: pPos.z,
+      r: 5.5,
+      fill: '#db2777',
+      stroke: '#fde047',
+      'stroke-width': '2',
+    }));
+    const mapWrap = el('div', { className: 'island-trail-map-wrap' }, [
+      svgMap,
+      el('div', {
+        style: { fontSize: '0.8rem', fontWeight: '800', color: 'var(--ink-muted)', textAlign: 'center' },
+        text: '▲ Mountain Peaks  ·  - - Winding Trails  ·  ● Pink Dot = You',
+      }),
+    ]);
+
     const grid = el('div', { className: 'biome-grid' });
 
     for (const biome of BIOMES) {
       const unlocked = isBiomeUnlocked(biome.id);
+      const canFastTravel = biome.id === 'sanctuary' || hasClearedShrine(biome.id);
       const statusBadge = el('span', {
         className: 'hud-badge',
         style: {
@@ -394,36 +481,71 @@ export function initMapModal(dialogEl, callbacks = {}) {
         text: unlocked ? '✓ Unlocked' : `🔒 Bond Lv ${biome.unlockRule.bondLevel} or 1 Quest`,
       });
 
-      const actionBtn = unlocked
-        ? el('button', {
+      const actionWrap = el('div', { style: { display: 'grid', gap: '6px' } });
+      if (unlocked) {
+        if (biome.id === 'sanctuary') {
+          const homeBtn = el('button', {
             type: 'button',
             className: 'ui-btn ui-btn-teal',
             style: { width: '100%' },
-            text: 'Walk Here!',
-          })
-        : el('button', {
-            type: 'button',
-            className: 'ui-btn ui-btn-primary',
-            style: { width: '100%' },
-            text: '🔓 Unlock Gate!',
+            text: '🏠 Warp Home',
           });
-
-      actionBtn.addEventListener('click', () => {
-        playSound('tap');
-        close();
-        if (unlocked) {
-          callbacks.onTravel?.(biome);
+          homeBtn.addEventListener('click', () => {
+            playSound('tap');
+            close();
+            callbacks.onTravel?.(biome);
+          });
+          actionWrap.appendChild(homeBtn);
         } else {
-          callbacks.onLaunchBiomeQuest?.(biome);
+          const rideBtn = el('button', {
+            type: 'button',
+            className: 'ui-btn ui-btn-teal',
+            style: { width: '100%' },
+            text: '🧭 Ride Trail!',
+          });
+          rideBtn.addEventListener('click', () => {
+            playSound('tap');
+            close();
+            callbacks.onFollowTrail?.(biome);
+          });
+          actionWrap.appendChild(rideBtn);
+
+          if (canFastTravel) {
+            const warpBtn = el('button', {
+              type: 'button',
+              className: 'ui-btn ui-btn-sm',
+              style: { width: '100%' },
+              text: '⚡ Fast Travel',
+            });
+            warpBtn.addEventListener('click', () => {
+              playSound('tap');
+              close();
+              callbacks.onTravel?.(biome);
+            });
+            actionWrap.appendChild(warpBtn);
+          }
         }
-      });
+      } else {
+        const unlockBtn = el('button', {
+          type: 'button',
+          className: 'ui-btn ui-btn-primary',
+          style: { width: '100%' },
+          text: '🔓 Unlock Gate!',
+        });
+        unlockBtn.addEventListener('click', () => {
+          playSound('tap');
+          close();
+          callbacks.onLaunchBiomeQuest?.(biome);
+        });
+        actionWrap.appendChild(unlockBtn);
+      }
 
       grid.appendChild(
         el('div', { className: 'biome-card', style: { borderColor: unlocked ? biome.color : 'var(--border)' } }, [
           el('div', { style: { fontWeight: '800', fontSize: '1.05rem' }, text: `${biome.emoji} ${biome.name}` }),
           statusBadge,
           el('p', { style: { margin: '0', fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: '1.4' }, text: biome.desc }),
-          actionBtn,
+          actionWrap,
         ])
       );
     }
@@ -455,7 +577,7 @@ export function initMapModal(dialogEl, callbacks = {}) {
       );
     }
 
-    bodyEl.appendChild(el('div', { className: 'dialog-inner' }, [header, grid, gamesHeading, gamesGrid]));
+    bodyEl.appendChild(el('div', { className: 'dialog-inner' }, [header, mapWrap, grid, gamesHeading, gamesGrid]));
   }
 
   function open() {

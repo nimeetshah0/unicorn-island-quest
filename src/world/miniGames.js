@@ -17,8 +17,8 @@ export const MINI_GAME_CATALOG = [
     shortName: 'Unicorn Race',
     emoji: '🏁',
     color: '#ec4899',
-    start: { x: 0, z: 17.5 },
-    firstTarget: { x: 12, z: 19 },
+    start: { x: 0, z: 30 },
+    firstTarget: { x: 14, z: 32 },
     requiresMount: true,
     desc: 'Gallop through 8 rainbow gates against Comet! Hit boost pads to zoom!',
     rewardLabel: '+15 to +25 Gems',
@@ -29,8 +29,8 @@ export const MINI_GAME_CATALOG = [
     shortName: 'Sky-Hoops',
     emoji: '🌈',
     color: '#8b5cf6',
-    start: { x: -14, z: 15 },
-    firstTarget: { x: -20, z: 21 },
+    start: { x: -36, z: 29 },
+    firstTarget: { x: -42, z: 36 },
     requiresMount: true,
     desc: 'Bounce off glowing cloud pads & soar through 8 sky hoops in 60s!',
     rewardLabel: '+15 to +30 Gems',
@@ -41,8 +41,8 @@ export const MINI_GAME_CATALOG = [
     shortName: 'Star Catch',
     emoji: '⭐',
     color: '#f59e0b',
-    start: { x: 0, z: -13 },
-    firstTarget: { x: 0, z: -21 },
+    start: { x: 0, z: -28 },
+    firstTarget: { x: 0, z: -38 },
     requiresMount: false,
     desc: 'Catch falling golden stars, hearts & super-stars before they fade!',
     rewardLabel: '+12 to +35 Gems',
@@ -53,43 +53,45 @@ export const MINI_GAME_CATALOG = [
     shortName: 'Melody Steps',
     emoji: '🎵',
     color: '#14b8a6',
-    start: { x: 12.2, z: -1.5 },
-    firstTarget: { x: 16.5, z: -2.5 },
+    start: { x: 17, z: -2 },
+    firstTarget: { x: 22, z: -3 },
     requiresMount: false,
     desc: 'Repeat the glowing unicorn song on 5 musical pads (or jam anytime!)',
     rewardLabel: '+25 Gems',
   },
 ];
 
+const STARS_CENTER = { x: 0, z: -38 };
+
 const RACE_WAYPOINTS = [
-  { x: 12, z: 19 },
-  { x: 18, z: 28 },
-  { x: 11, z: 37 },
-  { x: 0, z: 40 },
-  { x: -11, z: 37 },
-  { x: -18, z: 28 },
-  { x: -12, z: 19 },
-  { x: 0, z: 17.5 },
+  { x: 14, z: 32 },
+  { x: 21, z: 44 },
+  { x: 13, z: 56 },
+  { x: 0, z: 59 },
+  { x: -13, z: 56 },
+  { x: -21, z: 44 },
+  { x: -14, z: 32 },
+  { x: 0, z: 30 },
 ];
 
 const RACE_BOOST_PADS = [
-  { x: 6, z: 18.2 },
-  { x: 15, z: 33 },
-  { x: -15, z: 33 },
+  { x: 7, z: 31 },
+  { x: 18, z: 50 },
+  { x: -18, z: 50 },
 ];
 
 const HOOP_WAYPOINTS = [
-  { x: -20, z: 21, h: 1.45, pad: false },
-  { x: -28, z: 26, h: 1.95, pad: true },
-  { x: -35, z: 22, h: 1.6, pad: false },
-  { x: -38, z: 13, h: 2.15, pad: true },
-  { x: -35, z: 4, h: 1.6, pad: false },
-  { x: -25, z: 2, h: 2.0, pad: true },
-  { x: -16, z: 6, h: 1.55, pad: false },
-  { x: -14, z: 15, h: 1.85, pad: true },
+  { x: -42, z: 36, h: 1.45, pad: false },
+  { x: -50, z: 47, h: 1.95, pad: true },
+  { x: -62, z: 46, h: 1.6, pad: false },
+  { x: -68, z: 36, h: 2.15, pad: true },
+  { x: -65, z: 24, h: 1.6, pad: false },
+  { x: -52, z: 20, h: 2.0, pad: true },
+  { x: -41, z: 22, h: 1.55, pad: false },
+  { x: -36, z: 29, h: 1.85, pad: true },
 ];
 
-const MELODY_CENTER = { x: 16.5, z: -2.5 };
+const MELODY_CENTER = { x: 22, z: -3 };
 const MELODY_PADS = [
   { idx: 0, note: 'C4', freq: 261.63, color: 0xef4444, glow: 0xfca5a5, label: 'Do' },
   { idx: 1, note: 'D4', freq: 293.66, color: 0xf97316, glow: 0xfdba74, label: 'Re' },
@@ -396,8 +398,8 @@ export function createMiniGameManager({
   function spawnFallingStar() {
     const angle = Math.random() * Math.PI * 2;
     const rad = Math.sqrt(Math.random()) * 8.2;
-    const sx = 0 + Math.cos(angle) * rad;
-    const sz = -21 + Math.sin(angle) * rad;
+    const sx = STARS_CENTER.x + Math.cos(angle) * rad;
+    const sz = STARS_CENTER.z + Math.sin(angle) * rad;
     const groundY = getTerrainHeight(sx, sz);
 
     const roll = Math.random();
@@ -978,7 +980,7 @@ export function createMiniGameManager({
 
       guideOverride = nearestStar
         ? { x: nearestStar.x, z: nearestStar.z, label: '⭐ Catch Star!' }
-        : { x: 0, z: -21, label: '⭐ Star Bowl' };
+        : { x: STARS_CENTER.x, z: STARS_CENTER.z, label: '⭐ Star Bowl' };
       hudSnapshot = {
         gameId: 'stars',
         emoji: '⭐',

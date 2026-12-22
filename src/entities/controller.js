@@ -5,8 +5,8 @@
 
 import * as THREE from 'three';
 import { BIOMES } from '../data/catalog.js';
+import { getCoastRadius, getTrailRoute } from '../world/terrainAndSky.js';
 
-const MAX_ISLAND_RADIUS = 53;
 const GRAVITY = 19.5;
 const RIDE_SEAT_OFFSET_Y = 0.56;
 const RIDE_SEAT_OFFSET_Z = 0.02;
@@ -153,6 +153,9 @@ export function createWorldController(opts = {}) {
   let guideActiveTimer = 0;
   let guidePersistent = false;
   let wasGuideShown = false;
+  let cachedRoute = [];
+  let routeRecomputeTimer = 0;
+  let lastRouteKey = '';
   let lastNearby = null;
 
   // ── Magical Animated 3D Guide Fairy + Sparkle-Dust Trail ─────────────
@@ -659,9 +662,11 @@ export function createWorldController(opts = {}) {
   }
 
   function clampToIsland(x, z) {
+    const ang = Math.atan2(z, x);
+    const maxR = getCoastRadius(ang) - 6.5;
     const dist = Math.hypot(x, z);
-    if (dist <= MAX_ISLAND_RADIUS) return { x, z };
-    const s = MAX_ISLAND_RADIUS / dist;
+    if (dist <= maxR) return { x, z };
+    const s = maxR / (dist || 1);
     return { x: x * s, z: z * s };
   }
 
@@ -669,7 +674,7 @@ export function createWorldController(opts = {}) {
     for (const biome of BIOMES) {
       if (biome.alwaysOpen || isBiomeOpen(biome.id)) continue;
       const dist = Math.hypot(nextX - biome.x, nextZ - biome.z);
-      const gateRadius = 9.2;
+      const gateRadius = 11.5;
       if (dist < gateRadius) {
         const nx = (nextX - biome.x) / (dist || 1);
         const nz = (nextZ - biome.z) / (dist || 1);
@@ -1103,14 +1108,15 @@ export function createWorldController(opts = {}) {
       }
     }
 
-    const baseSpeed = isRiding ? (getBondLevelNum() >= 2 ? 9.8 : 8.6) : 5.2;
+    const baseSpeed = isRiding ? (getBondLevelNum() >= 2 ? 12.8 : 10.8) : 6.0;
     const isRunning = isMoving && (isRiding || keys.has('ShiftLeft') || keys.has('ShiftRight') || moveMag >= 0.65);
     const energy = stateApi?.getState?.()?.care?.energy ?? 100;
     const tiredMult = isRiding && energy < 20 ? 0.78 : 1.0;
-    const speed = (isRunning && !isRiding ? 6.4 : baseSpeed) * speedBoostMult * tiredMult;
+    const speed = (isRunning && !isRiding ? 7.6 : baseSpeed) * speedBoostMult * tiredMult;
 
     const prevX = playerPos.x;
     const prevZ = playerPos.z;
+    const prevY = getTerrainHeight(prevX, prevZ);
 
     if (isMoving) {
       const nextX = playerPos.x + moveX * speed * moveMag * clampedDt;
@@ -1123,8 +1129,27 @@ export function createWorldController(opts = {}) {
         isRiding ? 0.68 : 0.45,
         world?.biomes?.colliders
       );
-      playerPos.x = resolved.x;
-      playerPos.z = resolved.z;
+
+      // Gentle slope/cliff & coastline water-edge deflection so players follow carved trails & passes
+      const isSteepOrWet = (cx, cz) => {
+        const cy = getTerrainHeight(cx, cz);
+        if (cy < 0.25) return true;
+        const stepDist = Math.hypot(cx - prevX, cz - prevZ);
+        if (stepDist > 0.02 && cy > prevY + 0.16 && (cy - prevY) / stepDist > 0.78) {
+          return true;
+        }
+        return false;
+      };
+
+      if (!isSteepOrWet(resolved.x, resolved.z)) {
+        playerPos.x = resolved.x;
+        playerPos.z = resolved.z;
+      } else if (!isSteepOrWet(resolved.x, prevZ)) {
+        playerPos.x = resolved.x;
+      } else if (!isSteepOrWet(prevX, resolved.z)) {
+        playerPos.z = resolved.z;
+      }
+
       const targetYaw = Math.atan2(moveX, moveZ);
       playerYaw = lerpAngle(playerYaw, targetYaw, clampedDt * 12);
     } else if (studioMode && studioFocus === 'default') {
@@ -1321,6 +1346,19 @@ export function createWorldController(opts = {}) {
       fairyWingR.rotation.y = -0.28 - wingFlap;
       guideFairyGroup.visible = true;
 
+      // Recompute winding trail route around mountains & through forest passes
+      routeRecomputeTimer -= clampedDt;
+      const routeKey = `${guideTarget.x.toFixed(0)},${guideTarget.z.toFixed(0)}`;
+      if (routeRecomputeTimer <= 0 || routeKey !== lastRouteKey) {
+        routeRecomputeTimer = 0.45;
+        lastRouteKey = routeKey;
+        cachedRoute = gd > 16 ? getTrailRoute(playerPos.x, playerPos.z, guideTarget.x, guideTarget.z) : [{ x: guideTarget.x, z: guideTarget.z }];
+      }
+      const steerPt = cachedRoute.length > 0 ? cachedRoute[0] : guideTarget;
+      const sx = steerPt.x - playerPos.x;
+      const sz = steerPt.z - playerPos.z;
+      const sd = Math.hypot(sx, sz);
+
       // Pulsing destination halo ring under the active BC objective
       guideBeaconGroup.visible = true;
       guideBeaconGroup.position.set(
@@ -1331,8 +1369,8 @@ export function createWorldController(opts = {}) {
       const beaconPulse = reducedMotion ? 1.0 : 1.0 + Math.sin(elapsed * 4.2) * 0.1;
       guideBeaconGroup.scale.set(beaconPulse, 1, beaconPulse);
 
-      const dirX = gd > 0.001 ? gx / gd : 0;
-      const dirZ = gd > 0.001 ? gz / gd : -1;
+      const dirX = sd > 0.001 ? sx / sd : (gd > 0.001 ? gx / gd : 0);
+      const dirZ = sd > 0.001 ? sz / sd : (gd > 0.001 ? gz / gd : -1);
       const perpX = -dirZ;
       const perpZ = dirX;
       const yawToTarget = Math.atan2(dirX, dirZ);

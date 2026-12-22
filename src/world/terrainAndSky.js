@@ -70,18 +70,194 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * Organic multi-harmonic BC fjord/peninsula coastline radius (NOT a circle!).
+ */
+export function getCoastRadius(angle) {
+  return (
+    102
+    + Math.sin(angle * 2 + 0.5) * 12
+    + Math.cos(angle * 3 - 0.8) * 9
+    + Math.sin(angle * 5 + 1.1) * 5
+  );
+}
+
 const BIOME_CLEARINGS = [
-  { id: 'sanctuary', x: 0, z: 0, targetH: 1.15, innerR: 9.8, outerR: 17.5 },
-  { id: 'meadow', x: -26, z: 12, targetH: 1.45, innerR: 8.6, outerR: 15.5 },
-  { id: 'woods', x: 28, z: 10, targetH: 1.6, innerR: 8.6, outerR: 15.5 },
-  { id: 'glacier', x: -22, z: -28, targetH: 2.2, innerR: 8.6, outerR: 15.8 },
-  { id: 'summit', x: 24, z: -30, targetH: 3.1, innerR: 8.6, outerR: 16.0 },
-  { id: 'tinker', x: -36, z: -10, targetH: 1.85, innerR: 8.2, outerR: 14.5 },
-  { id: 'glade', x: 34, z: -12, targetH: 1.9, innerR: 8.2, outerR: 14.5 },
-  { id: 'mg_race', x: 0, z: 28, targetH: 1.4, innerR: 12.0, outerR: 20.5 },
-  { id: 'mg_stars', x: 0, z: -21, targetH: 1.85, innerR: 9.0, outerR: 15.0 },
-  { id: 'mg_melody', x: 16.5, z: -2.5, targetH: 1.35, innerR: 5.0, outerR: 9.5 },
+  { id: 'sanctuary', x: 0, z: 0, targetH: 1.2, innerR: 11.5, outerR: 20.0 },
+  { id: 'meadow', x: -54, z: 34, targetH: 2.3, innerR: 11.0, outerR: 20.5 },
+  { id: 'woods', x: 56, z: 28, targetH: 3.1, innerR: 10.5, outerR: 19.5 },
+  { id: 'tinker', x: -68, z: -14, targetH: 4.6, innerR: 10.0, outerR: 18.5 },
+  { id: 'glade', x: 68, z: -16, targetH: 5.0, innerR: 10.0, outerR: 18.5 },
+  { id: 'glacier', x: -44, z: -62, targetH: 6.8, innerR: 10.5, outerR: 20.0 },
+  { id: 'summit', x: 44, z: -64, targetH: 9.8, innerR: 10.5, outerR: 20.5 },
+  { id: 'mg_race', x: 0, z: 44, targetH: 1.8, innerR: 16.5, outerR: 26.5 },
+  { id: 'mg_hoops', x: -54, z: 34, targetH: 2.3, innerR: 16.0, outerR: 25.0 },
+  { id: 'mg_stars', x: 0, z: -38, targetH: 4.0, innerR: 10.5, outerR: 18.5 },
+  { id: 'mg_melody', x: 22, z: -3, targetH: 1.9, innerR: 6.2, outerR: 11.5 },
 ];
+
+export const INTERIOR_MOUNTAINS = [
+  { id: 'west_sentinel', x: -30, z: 4, rx: 17, rz: 14, h: 14.5, seed: 1.1 },
+  { id: 'east_cedar', x: 32, z: 8, rx: 16, rz: 13, h: 13.5, seed: 2.3 },
+  { id: 'nw_glacier_ridge', x: -26, z: -34, rx: 19, rz: 15, h: 17.5, seed: 3.7 },
+  { id: 'ne_aurora_massif', x: 28, z: -36, rx: 20, rz: 15, h: 18.5, seed: 4.9 },
+  { id: 'central_crown', x: 0, z: -68, rx: 22, rz: 16, h: 21.0, seed: 6.1 },
+  { id: 'sw_bluff', x: -34, z: 62, rx: 18, rz: 14, h: 12.0, seed: 7.4 },
+  { id: 'se_spruce_ridge', x: 36, z: 56, rx: 18, rz: 14, h: 12.5, seed: 8.6 },
+  { id: 'far_west_crag', x: -76, z: 14, rx: 14, rz: 13, h: 13.0, seed: 9.8 },
+  { id: 'far_east_crag', x: 78, z: 8, rx: 14, rz: 13, h: 13.5, seed: 11.0 },
+];
+
+export const WORLD_TRAILS = [
+  {
+    id: 'sunbeam_trail',
+    from: 'sanctuary',
+    to: 'meadow',
+    points: [
+      { x: 0, z: 0, h: 1.2 },
+      { x: -10, z: 12, h: 1.4 },
+      { x: -22, z: 24, h: 1.8 },
+      { x: -38, z: 30, h: 2.1 },
+      { x: -54, z: 34, h: 2.3 },
+    ],
+  },
+  {
+    id: 'woods_trail',
+    from: 'sanctuary',
+    to: 'woods',
+    points: [
+      { x: 0, z: 0, h: 1.2 },
+      { x: 14, z: 10, h: 1.6 },
+      { x: 28, z: 22, h: 2.2 },
+      { x: 44, z: 26, h: 2.8 },
+      { x: 56, z: 28, h: 3.1 },
+    ],
+  },
+  {
+    id: 'melody_glade_trail',
+    from: 'sanctuary',
+    to: 'glade',
+    points: [
+      { x: 0, z: 0, h: 1.2 },
+      { x: 22, z: -3, h: 1.9 },
+      { x: 38, z: -10, h: 2.9 },
+      { x: 54, z: -14, h: 4.1 },
+      { x: 68, z: -16, h: 5.0 },
+    ],
+  },
+  {
+    id: 'timber_pass_trail',
+    from: 'sanctuary',
+    to: 'tinker',
+    points: [
+      { x: 0, z: 0, h: 1.2 },
+      { x: -16, z: -8, h: 1.8 },
+      { x: -34, z: -14, h: 2.9 },
+      { x: -52, z: -16, h: 3.9 },
+      { x: -68, z: -14, h: 4.6 },
+    ],
+  },
+  {
+    id: 'starfall_canyon_trail',
+    from: 'sanctuary',
+    to: 'starfall',
+    points: [
+      { x: 0, z: 0, h: 1.2 },
+      { x: 0, z: -14, h: 2.0 },
+      { x: -2, z: -26, h: 3.1 },
+      { x: 0, z: -38, h: 4.0 },
+    ],
+  },
+  {
+    id: 'glacier_gorge_trail',
+    from: 'starfall',
+    to: 'glacier',
+    points: [
+      { x: 0, z: -38, h: 4.0 },
+      { x: -16, z: -48, h: 5.1 },
+      { x: -32, z: -55, h: 6.0 },
+      { x: -44, z: -62, h: 6.8 },
+    ],
+  },
+  {
+    id: 'aurora_switchback_trail',
+    from: 'starfall',
+    to: 'summit',
+    points: [
+      { x: 0, z: -38, h: 4.0 },
+      { x: 16, z: -48, h: 5.6 },
+      { x: 30, z: -54, h: 7.4 },
+      { x: 38, z: -60, h: 8.8 },
+      { x: 44, z: -64, h: 9.8 },
+    ],
+  },
+  {
+    id: 'west_valley_link',
+    from: 'meadow',
+    to: 'tinker',
+    points: [
+      { x: -54, z: 34, h: 2.3 },
+      { x: -62, z: 18, h: 3.0 },
+      { x: -64, z: 2, h: 3.8 },
+      { x: -68, z: -14, h: 4.6 },
+    ],
+  },
+  {
+    id: 'east_valley_link',
+    from: 'woods',
+    to: 'glade',
+    points: [
+      { x: 56, z: 28, h: 3.1 },
+      { x: 64, z: 14, h: 3.8 },
+      { x: 65, z: -2, h: 4.5 },
+      { x: 68, z: -16, h: 5.0 },
+    ],
+  },
+  {
+    id: 'nw_mountain_link',
+    from: 'tinker',
+    to: 'glacier',
+    points: [
+      { x: -68, z: -14, h: 4.6 },
+      { x: -64, z: -34, h: 5.4 },
+      { x: -56, z: -50, h: 6.2 },
+      { x: -44, z: -62, h: 6.8 },
+    ],
+  },
+  {
+    id: 'ne_mountain_link',
+    from: 'glade',
+    to: 'summit',
+    points: [
+      { x: 68, z: -16, h: 5.0 },
+      { x: 64, z: -36, h: 6.6 },
+      { x: 56, z: -52, h: 8.4 },
+      { x: 44, z: -64, h: 9.8 },
+    ],
+  },
+  {
+    id: 'south_race_trail',
+    from: 'sanctuary',
+    to: 'race',
+    points: [
+      { x: 0, z: 0, h: 1.2 },
+      { x: 0, z: 16, h: 1.4 },
+      { x: 0, z: 30, h: 1.8 },
+    ],
+  },
+];
+
+const TRAIL_HUBS = {
+  sanctuary: { x: 0, z: 0 },
+  meadow: { x: -54, z: 34 },
+  woods: { x: 56, z: 28 },
+  tinker: { x: -68, z: -14 },
+  glade: { x: 68, z: -16 },
+  glacier: { x: -44, z: -62 },
+  summit: { x: 44, z: -64 },
+  starfall: { x: 0, z: -38 },
+  race: { x: 0, z: 30 },
+};
 
 // Distance from point (px, pz) to line segment AB
 function distToSegment(px, pz, ax, az, bx, bz) {
@@ -95,39 +271,171 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 }
 
 /**
- * Deterministic terrain height function for Unicorn Island 3D.
- * Island radius ~56, smoothly dipping into ocean inlet past r=52.
- * Flat cozy clearings at all 5 biome coordinates from BIOMES.
+ * Closest point on the carved mountain/valley trail network.
  */
-export function getTerrainHeight(x, z) {
-  const r = Math.hypot(x, z);
+export function getTrailInfo(x, z) {
+  let minDist = Infinity;
+  let targetH = 1.2;
+  let trailId = null;
 
-  // Gentle rolling snow hills across the island
-  const hill1 = Math.sin(x * 0.085 + 0.4) * Math.cos(z * 0.075 - 0.3) * 1.1;
-  const hill2 = Math.sin((x + z) * 0.13) * 0.42;
-  const hill3 = Math.cos((x - z) * 0.11 + 1.2) * 0.32;
-  // Slightly elevate northern half toward Glacier & Summit peaks
-  const northLift = smoothstep(8, -36, z) * 1.25;
-
-  let h = 1.4 + hill1 + hill2 + hill3 + northLift;
-
-  // Gentle outer ridge accent near r = 42..50 on northern coast
-  const backRidge = smoothstep(32, 46, r) * smoothstep(10, -28, z) * 1.55;
-  h += backRidge;
-
-  // Smoothly carve radiating trails from Sanctuary to each biome
-  for (let i = 1; i < BIOME_CLEARINGS.length; i++) {
-    const b = BIOME_CLEARINGS[i];
-    if (b.id.startsWith('mg_')) continue;
-    const seg = distToSegment(x, z, 0, 0, b.x, b.z);
-    if (seg.dist < 5.2) {
-      const pathH = BIOME_CLEARINGS[0].targetH + (b.targetH - BIOME_CLEARINGS[0].targetH) * seg.t;
-      const blend = 1 - smoothstep(1.8, 5.2, seg.dist);
-      h = h * (1 - blend * 0.85) + pathH * (blend * 0.85);
+  for (let i = 0; i < WORLD_TRAILS.length; i++) {
+    const tr = WORLD_TRAILS[i];
+    const pts = tr.points;
+    for (let j = 0; j < pts.length - 1; j++) {
+      const a = pts[j];
+      const b = pts[j + 1];
+      const seg = distToSegment(x, z, a.x, a.z, b.x, b.z);
+      if (seg.dist < minDist) {
+        minDist = seg.dist;
+        targetH = a.h + (b.h - a.h) * seg.t;
+        trailId = tr.id;
+      }
     }
   }
 
-  // Flat cozy clearings at all 5 biome landmarks
+  return { dist: minDist, targetH, trailId };
+}
+
+/**
+ * Compute a smooth polyline route along WORLD_TRAILS between two world points
+ * using Dijkstra across the ~9 valley/mountain hubs so Pip leads players
+ * through forest & mountain passes instead of straight through cliffs.
+ */
+export function getTrailRoute(fromX, fromZ, toX, toZ) {
+  const totalDist = Math.hypot(toX - fromX, toZ - fromZ);
+  if (totalDist < 22) {
+    return [{ x: toX, z: toZ }];
+  }
+
+  // Build lightweight adjacency graph from WORLD_TRAILS
+  const adj = {};
+  for (const k of Object.keys(TRAIL_HUBS)) adj[k] = [];
+  for (const tr of WORLD_TRAILS) {
+    let len = 0;
+    for (let i = 0; i < tr.points.length - 1; i++) {
+      len += Math.hypot(tr.points[i + 1].x - tr.points[i].x, tr.points[i + 1].z - tr.points[i].z);
+    }
+    adj[tr.from].push({ to: tr.to, len, pts: tr.points });
+    adj[tr.to].push({ to: tr.from, len, pts: [...tr.points].reverse() });
+  }
+
+  const nearestHub = (x, z) => {
+    let best = 'sanctuary';
+    let bestD = Infinity;
+    for (const [id, p] of Object.entries(TRAIL_HUBS)) {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < bestD) {
+        bestD = d;
+        best = id;
+      }
+    }
+    return best;
+  };
+
+  const startHub = nearestHub(fromX, fromZ);
+  const endHub = nearestHub(toX, toZ);
+  if (startHub === endHub) {
+    return [{ x: toX, z: toZ }];
+  }
+
+  // Dijkstra
+  const dist = {};
+  const prev = {};
+  const unvisited = new Set(Object.keys(TRAIL_HUBS));
+  for (const id of unvisited) dist[id] = Infinity;
+  dist[startHub] = 0;
+
+  while (unvisited.size > 0) {
+    let curr = null;
+    let best = Infinity;
+    for (const id of unvisited) {
+      if (dist[id] < best) {
+        best = dist[id];
+        curr = id;
+      }
+    }
+    if (!curr || curr === endHub || best === Infinity) break;
+    unvisited.delete(curr);
+    for (const edge of adj[curr]) {
+      const alt = dist[curr] + edge.len;
+      if (alt < dist[edge.to]) {
+        dist[edge.to] = alt;
+        prev[edge.to] = { node: curr, pts: edge.pts };
+      }
+    }
+  }
+
+  const pathSegs = [];
+  let cursor = endHub;
+  while (cursor !== startHub && prev[cursor]) {
+    pathSegs.unshift(prev[cursor].pts);
+    cursor = prev[cursor].node;
+  }
+
+  const route = [];
+  for (const pts of pathSegs) {
+    for (let i = 0; i < pts.length; i++) {
+      const pt = pts[i];
+      if (route.length === 0 || Math.hypot(pt.x - route[route.length - 1].x, pt.z - route[route.length - 1].z) > 1.5) {
+        route.push({ x: pt.x, z: pt.z });
+      }
+    }
+  }
+  route.push({ x: toX, z: toZ });
+
+  // Trim points already behind or right on top of the player
+  while (route.length > 1 && Math.hypot(route[0].x - fromX, route[0].z - fromZ) < 6.5) {
+    route.shift();
+  }
+  return route;
+}
+
+/**
+ * Deterministic terrain height function for Unicorn Island 3D.
+ * Organic ~204m BC fjord landmass with ridged interior alpine peaks,
+ * carved mountain passes & valleys, and recessed Sanctuary pond.
+ */
+export function getTerrainHeight(x, z) {
+  const r = Math.hypot(x, z);
+  const ang = Math.atan2(z, x);
+
+  // Rolling alpine valley undulations
+  const hill1 = Math.sin(x * 0.048 + 0.4) * Math.cos(z * 0.044 - 0.3) * 1.65;
+  const hill2 = Math.sin((x + z) * 0.085) * 0.58;
+  const hill3 = Math.cos((x - z) * 0.072 + 1.2) * 0.46;
+  const northLift = smoothstep(20, -82, z) * 4.5;
+
+  let h = 1.65 + hill1 + hill2 + hill3 + northLift;
+
+  // Ridged interior alpine mountain crags separating the valleys
+  for (let i = 0; i < INTERIOR_MOUNTAINS.length; i++) {
+    const m = INTERIOR_MOUNTAINS[i];
+    const dx = (x - m.x) / m.rx;
+    const dz = (z - m.z) / m.rz;
+    const d = Math.hypot(dx, dz);
+    if (d < 1.38) {
+      const mAng = Math.atan2(dz, dx);
+      const ridge =
+        1.0
+        + Math.sin(mAng * 3.0 + m.seed) * 0.20
+        + Math.cos(mAng * 5.0 - m.seed * 1.3) * 0.11;
+      const effD = d / ridge;
+      if (effD < 1.0) {
+        const cone = Math.pow(1.0 - effD, 1.35);
+        const crag = (1.0 - Math.abs(Math.sin(mAng * 4.0 + effD * 5.0 + m.seed))) * 0.22 * cone;
+        h += m.h * (cone + crag);
+      }
+    }
+  }
+
+  // Smoothly carve drivable valley corridors & mountain passes along WORLD_TRAILS
+  const trail = getTrailInfo(x, z);
+  if (trail.dist < 11.5) {
+    const blend = 1 - smoothstep(3.2, 11.5, trail.dist);
+    h = h * (1 - blend * 0.94) + trail.targetH * (blend * 0.94);
+  }
+
+  // Flat cozy clearings at all biome valleys & mini-game arenas
   for (let i = 0; i < BIOME_CLEARINGS.length; i++) {
     const c = BIOME_CLEARINGS[i];
     const d = Math.hypot(x - c.x, z - c.z);
@@ -156,10 +464,11 @@ export function getTerrainHeight(x, z) {
     }
   }
 
-  // Smooth coastal falloff into ocean inlet past r=52..62.5
-  if (r > 52.0) {
-    const edge = smoothstep(52.0, 62.5, r);
-    const seaFloor = -3.8 - smoothstep(62.5, 76.0, r) * 1.5;
+  // Organic scalloped coastal falloff into ocean inlet
+  const coastR = getCoastRadius(ang);
+  if (r > coastR - 8.0) {
+    const edge = smoothstep(coastR - 8.0, coastR + 10.0, r);
+    const seaFloor = -4.5 - smoothstep(coastR + 10.0, coastR + 28.0, r) * 1.5;
     h = h * (1 - edge) + seaFloor * edge;
   }
 
@@ -412,50 +721,73 @@ export function createStoneTexture() {
 }
 
 /**
- * Build subtle snow-dusted stone flagstone stepping paths radiating
- * from the Sanctuary toward each outer biome.
+ * Build snow-dusted stone flagstone stepping paths + warm wooden lantern posts
+ * following every winding mountain & valley trail in WORLD_TRAILS.
  */
 function buildSteppingStonePaths() {
+  const pathGroup = new THREE.Group();
+  pathGroup.name = 'TrailNetwork';
+
   const stoneTex = createStoneTexture();
   const stoneData = [];
+  const lanternPosts = [];
 
-  for (let b = 1; b < BIOMES.length; b++) {
-    const biome = BIOMES[b];
-    const dist = Math.hypot(biome.x, biome.z);
-    const dirX = biome.x / dist;
-    const dirZ = biome.z / dist;
-    const perpX = -dirZ;
-    const perpZ = dirX;
-    const stepSpacing = 2.05;
-    const steps = Math.floor((dist - 8.5) / stepSpacing);
+  for (let tIdx = 0; tIdx < WORLD_TRAILS.length; tIdx++) {
+    const tr = WORLD_TRAILS[tIdx];
+    const pts = tr.points;
+    let distSinceLantern = 6.0;
 
-    for (let s = 0; s < steps; s++) {
-      const d = 5.4 + s * stepSpacing;
-      const sway = Math.sin(s * 0.9 + b * 1.7) * 0.65;
-      const x = dirX * d + perpX * sway;
-      const z = dirZ * d + perpZ * sway;
-      const y = getTerrainHeight(x, z);
-      const scaleX = 0.72 + Math.abs(Math.sin(s * 2.3 + b)) * 0.42;
-      const scaleZ = 0.56 + Math.abs(Math.cos(s * 1.7 + b * 2)) * 0.34;
-      const rotY = Math.atan2(dirX, dirZ) + Math.sin(s * 3.1 + b) * 0.55;
-      const tone = 0.85 + Math.abs(Math.sin(s * 4.2 + b)) * 0.25;
-      stoneData.push({ x, y, z, scaleX, scaleZ, rotY, tone });
+    for (let s = 0; s < pts.length - 1; s++) {
+      const a = pts[s];
+      const b = pts[s + 1];
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const dirX = (b.x - a.x) / (segLen || 1);
+      const dirZ = (b.z - a.z) / (segLen || 1);
+      const perpX = -dirZ;
+      const perpZ = dirX;
+      const spacing = 2.6;
+      const steps = Math.max(1, Math.floor(segLen / spacing));
 
-      // Occasional companion pebble flagstone for organic width
-      if (s % 2 === 1) {
-        const side = Math.sin(s * 1.3 + b) >= 0 ? 1 : -1;
-        const px = x + perpX * side * (0.95 + Math.abs(Math.cos(s)) * 0.22);
-        const pz = z + perpZ * side * (0.95 + Math.abs(Math.cos(s)) * 0.22);
-        const py = getTerrainHeight(px, pz);
-        stoneData.push({
-          x: px,
-          y: py,
-          z: pz,
-          scaleX: 0.42 + Math.abs(Math.cos(s * 2.9)) * 0.26,
-          scaleZ: 0.36 + Math.abs(Math.sin(s * 2.1)) * 0.24,
-          rotY: rotY + side * 0.4,
-          tone: 0.8 + Math.abs(Math.cos(s * 3.3)) * 0.22,
-        });
+      for (let k = 0; k < steps; k++) {
+        const frac = (k + 0.3) / steps;
+        const baseX = a.x + (b.x - a.x) * frac;
+        const baseZ = a.z + (b.z - a.z) * frac;
+        const sway = Math.sin((s * 5 + k) * 0.9 + tIdx * 1.7) * 0.55;
+        const x = baseX + perpX * sway;
+        const z = baseZ + perpZ * sway;
+        const y = getTerrainHeight(x, z);
+        const scaleX = 0.72 + Math.abs(Math.sin(k * 2.3 + tIdx)) * 0.4;
+        const scaleZ = 0.56 + Math.abs(Math.cos(k * 1.7 + tIdx * 2)) * 0.34;
+        const rotY = Math.atan2(dirX, dirZ) + Math.sin(k * 3.1 + tIdx) * 0.45;
+        const tone = 0.86 + Math.abs(Math.sin(k * 4.2 + tIdx)) * 0.22;
+        stoneData.push({ x, y, z, scaleX, scaleZ, rotY, tone });
+
+        if (k % 2 === 1) {
+          const side = Math.sin(k * 1.3 + tIdx) >= 0 ? 1 : -1;
+          const px = x + perpX * side * 0.95;
+          const pz = z + perpZ * side * 0.95;
+          stoneData.push({
+            x: px,
+            y: getTerrainHeight(px, pz),
+            z: pz,
+            scaleX: 0.44,
+            scaleZ: 0.36,
+            rotY: rotY + side * 0.4,
+            tone: 0.84,
+          });
+        }
+
+        distSinceLantern += spacing;
+        if (distSinceLantern >= 18.0 && Math.hypot(baseX, baseZ) > 12.0) {
+          distSinceLantern = 0;
+          const side = lanternPosts.length % 2 === 0 ? 1 : -1;
+          const lx = baseX + perpX * side * 3.45;
+          const lz = baseZ + perpZ * side * 3.45;
+          const ly = getTerrainHeight(lx, lz);
+          if (ly > 0.35) {
+            lanternPosts.push({ x: lx, y: ly, z: lz });
+          }
+        }
       }
     }
   }
@@ -488,13 +820,46 @@ function buildSteppingStonePaths() {
     dummy.updateMatrix();
     inst.setMatrixAt(i, dummy.matrix);
 
-    // Subtle snow-dusted slate variation
-    c.setRGB(0.68 * st.tone, 0.73 * st.tone, 0.80 * st.tone);
+    c.setRGB(0.68 * st.tone, 0.70 * st.tone, 0.74 * st.tone);
     inst.setColorAt(i, c);
   });
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  pathGroup.add(inst);
 
-  return inst;
+  // Warm wooden trail lantern posts along the mountain passes
+  if (lanternPosts.length > 0) {
+    const postGeo = new THREE.CylinderGeometry(0.08, 0.11, 2.25, 6);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 });
+    const postInst = new THREE.InstancedMesh(postGeo, postMat, lanternPosts.length);
+    postInst.name = 'TrailLanternPosts';
+    postInst.castShadow = true;
+
+    const bulbGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.45,
+      roughness: 0.25,
+    });
+    const bulbInst = new THREE.InstancedMesh(bulbGeo, bulbMat, lanternPosts.length);
+    bulbInst.name = 'TrailLanternBulbs';
+
+    lanternPosts.forEach((lp, i) => {
+      dummy.position.set(lp.x, lp.y + 1.12, lp.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(lp.x, lp.y + 2.38, lp.z);
+      dummy.rotation.set(0, i * 0.6, 0);
+      dummy.updateMatrix();
+      bulbInst.setMatrixAt(i, dummy.matrix);
+    });
+    pathGroup.add(postInst, bulbInst);
+  }
+
+  return pathGroup;
 }
 
 /**
@@ -652,20 +1017,20 @@ function buildCoastMountains() {
     return geo;
   }
 
-  const peakCount = 24;
+  const peakCount = 26;
   for (let i = 0; i < peakCount; i++) {
     const angle = (i / peakCount) * Math.PI * 2 + Math.sin(i * 3.1) * 0.06;
-    const radius = 104 + Math.sin(i * 2.3) * 14 + Math.cos(i * 4.7) * 7;
+    const radius = 188 + Math.sin(i * 2.3) * 26 + Math.cos(i * 4.7) * 14;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
 
-    const northBias = smoothstep(45, -90, z);
-    const height = 24 + northBias * 30 + Math.abs(Math.sin(i * 1.9)) * 16;
-    const baseR = 20 + Math.abs(Math.cos(i * 2.7)) * 12;
+    const northBias = smoothstep(85, -170, z);
+    const height = 44 + northBias * 44 + Math.abs(Math.sin(i * 1.9)) * 22;
+    const baseR = 36 + Math.abs(Math.cos(i * 2.7)) * 18;
     const seed = i * 3.71;
 
-    const peak = new THREE.Mesh(sculptPeak(baseR, height, seed, 32, 18), mountainMat);
-    peak.position.set(x, height * 0.40 - 3.8, z);
+    const peak = new THREE.Mesh(sculptPeak(baseR, height, seed, 28, 14), mountainMat);
+    peak.position.set(x, height * 0.40 - 4.2, z);
     peak.rotation.y = angle + i * 0.7;
     peak.scale.set(1.24, 1.0, 0.88);
     group.add(peak);
@@ -674,9 +1039,9 @@ function buildCoastMountains() {
     if (i % 2 === 0) {
       const shH = height * 0.62;
       const shR = baseR * 0.78;
-      const sh = new THREE.Mesh(sculptPeak(shR, shH, seed + 5.2, 22, 12), mountainMat);
+      const sh = new THREE.Mesh(sculptPeak(shR, shH, seed + 5.2, 20, 10), mountainMat);
       const sideAng = angle + (i % 4 === 0 ? 0.14 : -0.14);
-      sh.position.set(Math.cos(sideAng) * (radius - 8), shH * 0.36 - 3.8, Math.sin(sideAng) * (radius - 8));
+      sh.position.set(Math.cos(sideAng) * (radius - 14), shH * 0.36 - 4.2, Math.sin(sideAng) * (radius - 14));
       sh.rotation.y = sideAng + 1.1;
       group.add(sh);
     }
@@ -690,45 +1055,57 @@ function buildCoastMountains() {
  */
 export function createTerrainAndSky(scene) {
   // 1. Sky Dome
-  const skyGeo = new THREE.SphereGeometry(260, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(520, 32, 20);
   const skyMat = createSkyDomeMaterial('day');
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   skyDome.name = 'SkyDome';
   scene.add(skyDome);
 
-  // 2. Sculpted Island Terrain with PBR Snow + Vertex Colors
-  const size = 148;
-  const segs = 88;
+  // 2. Sculpted Valley & Mountain Terrain with PBR Snow + Slope Rock + Trail Colours
+  const size = 270;
+  const segs = 144;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
   const posAttr = terrainGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    posAttr.setY(i, getTerrainHeight(x, z));
+  }
+  terrainGeo.computeVertexNormals();
+  const normAttr = terrainGeo.attributes.normal;
+
   const colors = new Float32Array(posAttr.count * 3);
-  const cSnow = new THREE.Color(0xd5e3f2);
+  const cSnow = new THREE.Color(0xdbe8f5);
+  const cRockDark = new THREE.Color(0x435061);
+  const cRockLight = new THREE.Color(0x5e6e82);
   const cGlacier = new THREE.Color(0xb0d7f5);
   const cMeadow = new THREE.Color(0xefe6cc);
   const cWoods = new THREE.Color(0xbfe2d2);
   const cSummit = new THREE.Color(0xe6d0f2);
   const cTinker = new THREE.Color(0xeddcc8);
   const cGlade = new THREE.Color(0xccebe4);
-  const cPath = new THREE.Color(0xb7c6d9);
+  const cPath = new THREE.Color(0xb8a389);
+  const cPathEdge = new THREE.Color(0xc8bfb2);
   const cShore = new THREE.Color(0xc4b39c);
   const cTemp = new THREE.Color();
+  const cRockTmp = new THREE.Color();
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
+    const y = posAttr.getY(i);
     const z = posAttr.getZ(i);
-    const y = getTerrainHeight(x, z);
-    posAttr.setY(i, y);
+    const slopeY = Math.max(0, normAttr.getY(i));
 
     cTemp.copy(cSnow);
 
-    // Subtle biome tinting on each clearing
+    // Subtle biome tinting on each valley clearing
     for (let b = 0; b < BIOMES.length; b++) {
       const biome = BIOMES[b];
       const d = Math.hypot(x - biome.x, z - biome.z);
-      if (d < 15) {
-        const w = (1 - smoothstep(4, 15, d)) * 0.55;
+      if (d < 20) {
+        const w = (1 - smoothstep(6, 20, d)) * 0.56;
         if (biome.id === 'meadow') cTemp.lerp(cMeadow, w);
         else if (biome.id === 'woods') cTemp.lerp(cWoods, w);
         else if (biome.id === 'glacier') cTemp.lerp(cGlacier, w * 1.15);
@@ -738,20 +1115,33 @@ export function createTerrainAndSky(scene) {
       }
     }
 
-    // Soft cobblestone-lavender trail tint along paths
-    for (let b = 1; b < BIOMES.length; b++) {
-      const biome = BIOMES[b];
-      const seg = distToSegment(x, z, 0, 0, biome.x, biome.z);
-      if (seg.dist < 3.4) {
-        const w = (1 - smoothstep(1.2, 3.4, seg.dist)) * 0.58;
-        cTemp.lerp(cPath, w);
-      }
+    // Steep interior mountain cliffs expose weathered BC granite rock
+    if (slopeY < 0.86) {
+      const rockMask = smoothstep(0.86, 0.58, slopeY);
+      const rockNoise = 0.5 + 0.5 * Math.sin(x * 0.19 + z * 0.17 + y * 0.35);
+      cRockTmp.copy(cRockDark).lerp(cRockLight, rockNoise);
+      cTemp.lerp(cRockTmp, rockMask * 0.92);
+    }
+
+    // High-altitude snowpack clings back onto gentler summit ridges
+    if (y > 10.5 && slopeY > 0.72) {
+      const cap = smoothstep(10.5, 16.5, y) * smoothstep(0.72, 0.88, slopeY);
+      cTemp.lerp(cSnow, cap * 0.82);
+    }
+
+    // Warm packed-earth & snow-dusted gravel along carved mountain/valley trails
+    const trail = getTrailInfo(x, z);
+    if (trail.dist < 4.6) {
+      const edgeW = (1 - smoothstep(2.2, 4.6, trail.dist)) * 0.55;
+      const coreW = (1 - smoothstep(1.2, 2.8, trail.dist)) * 0.68;
+      cTemp.lerp(cPathEdge, edgeW);
+      cTemp.lerp(cPath, coreW);
     }
 
     // Sandy pebble coastline near water level
-    if (y < 0.45) {
-      const w = smoothstep(0.45, -1.1, y);
-      cTemp.lerp(cShore, w * 0.9);
+    if (y < 0.55) {
+      const w = smoothstep(0.55, -1.2, y);
+      cTemp.lerp(cShore, w * 0.92);
     }
 
     colors[i * 3] = cTemp.r;
@@ -760,16 +1150,19 @@ export function createTerrainAndSky(scene) {
   }
 
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  terrainGeo.computeVertexNormals();
 
   const snowTex = createSnowTextures();
+  snowTex.map.repeat.set(34, 34);
+  snowTex.roughnessMap.repeat.set(34, 34);
+  snowTex.bumpMap.repeat.set(34, 34);
+  snowTex.normalMap.repeat.set(34, 34);
   const terrainMat = new THREE.MeshStandardMaterial({
     map: snowTex.map,
     roughnessMap: snowTex.roughnessMap,
     normalMap: snowTex.normalMap,
     normalScale: new THREE.Vector2(0.75, 0.75),
     vertexColors: true,
-    roughness: 0.56,
+    roughness: 0.58,
     metalness: 0.03,
   });
 
@@ -778,12 +1171,12 @@ export function createTerrainAndSky(scene) {
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);
 
-  // Subtle snow-dusted flagstone stepping paths radiating from Sanctuary
+  // Winding flagstone paths & trailhead lanterns along WORLD_TRAILS
   const flagstonePaths = buildSteppingStonePaths();
   scene.add(flagstonePaths);
 
-  // 3. Coastal Inlet Water — Real-Time Planar Reflection THREE.Water + Shore Surf Foam
-  const waterGeo = new THREE.PlaneGeometry(420, 420);
+  // 3. Coastal Inlet Water — Real-Time Planar Reflection THREE.Water + Organic Scalloped Shore Foam
+  const waterGeo = new THREE.PlaneGeometry(900, 900);
   const waterMesh = new Water(waterGeo, {
     textureWidth: 384,
     textureHeight: 384,
@@ -802,7 +1195,19 @@ export function createTerrainAndSky(scene) {
   guardWaterReflection(waterMesh);
   scene.add(waterMesh);
 
-  const shoreFoamGeo = new THREE.RingGeometry(50.5, 62.0, 96, 3);
+  const shoreFoamGeo = new THREE.RingGeometry(96, 112, 128, 3);
+  const sfPos = shoreFoamGeo.attributes.position;
+  for (let i = 0; i < sfPos.count; i++) {
+    const vx = sfPos.getX(i);
+    const vy = sfPos.getY(i);
+    const ang = Math.atan2(-vy, vx);
+    const rOrig = Math.hypot(vx, vy);
+    const frac = (rOrig - 96) / 16; // 0 inner -> 1 outer
+    const cr = getCoastRadius(ang);
+    const rNew = cr - 4.0 + frac * 12.0;
+    sfPos.setXY(i, Math.cos(ang) * rNew, -Math.sin(ang) * rNew);
+  }
+  shoreFoamGeo.computeVertexNormals();
   const shoreFoamMat = createShoreFoamMaterial();
   const shoreFoamMesh = new THREE.Mesh(shoreFoamGeo, shoreFoamMat);
   shoreFoamMesh.name = 'CoastalShoreFoam';
@@ -821,11 +1226,11 @@ export function createTerrainAndSky(scene) {
 
   // 5. Luminous Rainbow Arch spanning the island sky
   const archCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-48, -2, -26),
-    new THREE.Vector3(-28, 25, -34),
-    new THREE.Vector3(0, 36, -38),
-    new THREE.Vector3(28, 25, -34),
-    new THREE.Vector3(48, -2, -26),
+    new THREE.Vector3(-95, -4, -48),
+    new THREE.Vector3(-54, 42, -64),
+    new THREE.Vector3(0, 62, -72),
+    new THREE.Vector3(54, 42, -64),
+    new THREE.Vector3(95, -4, -48),
   ]);
   const archSegs = 64;
   const ribbonWidth = 5.2;

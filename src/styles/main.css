@@ -1703,3 +1703,19 @@ body.is-cutscene #minigame-hud-root {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.island-trail-map-wrap {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(14, 116, 144, 0.14), rgba(56, 189, 248, 0.10));
+  border: 1.5px solid rgba(56, 189, 248, 0.42);
+}
+
+.island-trail-map-svg {
+  width: 100%;
+  max-height: 220px;
+  display: block;
+  margin: 0 auto;
+}
