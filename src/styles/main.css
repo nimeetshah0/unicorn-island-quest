@@ -1619,3 +1619,19 @@ body.is-cutscene #minigame-hud-root {
   border-radius: 999px;
   background: #8b5cf6;
 }
+
+.cutscene-voice-btn.is-speaking {
+  box-shadow: 0 0 0 3px #fde047, 0 0 18px rgba(253, 224, 71, 0.72);
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px #fde047, 0 0 12px rgba(253, 224, 71, 0.55); }
+  50% { box-shadow: 0 0 0 6px #fef08a, 0 0 22px rgba(253, 224, 71, 0.9); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cutscene-voice-btn.is-speaking {
+    animation: none;
+  }
+}

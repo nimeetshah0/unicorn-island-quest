@@ -7,8 +7,8 @@
    ===================================================================== */
 
 import * as THREE from 'three';
-import { formatStoryText } from '../data/story.js';
-import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
+import { formatStoryText, INTRO_SHOTS, FINALE_OUTRO_SHOT } from '../data/story.js';
+import { playSound, playVoiceClip, stopVoiceClip, preloadVoiceClip, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -153,6 +153,42 @@ export function createCutsceneDirector({
   let burstTimer = 0;
   let sceneTitle = '';
   let onCompleteCb = null;
+  let voiceState = 'idle'; // 'idle' | 'speaking' | 'blocked'
+  let voiceBtnEl = null;
+
+  function updateVoiceBtn() {
+    if (!voiceBtnEl) return;
+    if (voiceState === 'speaking') {
+      voiceBtnEl.textContent = '🔊 Speaking…';
+      voiceBtnEl.classList.add('is-speaking');
+    } else if (voiceState === 'blocked') {
+      voiceBtnEl.textContent = '🔊 Play Voice';
+      voiceBtnEl.classList.remove('is-speaking');
+    } else {
+      voiceBtnEl.textContent = '🔊 Replay';
+      voiceBtnEl.classList.remove('is-speaking');
+    }
+  }
+
+  function triggerShotVoice(shot) {
+    if (!shot) return;
+    voiceState = 'idle';
+    updateVoiceBtn();
+    playVoiceClip(shot.voiceId, shot.text, {
+      onStart() {
+        voiceState = 'speaking';
+        updateVoiceBtn();
+      },
+      onEnd() {
+        voiceState = 'idle';
+        updateVoiceBtn();
+      },
+      onBlocked() {
+        voiceState = 'blocked';
+        updateVoiceBtn();
+      },
+    });
+  }
 
   function renderOverlay() {
     if (!rootEl || !playing) return;
@@ -185,12 +221,14 @@ export function createCutsceneDirector({
 
     const readBtn = el('button', {
       type: 'button',
-      className: 'ui-btn ui-btn-teal ui-btn-sm',
-      text: '🔊 Read',
+      className: 'ui-btn ui-btn-teal ui-btn-sm cutscene-voice-btn',
+      text: '🔊 Replay',
     });
+    voiceBtnEl = readBtn;
+    updateVoiceBtn();
     readBtn.addEventListener('click', () => {
       playSound('tap');
-      speakText(`${shot.speaker} says: ${shot.text}`);
+      triggerShotVoice(shot);
     });
 
     const isLast = shotIdx >= shots.length - 1;
@@ -253,6 +291,10 @@ export function createCutsceneDirector({
 
     controller?.setCutsceneCamera?.(shot.posFrom, shot.lookAt, snap || Boolean(reducedMotionQuery?.matches));
     renderOverlay();
+    triggerShotVoice(shot);
+    if (shots[shotIdx + 1]?.voiceId) {
+      preloadVoiceClip(shots[shotIdx + 1].voiceId);
+    }
   }
 
   function startSequence(title, seqShots, onComplete = null) {
@@ -274,6 +316,9 @@ export function createCutsceneDirector({
     shotIdx = 0;
     shotTime = 0;
     shardGroup.visible = false;
+    voiceState = 'idle';
+    voiceBtnEl = null;
+    stopVoiceClip();
     stopSpeaking();
     document.body.classList.remove('is-cutscene');
     if (rootEl) {
@@ -294,13 +339,12 @@ export function createCutsceneDirector({
 
   function playIntro(state = {}, onComplete = null) {
     const hero = getHeroAnchor();
-    const pName = state?.playerName || 'Vaani';
-    const uName = state?.unicornName || 'Starlight';
     const seq = [
       {
-        speaker: 'Pip the Fairy',
-        speakerEmoji: '🧚',
-        text: `Oh ${pName}! A swirling winter gust shattered the Great Aurora Rainbow into 8 sparkling shards across Unicorn Island!`,
+        voiceId: INTRO_SHOTS[0].id,
+        speaker: INTRO_SHOTS[0].speaker,
+        speakerEmoji: INTRO_SHOTS[0].speakerEmoji,
+        text: INTRO_SHOTS[0].text,
         posFrom: { x: 4, y: 14.5, z: 24 },
         posTo: { x: -4, y: 12.0, z: 16 },
         lookAt: { x: 0, y: 9.2, z: -14 },
@@ -310,9 +354,10 @@ export function createCutsceneDirector({
         sound: 'shatter',
       },
       {
-        speaker: 'Pip the Fairy',
-        speakerEmoji: '🧚',
-        text: 'The shards landed on magical BC learning crystals and fun mini-games — like the Unicorn Race and Rainbow Melody Pads!',
+        voiceId: INTRO_SHOTS[1].id,
+        speaker: INTRO_SHOTS[1].speaker,
+        speakerEmoji: INTRO_SHOTS[1].speakerEmoji,
+        text: INTRO_SHOTS[1].text,
         posFrom: { x: 18, y: 7.5, z: 16 },
         posTo: { x: 13.5, y: 5.6, z: 6.5 },
         lookAt: { x: 8, y: 2.2, z: 6 },
@@ -321,9 +366,10 @@ export function createCutsceneDirector({
         duration: 5.5,
       },
       {
-        speaker: 'Pip the Fairy',
-        speakerEmoji: '🧚',
-        text: `Follow my glowing fairy path with ${uName}! Recover all 8 shards together to light up the Aurora Sky!`,
+        voiceId: INTRO_SHOTS[2].id,
+        speaker: INTRO_SHOTS[2].speaker,
+        speakerEmoji: INTRO_SHOTS[2].speakerEmoji,
+        text: INTRO_SHOTS[2].text,
         posFrom: { x: hero.x + 2.6, y: hero.y + 2.2, z: hero.z + 5.2 },
         posTo: { x: hero.x + 0.6, y: hero.y + 1.9, z: hero.z + 3.8 },
         lookAt: { x: hero.x + 0.4, y: hero.y + 1.15, z: hero.z },
@@ -344,6 +390,7 @@ export function createCutsceneDirector({
     const shardHex = chapter.shardColor || '#fde047';
     const seq = [
       {
+        voiceId: chapter.outroVoiceId,
         speaker: chapter.speaker || 'Pip the Fairy',
         speakerEmoji: chapter.speakerEmoji || '🧚',
         text: outro,
@@ -365,6 +412,7 @@ export function createCutsceneDirector({
       const lmKey = getLandmarkKeyForChapter(nextChapter);
       const lm = LANDMARK_SHOTS[lmKey] || LANDMARK_SHOTS.academy;
       seq.push({
+        voiceId: nextChapter.introVoiceId,
         speaker: nextChapter.speaker || 'Pip the Fairy',
         speakerEmoji: nextChapter.speakerEmoji || '🧚',
         text: formatStoryText(nextChapter.introText, state),
@@ -388,6 +436,7 @@ export function createCutsceneDirector({
       chapter.title,
       [
         {
+          voiceId: chapter.introVoiceId,
           speaker: chapter.speaker || 'Pip the Fairy',
           speakerEmoji: chapter.speakerEmoji || '🧚',
           text: formatStoryText(chapter.introText, state),
@@ -412,6 +461,7 @@ export function createCutsceneDirector({
     );
     const seq = [
       {
+        voiceId: chapter?.outroVoiceId || 'ch8_outro',
         speaker: 'Pip the Fairy',
         speakerEmoji: '🧚',
         text: outro,
@@ -429,9 +479,10 @@ export function createCutsceneDirector({
         sound: 'levelup',
       },
       {
-        speaker: 'Professor Cedar',
-        speakerEmoji: '🦉',
-        text: 'Hoo-hoo! Look at the glowing Northern Lights — Unicorn Island will always remember our Aurora Island Guardians!',
+        voiceId: FINALE_OUTRO_SHOT.id,
+        speaker: FINALE_OUTRO_SHOT.speaker,
+        speakerEmoji: FINALE_OUTRO_SHOT.speakerEmoji,
+        text: FINALE_OUTRO_SHOT.text,
         badge: '🎉 Aurora Festival Unlocked!',
         posFrom: { x: 0, y: 14, z: 24 },
         posTo: { x: 6, y: 12, z: 18 },

@@ -6,7 +6,7 @@
 
 import { STORY_CHAPTERS, formatStoryText, getActiveChapter } from '../data/story.js';
 import { getState } from '../state/gameState.js';
-import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
+import { playSound, playVoiceClip, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -108,7 +108,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
       });
       readBtn.addEventListener('click', () => {
         playSound('tap');
-        speakText(`${active.title}. ${active.speaker} says: ${text}`);
+        playVoiceClip(active.introVoiceId, `${active.title}. ${active.speaker} says: ${text}`);
       });
 
       const playBtn = el('button', {
@@ -223,7 +223,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
     });
     readBtn.addEventListener('click', () => {
       playSound('tap');
-      speakText(`${chapter.title}. ${chapter.speaker} says: ${text}`);
+      playVoiceClip(chapter.introVoiceId, `${chapter.title}. ${chapter.speaker} says: ${text}`);
     });
 
     const goBtn = el('button', {
@@ -278,7 +278,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
     });
     readBtn.addEventListener('click', () => {
       playSound('tap');
-      speakText(`${chapter.shardName} recovered! ${outro}`);
+      playVoiceClip(chapter.outroVoiceId, `${chapter.shardName} recovered! ${outro}`);
     });
 
     const nextBtn = el('button', {

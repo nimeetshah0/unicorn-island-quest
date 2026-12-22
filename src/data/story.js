@@ -2,15 +2,59 @@
    Unicorn Island 3D — "The Legend of the Shattered Aurora Rainbow"
    Cohesive 8-chapter story weaving together BC Curriculum lands,
    all 4 live 3D mini-games, Unicorn Bonding, and Aurora Shards.
+   Universal voice-over scripts synced with Gemini 3.8 Flash TTS clips.
    ===================================================================== */
 
+export const CHARACTER_VOICES = {
+  'Pip the Fairy': {
+    voice: 'Leda',
+    style: 'warm, cheerful, whimsical fairy storyteller speaking clearly to a 7-year-old',
+  },
+  'Professor Cedar': {
+    voice: 'Sadaltager',
+    style: 'gentle, wise, cozy snowy owl mentor speaking warmly and clearly to a child',
+  },
+  'Comet the Racer': {
+    voice: 'Puck',
+    style: 'playful, upbeat, friendly racing unicorn speaking energetically to a kid',
+  },
+};
+
 export function formatStoryText(template, state = {}) {
-  const playerName = state?.playerName || 'Vaani';
-  const unicornName = state?.unicornName || 'Starlight';
+  const playerName = state?.playerName || 'brave explorer';
+  const unicornName = state?.unicornName || 'your unicorn';
   return String(template || '')
     .replaceAll('{playerName}', playerName)
     .replaceAll('{unicornName}', unicornName);
 }
+
+export const INTRO_SHOTS = [
+  {
+    id: 'intro_1',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    text: 'Oh, brave explorer! A swirling winter gust shattered the Great Aurora Rainbow into 8 sparkling shards across Unicorn Island!',
+  },
+  {
+    id: 'intro_2',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    text: 'The shards landed on magical BC learning crystals and fun mini-games — like the Unicorn Race and Rainbow Melody Pads!',
+  },
+  {
+    id: 'intro_3',
+    speaker: 'Pip the Fairy',
+    speakerEmoji: '🧚',
+    text: 'Follow my glowing fairy path with your unicorn! Recover all 8 shards together to light up the Aurora Sky!',
+  },
+];
+
+export const FINALE_OUTRO_SHOT = {
+  id: 'finale_2',
+  speaker: 'Professor Cedar',
+  speakerEmoji: '🦉',
+  text: 'Hoo-hoo! Look at the glowing Northern Lights — Unicorn Island will always remember our Aurora Island Guardians!',
+};
 
 export const STORY_CHAPTERS = [
   {
@@ -22,8 +66,10 @@ export const STORY_CHAPTERS = [
     shardColor: '#fbbf24',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
+    introVoiceId: 'ch1_intro',
+    outroVoiceId: 'ch1_outro',
     introText:
-      'Oh {playerName}, a sneaky winter gust shattered the Great Aurora Rainbow into 8 sparkling shards! Solve your first BC learning crystal with {unicornName} to wake the Sunbeam Shard!',
+      'Brave explorer, a sneaky winter gust shattered the Great Aurora Rainbow into 8 sparkling shards! Solve your first BC learning crystal with your unicorn to wake the Sunbeam Shard!',
     outroText:
       'WHOOSH! The warm Sunbeam Shard is glowing again! Now follow me to the musical snow pads!',
     goalLabel: 'Solve 1 BC Quest',
@@ -43,6 +89,8 @@ export const STORY_CHAPTERS = [
     shardColor: '#14b8a6',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
+    introVoiceId: 'ch2_intro',
+    outroVoiceId: 'ch2_outro',
     introText:
       'The chilly wind froze Unicorn Island’s music! Step on the glowing Rainbow Melody Pads and repeat the magical song to free the Songbird Shard!',
     outroText:
@@ -64,8 +112,10 @@ export const STORY_CHAPTERS = [
     shardColor: '#10b981',
     speaker: 'Professor Cedar',
     speakerEmoji: '🦉',
+    introVoiceId: 'ch3_intro',
+    outroVoiceId: 'ch3_outro',
     introText:
-      'Hoo-hoo, brave {playerName}! Your melody woke the ancient story trees. Crack a Reading crystal in Whispering Woods to recover the Whispering Shard!',
+      'Hoo-hoo, brave explorer! Your melody woke the ancient story trees. Crack a Reading crystal in Whispering Woods to recover the Whispering Shard!',
     outroText:
       'Magnificent reading! Hey — hear those hoofbeats? Comet zoomed away with the Rose Shard!',
     goalLabel: 'Solve 1 BC Reading Quest',
@@ -85,8 +135,10 @@ export const STORY_CHAPTERS = [
     shardColor: '#ec4899',
     speaker: 'Comet the Racer',
     speakerEmoji: '🦄',
+    introVoiceId: 'ch4_intro',
+    outroVoiceId: 'ch4_outro',
     introText:
-      'Catch me if you can, {playerName} and {unicornName}! Gallop through all 8 rainbow gates around the South Oval — hit the glowing boost pads to zoom!',
+      'Catch me if you can, you and your unicorn! Gallop through all 8 rainbow gates around the South Oval — hit the glowing boost pads to zoom!',
     outroText:
       'Whoa, what an awesome ride! Here is the Rose Shard — you two make an unstoppable team!',
     goalLabel: 'Finish Starlight Unicorn Race',
@@ -106,6 +158,8 @@ export const STORY_CHAPTERS = [
     shardColor: '#f97316',
     speaker: 'Professor Cedar',
     speakerEmoji: '🦉',
+    introVoiceId: 'ch5_intro',
+    outroVoiceId: 'ch5_outro',
     introText:
       'To rebuild the island’s rainbow bridge, we need clever engineering and science! Solve 1 BC ADST or Science crystal to forge the Maker Shard!',
     outroText:
@@ -127,8 +181,10 @@ export const STORY_CHAPTERS = [
     shardColor: '#8b5cf6',
     speaker: 'Comet the Racer',
     speakerEmoji: '🦄',
+    introVoiceId: 'ch6_intro',
+    outroVoiceId: 'ch6_outro',
     introText:
-      'The Sky-Hoop Shard drifted up into the clouds! Bounce off the glowing Cloud Trampoline Pads with {unicornName} and soar through 4 or more Rainbow Sky-Hoops!',
+      'The Sky-Hoop Shard drifted up into the clouds! Bounce off the glowing Cloud Trampoline Pads with your unicorn and soar through 4 or more Rainbow Sky-Hoops!',
     outroText:
       'Pure sky magic! You flew like a true Unicorn Academy legend — look up at the northern stars!',
     goalLabel: 'Clear 4+ Rainbow Sky-Hoops',
@@ -148,8 +204,10 @@ export const STORY_CHAPTERS = [
     shardColor: '#38bdf8',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
+    introVoiceId: 'ch7_intro',
+    outroVoiceId: 'ch7_outro',
     introText:
-      'Look! A magical meteor shower is falling into the northern snow bowl! Catch falling stars, hearts, and super-stars to score 5+ points and claim the Starfall Shard!',
+      'Look! A magical meteor shower is falling into the northern snow bowl! Catch falling stars, hearts, and super-stars to score 5 or more points and claim the Starfall Shard!',
     outroText:
       'Seven of eight shards shine together! One last grand step will light up the entire Aurora sky!',
     goalLabel: 'Score 5+ in Falling Starlight Catch',
@@ -169,10 +227,12 @@ export const STORY_CHAPTERS = [
     shardColor: '#a855f7',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
+    introVoiceId: 'ch8_intro',
+    outroVoiceId: 'ch8_outro',
     introText:
-      'It’s time for the Grand Aurora Festival, {playerName}! Reach Bond Level 2 with {unicornName} and complete 1 Arts/PHE or Social Studies quest to unite all 8 shards!',
+      'It’s time for the Grand Aurora Festival, brave explorer! Reach Bond Level 2 with your unicorn and complete 1 Arts and PHE or Social Studies quest to unite all 8 shards!',
     outroText:
-      'THE AURORA RAINBOW IS RESTORED!! You saved Unicorn Island, {playerName} & {unicornName} — enjoy your free Aurora Butterfly Tattoo & glowing northern lights sky!',
+      'THE AURORA RAINBOW IS RESTORED! You saved Unicorn Island — enjoy your free Aurora Butterfly Tattoo and glowing northern lights sky!',
     goalLabel: 'Bond Lv 2 + 1 Arts/PHE or Social Quest',
     rewardGems: 50,
     rewardItemId: 'auroraButterfly',
@@ -182,6 +242,35 @@ export const STORY_CHAPTERS = [
       const questOk = (state?.stats?.artsPhe || 0) + (state?.stats?.world || 0) >= 1;
       return bondOk && questOk;
     },
+  },
+];
+
+export const CUTSCENE_VOICE_SCRIPTS = [
+  ...INTRO_SHOTS.map((s) => ({
+    id: s.id,
+    speaker: s.speaker,
+    ...CHARACTER_VOICES[s.speaker],
+    text: s.text,
+  })),
+  ...STORY_CHAPTERS.flatMap((ch) => [
+    {
+      id: ch.introVoiceId,
+      speaker: ch.speaker,
+      ...CHARACTER_VOICES[ch.speaker],
+      text: ch.introText,
+    },
+    {
+      id: ch.outroVoiceId,
+      speaker: ch.speaker,
+      ...CHARACTER_VOICES[ch.speaker],
+      text: ch.outroText,
+    },
+  ]),
+  {
+    id: FINALE_OUTRO_SHOT.id,
+    speaker: FINALE_OUTRO_SHOT.speaker,
+    ...CHARACTER_VOICES[FINALE_OUTRO_SHOT.speaker],
+    text: FINALE_OUTRO_SHOT.text,
   },
 ];
 

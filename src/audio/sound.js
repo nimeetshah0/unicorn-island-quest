@@ -125,13 +125,98 @@ export function canSpeak() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
+let _activeVoiceAudio = null;
+const _preloadedVoiceUrls = new Set();
+
+export function stopVoiceClip() {
+  if (_activeVoiceAudio) {
+    try {
+      _activeVoiceAudio.pause();
+      _activeVoiceAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    _activeVoiceAudio = null;
+  }
+}
+
+export function preloadVoiceClip(clipId) {
+  if (!clipId || typeof Audio === 'undefined') return;
+  const url = `/audio/cutscenes/${clipId}.m4a`;
+  if (_preloadedVoiceUrls.has(url)) return;
+  _preloadedVoiceUrls.add(url);
+  try {
+    const a = new Audio();
+    a.preload = 'auto';
+    a.src = url;
+  } catch {
+    // ignore
+  }
+}
+
 export function stopSpeaking() {
+  stopVoiceClip();
   if (!canSpeak()) return;
   try {
     window.speechSynthesis.cancel();
   } catch {
     // ignore
   }
+}
+
+export function playVoiceClip(clipId, fallbackText = '', { onStart, onEnd, onBlocked } = {}) {
+  if (getState()?.muted) {
+    onEnd?.();
+    return false;
+  }
+  stopSpeaking();
+  if (!clipId || typeof Audio === 'undefined') {
+    if (fallbackText) speakText(fallbackText);
+    return false;
+  }
+
+  const url = `/audio/cutscenes/${clipId}.m4a`;
+  const audio = new Audio(url);
+  _activeVoiceAudio = audio;
+  let settled = false;
+
+  audio.addEventListener('playing', () => {
+    if (_activeVoiceAudio === audio) onStart?.();
+  });
+  audio.addEventListener('ended', () => {
+    if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
+    if (!settled) {
+      settled = true;
+      onEnd?.();
+    }
+  });
+  audio.addEventListener('error', () => {
+    if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
+    if (!settled) {
+      settled = true;
+      if (fallbackText) {
+        speakText(fallbackText);
+        onEnd?.();
+      } else {
+        onEnd?.();
+      }
+    }
+  });
+
+  const playPromise = audio.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch((err) => {
+      if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
+      if (err && err.name === 'NotAllowedError') {
+        onBlocked?.();
+      } else if (!settled) {
+        settled = true;
+        if (fallbackText) speakText(fallbackText);
+        onEnd?.();
+      }
+    });
+  }
+  return true;
 }
 
 export function speakText(text) {
