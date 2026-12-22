@@ -601,7 +601,9 @@ function buildQuestShrine(biome, stoneMat) {
     math: '🌻 Math Quest',
     word: '🌲 Reading Quest',
     science: '🧊 Science Quest',
-    world: '🌌 BC & World',
+    world: '🌌 Social Studies',
+    adst: '⚙️ ADST & Coding',
+    artsPhe: '🎨 Arts & Wellness',
   };
   const signSprite = createFloatingSignSprite(signLabelMap[biome.subject] || `${biome.emoji} Quest`, biome.color || '#7c3aed');
   signSprite.position.y = 3.75;
@@ -2076,11 +2078,113 @@ export function createBiomes(scene) {
   dock.add(canoe);
   group.add(dock);
 
+  // --- 5b. TINKER TIMBER WORKSHOP (-36, -10) — ADST & Coding ---
+  const tinkerBiome = BIOMES.find((b) => b.id === 'tinker');
+  const adstShrine = buildQuestShrine(tinkerBiome, stoneMat);
+  adstShrine.group.traverse((c) => {
+    c.userData.kind = 'shrine';
+    c.userData.biomeId = tinkerBiome.id;
+    c.userData.subject = tinkerBiome.subject;
+  });
+  group.add(adstShrine.group);
+  shrines.push(adstShrine);
+  interactableMeshes.push(adstShrine.group);
+  interactables.push({
+    id: adstShrine.id,
+    kind: 'shrine',
+    biomeId: tinkerBiome.id,
+    subject: tinkerBiome.subject,
+    name: adstShrine.name,
+    position: adstShrine.position,
+    radius: 3.1,
+  });
+  addCircleCollider(tinkerBiome.x, tinkerBiome.z, 1.42);
+
+  // Cedar inventor's workbench + spinning wooden windmill tower
+  const wkBench = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.0, 1.2), woodMat);
+  const wkBx = tinkerBiome.x - 4.2;
+  const wkBz = tinkerBiome.z - 2.2;
+  wkBench.position.set(wkBx, getTerrainHeight(wkBx, wkBz) + 0.5, wkBz);
+  wkBench.rotation.y = 0.4;
+  wkBench.castShadow = true;
+  group.add(wkBench);
+  addBoxCollider(wkBx, wkBz, 1.45, 0.65, 0.4);
+
+  const millX = tinkerBiome.x + 4.4;
+  const millZ = tinkerBiome.z - 3.6;
+  const millY = getTerrainHeight(millX, millZ);
+  const millTower = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 4.2, 6), woodMat);
+  millTower.position.set(millX, millY + 2.1, millZ);
+  millTower.castShadow = true;
+  group.add(millTower);
+  addCircleCollider(millX, millZ, 0.95);
+  const gearRotor = new THREE.Group();
+  gearRotor.position.set(millX, millY + 3.6, millZ + 0.58);
+  const millBladeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
+  for (let i = 0; i < 4; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.75, 0.1), millBladeMat);
+    blade.rotation.z = (i / 4) * Math.PI * 2;
+    blade.position.set(Math.sin(blade.rotation.z) * -0.85, Math.cos(blade.rotation.z) * 0.85, 0);
+    gearRotor.add(blade);
+  }
+  group.add(gearRotor);
+
+  // --- 5c. RAINBOW WELLNESS GLADE (34, -12) — Arts, Music & PHE ---
+  const gladeBiome = BIOMES.find((b) => b.id === 'glade');
+  const artsShrine = buildQuestShrine(gladeBiome, stoneMat);
+  artsShrine.group.traverse((c) => {
+    c.userData.kind = 'shrine';
+    c.userData.biomeId = gladeBiome.id;
+    c.userData.subject = gladeBiome.subject;
+  });
+  group.add(artsShrine.group);
+  shrines.push(artsShrine);
+  interactableMeshes.push(artsShrine.group);
+  interactables.push({
+    id: artsShrine.id,
+    kind: 'shrine',
+    biomeId: gladeBiome.id,
+    subject: gladeBiome.subject,
+    name: artsShrine.name,
+    position: artsShrine.position,
+    radius: 3.1,
+  });
+  addCircleCollider(gladeBiome.x, gladeBiome.z, 1.42);
+
+  // Musical Rainbow Chime Arch
+  const chimeColors = [0xf43f5e, 0xf97316, 0xfacc15, 0x34d399, 0x38bdf8, 0xa855f7];
+  const chX = gladeBiome.x - 3.6;
+  const chZ = gladeBiome.z - 2.8;
+  const chY = getTerrainHeight(chX, chZ);
+  const chimeGroup = new THREE.Group();
+  chimeGroup.position.set(chX, chY, chZ);
+  chimeGroup.rotation.y = -0.35;
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 0.2), woodMat);
+  bar.position.y = 3.2;
+  chimeGroup.add(bar);
+  for (const px of [-1.75, 1.75]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3.2, 8), woodMat);
+    p.position.set(px, 1.6, 0);
+    p.castShadow = true;
+    chimeGroup.add(p);
+  }
+  chimeColors.forEach((col, i) => {
+    const pipe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 1.2 + i * 0.22, 8),
+      new THREE.MeshStandardMaterial({ color: col, metalness: 0.72, roughness: 0.22 })
+    );
+    pipe.position.set(-1.15 + i * 0.46, 2.35 - i * 0.1, 0);
+    chimeGroup.add(pipe);
+  });
+  group.add(chimeGroup);
+  addLocalCircle(chX, chZ, -0.35, -1.75, 0, 0.25);
+  addLocalCircle(chX, chZ, -0.35, 1.75, 0, 0.25);
+
   // --- 6. REALISTIC BC SPRUCE/FIR TREES (Instanced, 6 drooping tiers + snow pillows + grounded shadows) ---
   const pinePositions = [];
   const goldenAngle = 2.3999632;
-  for (let i = 0; i < 82; i++) {
-    const rad = 11.5 + Math.sqrt(i / 82) * 35.5;
+  for (let i = 0; i < 92; i++) {
+    const rad = 11.5 + Math.sqrt(i / 92) * 39.0;
     const ang = i * goldenAngle;
     const px = Math.cos(ang) * rad;
     const pz = Math.sin(ang) * rad;
@@ -2280,7 +2384,7 @@ export function createBiomes(scene) {
 
   // --- 8. INTERACTIVE LOCKED RAINBOW GATES ---
   const padlockTex = createPadlockIconTexture();
-  ['woods', 'glacier', 'summit'].forEach((biomeId) => {
+  ['woods', 'tinker', 'glacier', 'glade', 'summit'].forEach((biomeId) => {
     const biome = BIOMES.find((b) => b.id === biomeId);
     const dir = new THREE.Vector3(biome.x, 0, biome.z).normalize();
     const gatePos = dir.clone().multiplyScalar(Math.hypot(biome.x, biome.z) - 10.2);
@@ -2528,10 +2632,11 @@ export function createBiomes(scene) {
       sp.mesh.material.opacity = Math.sin(t * Math.PI) * 0.36;
     });
 
-    // Woods lanterns sway
+    // Woods lanterns sway & Tinker Workshop windmill turns
     lanterns.forEach((l) => {
       l.pivot.rotation.z = Math.sin(elapsed * 1.6 + l.phase) * 0.12;
     });
+    gearRotor.rotation.z = elapsed * 0.85;
 
     // Sanctuary Glacial Reflection Pond water, Voronoi caustics & shoreline reed sway
     sanctuaryPond.water.material.uniforms.time.value = elapsed * 0.35;

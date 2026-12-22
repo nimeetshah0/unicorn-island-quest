@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { BIOMES } from '../data/catalog.js';
 
-const MAX_ISLAND_RADIUS = 48;
+const MAX_ISLAND_RADIUS = 53;
 const GRAVITY = 19.5;
 const RIDE_SEAT_OFFSET_Y = 0.56;
 const RIDE_SEAT_OFFSET_Z = 0.02;

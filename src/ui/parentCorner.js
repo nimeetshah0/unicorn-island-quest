@@ -4,8 +4,8 @@
    ===================================================================== */
 
 import { BIOMES } from '../data/catalog.js';
-import { PARENT_DATA } from '../data/curriculum.js';
-import { getState, isBiomeUnlocked, setOption } from '../state/gameState.js';
+import { PARENT_DATA, CURRICULUM_PILLARS, CURRICULUM_TOPICS } from '../data/curriculum.js';
+import { getState, isBiomeUnlocked, setOption, getCurriculumProgress } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -288,8 +288,39 @@ export function initParentCorner(dialogEl, callbacks = {}) {
       window.print();
     });
 
+    const prog = getCurriculumProgress(CURRICULUM_TOPICS);
+    const masteryRows = CURRICULUM_PILLARS.map((p) => {
+      const info = prog.bySubject[p.id] || { total: 1, mastered: 0, solved: 0 };
+      const pPct = Math.round((info.mastered / Math.max(1, info.total)) * 100);
+      return el('div', { style: { display: 'grid', gridTemplateColumns: '115px 1fr 68px', gap: '8px', alignItems: 'center', fontSize: '0.84rem', fontWeight: '700' } }, [
+        el('span', { text: `${p.emoji} ${p.label}` }),
+        el('div', { className: 'care-track' }, [
+          el('div', { className: 'care-fill', style: { width: `${pPct}%`, background: p.color } }),
+        ]),
+        el('span', { style: { textAlign: 'right' }, text: `${info.mastered}/${info.total} ★` }),
+      ]);
+    });
+    const openAtlasBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-teal ui-btn-sm',
+      text: '📚 Open Full 31-Topic Passport',
+    });
+    openAtlasBtn.addEventListener('click', () => {
+      playSound('tap');
+      close();
+      callbacks.onOpenAtlas?.('all');
+    });
+    const masteryCard = el('section', { className: 'parent-card', style: { gap: '8px' } }, [
+      el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' } }, [
+        el('h3', { style: { margin: '0' }, text: `📊 ${state.playerName || 'Vaani'}’s BC Mastery (${prog.masteredTopics}/${prog.totalTopics})` }),
+        openAtlasBtn,
+      ]),
+      ...masteryRows,
+    ]);
+
     const inner = el('div', { className: 'dialog-inner' }, [
       header,
+      masteryCard,
       settingsCard,
       sparkCard,
       deckSection,

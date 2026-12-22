@@ -41,6 +41,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
   let rewardInfo = null;
   let stepFeedback = null; // Intermediate Bond Mission step win message
   let missionSubjects = [];
+  let missionTopicIds = [];
   let missionStepIdx = 0;
 
   dialogEl?.addEventListener('close', () => {
@@ -70,6 +71,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
 
     // ── Bond Mission multi-step mode ──────────────────────────────────
     if (context.mode === 'bondMission') {
+      if (currentQuest.topicId) missionTopicIds.push(currentQuest.topicId);
       const isLast = missionStepIdx >= missionSubjects.length - 1;
       if (!isLast) {
         playSound('success');
@@ -84,7 +86,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
 
       playSound('levelup');
       const gemsEarned = 20;
-      const win = completeBondMission(missionSubjects, gemsEarned);
+      const win = completeBondMission(missionSubjects, gemsEarned, missionTopicIds);
       const unlockedBiomeNames = (win.newlyUnlockedBiomes || []).map((bid) => {
         const b = BIOMES.find((item) => item.id === bid);
         return b ? `${b.emoji} ${b.name}` : bid;
@@ -92,8 +94,10 @@ export function initQuestModal(dialogEl, callbacks = {}) {
 
       rewardInfo = {
         isBondMission: true,
-        gemsEarned,
+        gemsEarned: gemsEarned + (win.bonusGems || 0),
         xpEarned: 0,
+        bonusGems: win.bonusGems || 0,
+        masteredTopicId: win.masteredTopics?.[0] || null,
         why: currentQuest.why || 'You passed the BC Bond Mission!',
         perk: context.perk || '',
         unlockedItem: null,
@@ -101,6 +105,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
         leveledUp: win.leveledUp,
         newBondLevel: win.newBondLevel,
         subject: currentQuest.subject,
+        topicName: currentQuest.topicName,
       };
 
       render();
@@ -113,7 +118,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
     const gemsEarned = context.unlockItem ? 8 : 12;
     const targetItemId = context.unlockItem?.id || null;
 
-    const win = awardQuestWin(currentQuest.subject, gemsEarned, 0, targetItemId);
+    const win = awardQuestWin(currentQuest.subject, gemsEarned, 0, targetItemId, currentQuest.topicId || null);
 
     const unlockedBiomeNames = [];
     if (context.biomeId) {
@@ -131,13 +136,15 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       }
     }
 
-    if (win.unlockedItem || unlockedBiomeNames.length > 0) {
+    if (win.unlockedItem || unlockedBiomeNames.length > 0 || win.masteredTopicId) {
       playSound('levelup');
     }
 
     rewardInfo = {
       isBondMission: false,
-      gemsEarned,
+      gemsEarned: gemsEarned + (win.bonusGems || 0),
+      bonusGems: win.bonusGems || 0,
+      masteredTopicId: win.masteredTopicId || null,
       xpEarned: 0,
       why: currentQuest.why || 'Awesome thinking!',
       unlockedItem: win.unlockedItem ? context.unlockItem : null,
@@ -145,6 +152,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       leveledUp: false,
       newBondLevel: win.newBondLevel,
       subject: currentQuest.subject,
+      topicName: currentQuest.topicName,
     };
 
     render();
@@ -166,7 +174,7 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       playSound('tap');
       missionStepIdx += 1;
       const state = getState();
-      currentQuest = getRandomQuest(missionSubjects[missionStepIdx], state.gradeMode);
+      currentQuest = getRandomQuest(missionSubjects[missionStepIdx], state.gradeMode, null, state.topicStats);
       stepFeedback = null;
       hintShown = false;
       retryMsg = '';
@@ -284,18 +292,54 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       );
     }
 
+    if (rewardInfo.masteredTopicId) {
+      children.push(
+        el('div', {
+          className: 'quest-feedback',
+          style: { borderColor: 'var(--accent-gold)', textAlign: 'center' },
+          text: `🌟 BC Unit Mastered: ${rewardInfo.topicName || 'Unit'}! +${rewardInfo.bonusGems} Bonus Gems!`,
+        })
+      );
+    }
+
+    const btnRow = el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } });
+    if (!rewardInfo.isBondMission && !rewardInfo.unlockedItem) {
+      const nextBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-teal',
+        style: { flex: '1', minHeight: '52px' },
+        text: 'Next Question ✨',
+      });
+      nextBtn.addEventListener('click', () => {
+        playSound('tap');
+        const state = getState();
+        currentQuest = getRandomQuest(
+          context.subject || rewardInfo.subject || 'math',
+          state.gradeMode,
+          context.topicId || null,
+          state.topicStats
+        );
+        hintShown = false;
+        retryMsg = '';
+        rewardInfo = null;
+        render();
+      });
+      btnRow.appendChild(nextBtn);
+    }
+
     const doneBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-primary',
-      style: { width: '100%', minHeight: '54px' },
-      text: 'Yay! Back to Unicorn Island 🦄',
+      style: { flex: '1', minHeight: '52px' },
+      text: 'Back to Island 🦄',
     });
     doneBtn.addEventListener('click', () => {
       playSound('tap');
       close();
     });
+    btnRow.appendChild(doneBtn);
 
-    children.push(doneBtn);
+    children.push(btnRow);
     return children;
   }
 
@@ -416,13 +460,15 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       missionSubjects = Array.isArray(context.subjects) && context.subjects.length
         ? [...context.subjects]
         : ['math', 'word'];
+      missionTopicIds = [];
       missionStepIdx = 0;
-      currentQuest = getRandomQuest(missionSubjects[0], state.gradeMode);
+      currentQuest = getRandomQuest(missionSubjects[0], state.gradeMode, null, state.topicStats);
     } else {
       missionSubjects = [];
+      missionTopicIds = [];
       missionStepIdx = 0;
       const subject = context.subject || context.unlockItem?.questSubject || 'math';
-      currentQuest = getRandomQuest(subject, state.gradeMode);
+      currentQuest = getRandomQuest(subject, state.gradeMode, context.topicId || null, state.topicStats);
     }
 
     render();

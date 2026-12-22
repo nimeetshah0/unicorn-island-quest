@@ -76,6 +76,8 @@ const BIOME_CLEARINGS = [
   { id: 'woods', x: 28, z: 10, targetH: 1.6, innerR: 8.6, outerR: 15.5 },
   { id: 'glacier', x: -22, z: -28, targetH: 2.2, innerR: 8.6, outerR: 15.8 },
   { id: 'summit', x: 24, z: -30, targetH: 3.1, innerR: 8.6, outerR: 16.0 },
+  { id: 'tinker', x: -36, z: -10, targetH: 1.85, innerR: 8.2, outerR: 14.5 },
+  { id: 'glade', x: 34, z: -12, targetH: 1.9, innerR: 8.2, outerR: 14.5 },
 ];
 
 // Distance from point (px, pz) to line segment AB
@@ -150,10 +152,10 @@ export function getTerrainHeight(x, z) {
     }
   }
 
-  // Smooth coastal falloff into ocean inlet past r=48..57
-  if (r > 47.0) {
-    const edge = smoothstep(47.0, 57.5, r);
-    const seaFloor = -3.8 - smoothstep(57.5, 72.0, r) * 1.5;
+  // Smooth coastal falloff into ocean inlet past r=52..62.5
+  if (r > 52.0) {
+    const edge = smoothstep(52.0, 62.5, r);
+    const seaFloor = -3.8 - smoothstep(62.5, 76.0, r) * 1.5;
     h = h * (1 - edge) + seaFloor * edge;
   }
 
@@ -691,8 +693,8 @@ export function createTerrainAndSky(scene) {
   scene.add(skyDome);
 
   // 2. Sculpted Island Terrain with PBR Snow + Vertex Colors
-  const size = 132;
-  const segs = 84;
+  const size = 148;
+  const segs = 88;
   const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
@@ -703,6 +705,8 @@ export function createTerrainAndSky(scene) {
   const cMeadow = new THREE.Color(0xefe6cc);
   const cWoods = new THREE.Color(0xbfe2d2);
   const cSummit = new THREE.Color(0xe6d0f2);
+  const cTinker = new THREE.Color(0xeddcc8);
+  const cGlade = new THREE.Color(0xccebe4);
   const cPath = new THREE.Color(0xb7c6d9);
   const cShore = new THREE.Color(0xc4b39c);
   const cTemp = new THREE.Color();
@@ -725,6 +729,8 @@ export function createTerrainAndSky(scene) {
         else if (biome.id === 'woods') cTemp.lerp(cWoods, w);
         else if (biome.id === 'glacier') cTemp.lerp(cGlacier, w * 1.15);
         else if (biome.id === 'summit') cTemp.lerp(cSummit, w);
+        else if (biome.id === 'tinker') cTemp.lerp(cTinker, w);
+        else if (biome.id === 'glade') cTemp.lerp(cGlade, w);
       }
     }
 
@@ -792,7 +798,7 @@ export function createTerrainAndSky(scene) {
   guardWaterReflection(waterMesh);
   scene.add(waterMesh);
 
-  const shoreFoamGeo = new THREE.RingGeometry(45.5, 57.0, 96, 3);
+  const shoreFoamGeo = new THREE.RingGeometry(50.5, 62.0, 96, 3);
   const shoreFoamMat = createShoreFoamMaterial();
   const shoreFoamMesh = new THREE.Mesh(shoreFoamGeo, shoreFoamMat);
   shoreFoamMesh.name = 'CoastalShoreFoam';

@@ -14,6 +14,7 @@ import { initOnboardingStudio } from './ui/onboardingStudio.js';
 import { initHud } from './ui/hud.js';
 import { initTouchControls } from './ui/touchControls.js';
 import { initTutorialOverlay } from './ui/tutorialOverlay.js';
+import { initCurriculumAtlas } from './ui/curriculumAtlas.js';
 import { initCustomizerModal } from './ui/customizerModal.js';
 import { initQuestModal } from './ui/questModal.js';
 import { initParentCorner, initMapModal } from './ui/parentCorner.js';
@@ -63,11 +64,12 @@ function bootstrap() {
   const customizerDialog = document.getElementById('customizer-dialog');
   const questDialog = document.getElementById('quest-dialog');
   const mapDialog = document.getElementById('map-dialog');
+  const atlasDialog = document.getElementById('atlas-dialog');
   const parentDialog = document.getElementById('parent-dialog');
   const confirmResetDialog = document.getElementById('confirm-reset-dialog');
 
   // Safari / older-browser closedby="any" backdrop fallback & returnValue reset
-  [customizerDialog, questDialog, mapDialog, parentDialog, confirmResetDialog].forEach(
+  [customizerDialog, questDialog, mapDialog, atlasDialog, parentDialog, confirmResetDialog].forEach(
     attachDialogFallback
   );
 
@@ -116,6 +118,7 @@ function bootstrap() {
       customizerDialog?.open ||
         questDialog?.open ||
         mapDialog?.open ||
+        atlasDialog?.open ||
         parentDialog?.open ||
         confirmResetDialog?.open
     );
@@ -140,6 +143,7 @@ function bootstrap() {
   let customizer;
   let quest;
   let map;
+  let atlas;
   let parent;
   let lastNearbyId = null;
 
@@ -148,7 +152,9 @@ function bootstrap() {
     const candidates = [
       { id: 'math', biomeId: 'meadow' },
       { id: 'word', biomeId: 'woods' },
+      { id: 'adst', biomeId: 'tinker' },
       { id: 'science', biomeId: 'glacier' },
+      { id: 'artsPhe', biomeId: 'glade' },
       { id: 'world', biomeId: 'summit' },
     ].filter((c) => gameState.isBiomeUnlocked(c.biomeId));
     if (!candidates.length) return 'math';
@@ -499,6 +505,10 @@ function bootstrap() {
     onOpenCustomizer(tab = 'avatar') {
       customizer.open(tab);
     },
+    onOpenAtlas(filter = 'all') {
+      atlas.open(filter);
+      updateInputState();
+    },
     onOpenMap() {
       map.open();
     },
@@ -607,9 +617,27 @@ function bootstrap() {
     },
   });
 
+  atlas = initCurriculumAtlas(atlasDialog, {
+    onLaunchTopic(topic) {
+      quest.open({
+        subject: topic.subject,
+        topicId: topic.id,
+        title: `${topic.emoji} ${topic.name}`,
+      });
+    },
+    onClose() {
+      updateInputState();
+      hud.render();
+    },
+  });
+
   parent = initParentCorner(parentDialog, {
     onSkyChange(skyId) {
       sceneManager.setSkyMode(skyId);
+    },
+    onOpenAtlas(filter = 'all') {
+      atlas.open(filter);
+      updateInputState();
     },
     onReplayOnboarding() {
       hudRoot.hidden = true;
@@ -781,6 +809,7 @@ function bootstrap() {
     customizer,
     quest,
     map,
+    atlas,
     parent,
     onboarding,
     openResetConfirm,

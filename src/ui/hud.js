@@ -241,9 +241,11 @@ export function initHud(rootEl, callbacks = {}) {
 
     const subjectDefs = [
       { id: 'math', emoji: '🔢', label: 'Math', biomeId: 'meadow' },
-      { id: 'word', emoji: '📖', label: 'Reading', biomeId: 'woods' },
-      { id: 'science', emoji: '🔬', label: 'Science', biomeId: 'glacier' },
-      { id: 'world', emoji: '🌎', label: 'World', biomeId: 'summit' },
+      { id: 'word', emoji: '📖', label: 'ELA', biomeId: 'woods' },
+      { id: 'science', emoji: '🔬', label: 'Sci', biomeId: 'glacier' },
+      { id: 'world', emoji: '🌎', label: 'Social', biomeId: 'summit' },
+      { id: 'adst', emoji: '🛠️', label: 'ADST', biomeId: 'tinker' },
+      { id: 'artsPhe', emoji: '🎨', label: 'Arts/PHE', biomeId: 'glade' },
     ];
     const subjectRow = el('div', { className: 'subject-chip-row', 'aria-label': 'BC curriculum subjects' });
     for (const s of subjectDefs) {
@@ -261,6 +263,16 @@ export function initHud(rootEl, callbacks = {}) {
       });
       subjectRow.appendChild(chip);
     }
+    const allTopicsBtn = el('button', {
+      type: 'button',
+      className: 'subject-chip subject-chip-atlas',
+      text: '📚 All 31 Topics',
+    });
+    allTopicsBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenAtlas?.('all');
+    });
+    subjectRow.appendChild(allTopicsBtn);
 
     const compassPill = el('div', {
       className: 'hud-panel bc-mission-card',

@@ -27,7 +27,10 @@ function createDefaultState() {
       word: 0,
       science: 0,
       world: 0,
+      adst: 0,
+      artsPhe: 0,
     },
+    topicStats: {},
     care: {
       hunger: 85,
       happiness: 85,
@@ -85,6 +88,7 @@ function mergeWithDefaults(parsed) {
     bondLevel: safeBondLevel,
     tutorialComplete: safeTutorialComplete,
     stats: { ...def.stats, ...(parsed.stats || {}) },
+    topicStats: { ...(parsed.topicStats || {}) },
     care: {
       hunger: clamp100(parsed.care?.hunger ?? def.care.hunger),
       happiness: clamp100(parsed.care?.happiness ?? def.care.happiness),
@@ -229,21 +233,31 @@ export function careAction(type) {
   };
 }
 
-export function completeBondMission(subjectsSolved = [], gems = 20) {
+export function completeBondMission(subjectsSolved = [], gems = 20, topicIds = []) {
   const prevLvl = Math.max(1, Math.min(BOND_LEVELS.length, Number(_state.bondLevel) || 1));
   const nextLvl = Math.min(BOND_LEVELS.length, prevLvl + 1);
   _state.bondLevel = nextLvl;
   _state.bondXp = nextLvl - 1;
-  _state.gems += Math.max(0, Math.round(gems));
-  const count = Math.max(1, subjectsSolved.length);
-  _state.questsCompleted += count;
-  _state.streak += count;
+  let bonusGems = 0;
+  const masteredTopics = [];
+  _state.questsCompleted += Math.max(1, subjectsSolved.length);
+  _state.streak += Math.max(1, subjectsSolved.length);
   if (_state.streak > _state.bestStreak) _state.bestStreak = _state.streak;
   for (const subj of subjectsSolved) {
     if (subj && Object.prototype.hasOwnProperty.call(_state.stats, subj)) {
       _state.stats[subj] += 1;
     }
   }
+  for (const tid of topicIds) {
+    if (!tid) continue;
+    const nextCnt = (_state.topicStats[tid] || 0) + 1;
+    _state.topicStats[tid] = nextCnt;
+    if (nextCnt === 3) {
+      bonusGems += 25;
+      masteredTopics.push(tid);
+    }
+  }
+  _state.gems += Math.max(0, Math.round(gems)) + bonusGems;
   _state.care.happiness = clamp100(_state.care.happiness + 12);
 
   const newlyUnlockedBiomes = autoUnlockEligibleBiomes();
@@ -252,6 +266,8 @@ export function completeBondMission(subjectsSolved = [], gems = 20) {
     leveledUp: nextLvl > prevLvl,
     newBondLevel: nextLvl,
     gems: _state.gems,
+    bonusGems,
+    masteredTopics,
     newlyUnlockedBiomes,
   };
 }
@@ -262,10 +278,44 @@ export function collectGem(value = 2) {
   return { gems: _state.gems };
 }
 
-export function awardQuestWin(subject, gems = 12, _bondXp = 0, unlockTargetId = null) {
-  // Single BC quests reward Gems, progress & unlocks; Bond Leveling is
+export function getCurriculumProgress(topicsList = []) {
+  const bySubject = {};
+  let masteredTopics = 0;
+  let totalSolved = 0;
+  for (const t of topicsList) {
+    const solved = _state.topicStats?.[t.id] || 0;
+    const mastered = solved >= 3;
+    totalSolved += solved;
+    if (mastered) masteredTopics += 1;
+    if (!bySubject[t.subject]) {
+      bySubject[t.subject] = { total: 0, mastered: 0, solved: 0 };
+    }
+    bySubject[t.subject].total += 1;
+    if (mastered) bySubject[t.subject].mastered += 1;
+    bySubject[t.subject].solved += solved;
+  }
+  return {
+    totalTopics: topicsList.length,
+    masteredTopics,
+    totalSolved,
+    bySubject,
+  };
+}
+
+export function awardQuestWin(subject, gems = 12, _bondXp = 0, unlockTargetId = null, topicId = null) {
+  // Single BC quests reward Gems, per-unit mastery & unlocks; Bond Leveling is
   // exclusively earned via dedicated BC Curriculum Bond Missions.
-  _state.gems += Math.max(0, Math.round(gems));
+  let masteredTopicId = null;
+  let bonusGems = 0;
+  if (topicId) {
+    const nextCnt = (_state.topicStats[topicId] || 0) + 1;
+    _state.topicStats[topicId] = nextCnt;
+    if (nextCnt === 3) {
+      masteredTopicId = topicId;
+      bonusGems = 25;
+    }
+  }
+  _state.gems += Math.max(0, Math.round(gems)) + bonusGems;
   _state.questsCompleted += 1;
   _state.streak += 1;
   if (_state.streak > _state.bestStreak) _state.bestStreak = _state.streak;
@@ -285,6 +335,8 @@ export function awardQuestWin(subject, gems = 12, _bondXp = 0, unlockTargetId = 
   notify('quest-win');
   return {
     gems: _state.gems,
+    bonusGems,
+    masteredTopicId,
     bondXp: _state.bondXp,
     leveledUp: false,
     newBondLevel: currBond,

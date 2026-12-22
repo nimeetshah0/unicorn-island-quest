@@ -1022,3 +1022,36 @@ body:has(dialog[open]) #proximity-root {
     animation: none;
   }
 }
+
+/* =====================================================================
+   BC Curriculum Passport (31-Unit Atlas Dialog)
+   ===================================================================== */
+#atlas-dialog {
+  width: min(860px, calc(100% - 24px));
+}
+
+.atlas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.atlas-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 2px solid var(--border);
+  background: var(--surface-tint);
+}
+
+.subject-chip-atlas {
+  background: linear-gradient(135deg, #6d28d9, #0f766e);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.bc-mission-card {
+  max-width: 470px;
+}
