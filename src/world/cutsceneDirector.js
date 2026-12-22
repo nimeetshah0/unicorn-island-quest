@@ -465,7 +465,7 @@ export function createCutsceneDirector({
         speaker: 'Pip the Fairy',
         speakerEmoji: '🧚',
         text: outro,
-        badge: `👑 All 8 Shards Restored! · +${rewardInfo?.gemsEarned || 50} ✨ · 🦋 Aurora Tattoo!`,
+        badge: `👑 All 8 Sapphires Restored! · +${rewardInfo?.gemsEarned || 50} ✨ · 🦋 Aurora Tattoo!`,
         posFrom: { x: hero.x + 2.8, y: hero.y + 1.8, z: hero.z + 3.8 },
         posTo: { x: hero.x - 2.6, y: hero.y + 2.2, z: hero.z + 3.6 },
         lookAt: { x: hero.x + 0.4, y: hero.y + 1.15, z: hero.z },

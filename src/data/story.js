@@ -1,7 +1,7 @@
 /* =====================================================================
    Unicorn Island 3D — "The Legend of the Shattered Aurora Rainbow"
    Cohesive 8-chapter story weaving together BC Curriculum lands,
-   all 4 live 3D mini-games, Unicorn Bonding, and Aurora Shards.
+   all 4 live 3D mini-games, Unicorn Bonding, and Aurora Sapphires.
    Universal voice-over scripts synced with Gemini 3.8 Flash TTS clips.
    ===================================================================== */
 
@@ -33,19 +33,19 @@ export const INTRO_SHOTS = [
     id: 'intro_1',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
-    text: 'Oh, brave explorer! A swirling winter gust shattered the Great Aurora Rainbow into 8 sparkling shards across Unicorn Island!',
+    text: 'Oh, brave explorer! A swirling winter gust shattered the Great Aurora Rainbow into 8 sparkling sapphires across Unicorn Island!',
   },
   {
     id: 'intro_2',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
-    text: 'The shards landed on magical BC learning crystals and fun mini-games — like the Unicorn Race and Rainbow Melody Pads!',
+    text: 'The sapphires landed on magical BC learning crystals and fun mini-games — like the Unicorn Race and Rainbow Melody Pads!',
   },
   {
     id: 'intro_3',
     speaker: 'Pip the Fairy',
     speakerEmoji: '🧚',
-    text: 'Follow my glowing fairy path with your unicorn! Recover all 8 shards together to light up the Aurora Sky!',
+    text: 'Follow my glowing fairy path with your unicorn! Recover all 8 sapphires together to light up the Aurora Sky!',
   },
 ];
 
@@ -61,7 +61,7 @@ export const STORY_CHAPTERS = [
     id: 'ch1_sunbeam',
     num: 1,
     title: 'Ch 1: The Sunbeam Spark',
-    shardName: 'Sunbeam Shard',
+    shardName: 'Sunbeam Sapphire',
     shardEmoji: '💛',
     shardColor: '#fbbf24',
     speaker: 'Pip the Fairy',
@@ -69,9 +69,9 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch1_intro',
     outroVoiceId: 'ch1_outro',
     introText:
-      'Brave explorer, a sneaky winter gust shattered the Great Aurora Rainbow into 8 sparkling shards! Solve your first BC learning crystal with your unicorn to wake the Sunbeam Shard!',
+      'Brave explorer, a sneaky winter gust shattered the Great Aurora Rainbow into 8 sparkling sapphires! Solve your first BC learning crystal with your unicorn to wake the Sunbeam Sapphire!',
     outroText:
-      'WHOOSH! The warm Sunbeam Shard is glowing again! Now follow me to the musical snow pads!',
+      'WHOOSH! The warm Sunbeam Sapphire is glowing again! Now follow me to the musical snow pads!',
     goalLabel: 'Solve 1 BC Quest',
     rewardGems: 20,
     rewardItemId: null,
@@ -84,7 +84,7 @@ export const STORY_CHAPTERS = [
     id: 'ch2_melody',
     num: 2,
     title: 'Ch 2: Song of the Snow Pads',
-    shardName: 'Songbird Shard',
+    shardName: 'Songbird Sapphire',
     shardEmoji: '🎵',
     shardColor: '#14b8a6',
     speaker: 'Pip the Fairy',
@@ -92,7 +92,7 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch2_intro',
     outroVoiceId: 'ch2_outro',
     introText:
-      'The chilly wind froze Unicorn Island’s music! Step on the glowing Rainbow Melody Pads and repeat the magical song to free the Songbird Shard!',
+      'The chilly wind froze Unicorn Island’s music! Step on the glowing Rainbow Melody Pads and repeat the magical song to free the Songbird Sapphire!',
     outroText:
       'Listen to that sparkle! Music fills the valley again — and the Whispering Woods are waking up!',
     goalLabel: 'Clear Round 1 of Melody Steps',
@@ -107,7 +107,7 @@ export const STORY_CHAPTERS = [
     id: 'ch3_woods',
     num: 3,
     title: 'Ch 3: Secrets of Whispering Woods',
-    shardName: 'Whispering Shard',
+    shardName: 'Whispering Sapphire',
     shardEmoji: '📖',
     shardColor: '#10b981',
     speaker: 'Professor Cedar',
@@ -115,9 +115,9 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch3_intro',
     outroVoiceId: 'ch3_outro',
     introText:
-      'Hoo-hoo, brave explorer! Your melody woke the ancient story trees. Crack a Reading crystal in Whispering Woods to recover the Whispering Shard!',
+      'Hoo-hoo, brave explorer! Your melody woke the ancient story trees. Crack a Reading crystal in Whispering Woods to recover the Whispering Sapphire!',
     outroText:
-      'Magnificent reading! Hey — hear those hoofbeats? Comet zoomed away with the Rose Shard!',
+      'Magnificent reading! Hey — hear those hoofbeats? Comet zoomed away with the Rose Sapphire!',
     goalLabel: 'Solve 1 BC Reading Quest',
     rewardGems: 25,
     rewardItemId: null,
@@ -130,7 +130,7 @@ export const STORY_CHAPTERS = [
     id: 'ch4_race',
     num: 4,
     title: 'Ch 4: Comet’s Starlight Race',
-    shardName: 'Rose Shard',
+    shardName: 'Rose Sapphire',
     shardEmoji: '🏁',
     shardColor: '#ec4899',
     speaker: 'Comet the Racer',
@@ -140,7 +140,7 @@ export const STORY_CHAPTERS = [
     introText:
       'Catch me if you can, you and your unicorn! Gallop through all 8 rainbow gates around the South Oval — hit the glowing boost pads to zoom!',
     outroText:
-      'Whoa, what an awesome ride! Here is the Rose Shard — you two make an unstoppable team!',
+      'Whoa, what an awesome ride! Here is the Rose Sapphire — you two make an unstoppable team!',
     goalLabel: 'Finish Starlight Unicorn Race',
     rewardGems: 25,
     rewardItemId: null,
@@ -153,7 +153,7 @@ export const STORY_CHAPTERS = [
     id: 'ch5_maker',
     num: 5,
     title: 'Ch 5: Tinker & Glacier Bridge',
-    shardName: 'Maker Shard',
+    shardName: 'Maker Sapphire',
     shardEmoji: '⚙️',
     shardColor: '#f97316',
     speaker: 'Professor Cedar',
@@ -161,9 +161,9 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch5_intro',
     outroVoiceId: 'ch5_outro',
     introText:
-      'To rebuild the island’s rainbow bridge, we need clever engineering and science! Solve 1 BC ADST or Science crystal to forge the Maker Shard!',
+      'To rebuild the island’s rainbow bridge, we need clever engineering and science! Solve 1 BC ADST or Science crystal to forge the Maker Sapphire!',
     outroText:
-      'Brilliant thinking! The bridge beams shimmer bright — and the Sky-Hoop Shard is floating high above the meadow!',
+      'Brilliant thinking! The bridge beams shimmer bright — and the Sky-Hoop Sapphire is floating high above the meadow!',
     goalLabel: 'Solve 1 BC ADST or Science Quest',
     rewardGems: 25,
     rewardItemId: null,
@@ -176,7 +176,7 @@ export const STORY_CHAPTERS = [
     id: 'ch6_hoops',
     num: 6,
     title: 'Ch 6: Soar Through Sky-Hoops',
-    shardName: 'Sky-Hoop Shard',
+    shardName: 'Sky-Hoop Sapphire',
     shardEmoji: '🌈',
     shardColor: '#8b5cf6',
     speaker: 'Comet the Racer',
@@ -184,7 +184,7 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch6_intro',
     outroVoiceId: 'ch6_outro',
     introText:
-      'The Sky-Hoop Shard drifted up into the clouds! Bounce off the glowing Cloud Trampoline Pads with your unicorn and soar through 4 or more Rainbow Sky-Hoops!',
+      'The Sky-Hoop Sapphire drifted up into the clouds! Bounce off the glowing Cloud Trampoline Pads with your unicorn and soar through 4 or more Rainbow Sky-Hoops!',
     outroText:
       'Pure sky magic! You flew like a true Unicorn Academy legend — look up at the northern stars!',
     goalLabel: 'Clear 4+ Rainbow Sky-Hoops',
@@ -199,7 +199,7 @@ export const STORY_CHAPTERS = [
     id: 'ch7_stars',
     num: 7,
     title: 'Ch 7: Alpine Starfall Catch',
-    shardName: 'Starfall Shard',
+    shardName: 'Starfall Sapphire',
     shardEmoji: '⭐',
     shardColor: '#38bdf8',
     speaker: 'Pip the Fairy',
@@ -207,9 +207,9 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch7_intro',
     outroVoiceId: 'ch7_outro',
     introText:
-      'Look! A magical meteor shower is falling into the northern snow bowl! Catch falling stars, hearts, and super-stars to score 5 or more points and claim the Starfall Shard!',
+      'Look! A magical meteor shower is falling into the northern snow bowl! Catch falling stars, hearts, and super-stars to score 5 or more points and claim the Starfall Sapphire!',
     outroText:
-      'Seven of eight shards shine together! One last grand step will light up the entire Aurora sky!',
+      'Seven of eight sapphires shine together! One last grand step will light up the entire Aurora sky!',
     goalLabel: 'Score 5+ in Falling Starlight Catch',
     rewardGems: 30,
     rewardItemId: null,
@@ -222,7 +222,7 @@ export const STORY_CHAPTERS = [
     id: 'ch8_finale',
     num: 8,
     title: 'Ch 8: The Grand Aurora Finale',
-    shardName: 'Aurora Crown',
+    shardName: 'Aurora Crown Sapphire',
     shardEmoji: '👑',
     shardColor: '#a855f7',
     speaker: 'Pip the Fairy',
@@ -230,7 +230,7 @@ export const STORY_CHAPTERS = [
     introVoiceId: 'ch8_intro',
     outroVoiceId: 'ch8_outro',
     introText:
-      'It’s time for the Grand Aurora Festival, brave explorer! Reach Bond Level 2 with your unicorn and complete 1 Arts and PHE or Social Studies quest to unite all 8 shards!',
+      'It’s time for the Grand Aurora Festival, brave explorer! Reach Bond Level 2 with your unicorn and complete 1 Arts and PHE or Social Studies quest to unite all 8 sapphires!',
     outroText:
       'THE AURORA RAINBOW IS RESTORED! You saved Unicorn Island — enjoy your free Aurora Butterfly Tattoo and glowing northern lights sky!',
     goalLabel: 'Bond Lv 2 + 1 Arts/PHE or Social Quest',

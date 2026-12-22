@@ -131,6 +131,7 @@ export function canSpeak() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
+const VOICE_CACHE_VER = '2';
 let _activeVoiceAudio = null;
 const _preloadedVoiceUrls = new Set();
 
@@ -148,7 +149,7 @@ export function stopVoiceClip() {
 
 export function preloadVoiceClip(clipId) {
   if (!clipId || typeof Audio === 'undefined') return;
-  const url = `/audio/cutscenes/${clipId}.m4a`;
+  const url = `/audio/cutscenes/${clipId}.m4a?v=${VOICE_CACHE_VER}`;
   if (_preloadedVoiceUrls.has(url)) return;
   _preloadedVoiceUrls.add(url);
   try {
@@ -181,7 +182,7 @@ export function playVoiceClip(clipId, fallbackText = '', { onStart, onEnd, onBlo
     return false;
   }
 
-  const url = `/audio/cutscenes/${clipId}.m4a`;
+  const url = `/audio/cutscenes/${clipId}.m4a?v=${VOICE_CACHE_VER}`;
   const audio = new Audio(url);
   _activeVoiceAudio = audio;
   let settled = false;

@@ -45,7 +45,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
     const row = el('div', {
       className: 'story-rainbow-bar',
       role: 'list',
-      'aria-label': `Aurora Rainbow Shards: ${doneSet.size} of 8 recovered`,
+      'aria-label': `Aurora Rainbow Sapphires: ${doneSet.size} of 8 recovered`,
     });
     for (const ch of STORY_CHAPTERS) {
       const lit = doneSet.has(ch.id);
@@ -163,7 +163,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
           el('p', {
             className: 'story-dialogue',
             text: formatStoryText(
-              'You did it, {playerName} & {unicornName}! All 8 Aurora Shards shine across the sky. Keep exploring BC quests, mini-games & new styles anytime!',
+              'You did it, {playerName} & {unicornName}! All 8 Aurora Sapphires shine across the sky. Keep exploring BC quests, mini-games & new styles anytime!',
               state
             ),
           }),
@@ -305,7 +305,7 @@ export function initStoryModal(dialogEl, callbacks = {}) {
 
     bodyEl.appendChild(
       el('div', { className: 'dialog-inner' }, [
-        makeHeader(`${chapter.shardEmoji} Shard Recovered!`),
+        makeHeader(`${chapter.shardEmoji} Sapphire Recovered!`),
         renderRainbowBar(state?.story?.completedChapters || []),
         el('div', { className: 'story-speaker-card', style: { borderColor: '#fbbf24' } }, [
           el('div', { className: 'story-speaker-head' }, [
