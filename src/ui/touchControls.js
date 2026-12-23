@@ -9,6 +9,7 @@ export function initTouchControls(rootEl, callbacks = {}) {
     return {
       setVisible() {},
       setRiding() {},
+      setParked() {},
       setGlideHint() {},
       dispose() {},
     };
@@ -187,13 +188,31 @@ export function initTouchControls(rootEl, callbacks = {}) {
     if (!show) resetStick();
   }
 
-  function setRiding(flag) {
-    const riding = Boolean(flag);
-    rideBtn.classList.toggle('is-riding', riding);
-    rideBtn.setAttribute('aria-pressed', String(riding));
-    rideBtn.setAttribute('aria-label', riding ? 'Hop off unicorn' : 'Ride unicorn');
+  let isCurrentlyRiding = false;
+  let isCurrentlyParked = false;
+
+  function syncRideLabel() {
+    rideBtn.classList.toggle('is-riding', isCurrentlyRiding);
+    rideBtn.setAttribute('aria-pressed', String(isCurrentlyRiding));
+    if (isCurrentlyRiding) {
+      rideBtn.setAttribute('aria-label', 'Hop off unicorn');
+    } else if (isCurrentlyParked) {
+      rideBtn.setAttribute('aria-label', 'Unicorn is stabled — visit stable to call');
+    } else {
+      rideBtn.setAttribute('aria-label', 'Ride unicorn');
+    }
     const lbl = rideBtn.querySelector('.roblox-btn-label');
-    if (lbl) lbl.textContent = riding ? 'Hop Off' : 'Ride';
+    if (lbl) lbl.textContent = isCurrentlyRiding ? 'Hop Off' : (isCurrentlyParked ? 'Stabled' : 'Ride');
+  }
+
+  function setRiding(flag) {
+    isCurrentlyRiding = Boolean(flag);
+    syncRideLabel();
+  }
+
+  function setParked(flag) {
+    isCurrentlyParked = Boolean(flag);
+    syncRideLabel();
   }
 
   function setGlideHint(flag) {
@@ -209,5 +228,5 @@ export function initTouchControls(rootEl, callbacks = {}) {
     window.removeEventListener('pointercancel', onStickUp);
   }
 
-  return { setVisible, setRiding, setGlideHint, dispose };
+  return { setVisible, setRiding, setParked, setGlideHint, dispose };
 }

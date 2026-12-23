@@ -1486,6 +1486,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   let targetStall = null;
   let sleepingInStall = false;
   let stallMode = 'sleep'; // 'sleep' | 'park'
+  let parkedInStall = false;
+  let parkedStall = null;
   let blinkTimer = 2.1;
   let isBlinking = false;
   let gaitPhase = 0;
@@ -1787,10 +1789,25 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     tagEntity(group, 'unicorn');
   }
 
+  function returnToParkedStall() {
+    if (!parkedInStall || !parkedStall) return false;
+    targetStall = parkedStall;
+    stallMode = 'park';
+    sleepingInStall = false;
+    const dist = Math.hypot(parkedStall.x - group.position.x, parkedStall.z - group.position.z);
+    state = dist > 0.45 ? 'walkToStall' : 'parked';
+    stateTimer = 0;
+    return true;
+  }
+
   function setState(name) {
+    if (parkedInStall && (name === 'follow' || name === 'graze')) {
+      returnToParkedStall();
+      return;
+    }
     state = name;
     stateTimer = 0;
-    if (name !== 'walkToStall' && name !== 'rest' && name !== 'parked') {
+    if (!parkedInStall && name !== 'walkToStall' && name !== 'rest' && name !== 'parked') {
       sleepingInStall = false;
       targetStall = null;
       stallMode = 'sleep';
@@ -1799,7 +1816,10 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
   function sendToStableStall(stall) {
     if (!stall) return;
-    targetStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0 };
+    targetStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0, num: stall.num ?? 1 };
+    if (parkedInStall) {
+      parkedStall = targetStall;
+    }
     sleepingInStall = true;
     stallMode = 'sleep';
     state = 'walkToStall';
@@ -1808,10 +1828,22 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
   function parkInStall(stall) {
     if (!stall) return;
-    targetStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0 };
+    parkedInStall = true;
+    parkedStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0, num: stall.num ?? 1 };
+    targetStall = parkedStall;
     sleepingInStall = false;
     stallMode = 'park';
     state = 'walkToStall';
+    stateTimer = 0;
+  }
+
+  function callFromStall() {
+    parkedInStall = false;
+    parkedStall = null;
+    sleepingInStall = false;
+    targetStall = null;
+    stallMode = 'sleep';
+    state = 'follow';
     stateTimer = 0;
   }
 
@@ -2023,12 +2055,12 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         pbOrbs.forEach((o) => { o.mat.opacity = 0; });
         pbColMat.opacity = 0;
         if (activeHornMat) activeHornMat.emissiveIntensity = activeHornBaseEmissive;
-        if (state === 'powerup') setState('follow');
+        if (state === 'powerup' && !returnToParkedStall()) setState('follow');
       }
     }
 
     // Initial spawn next to player
-    if (!posInitialized && playerPos) {
+    if (!posInitialized && playerPos && !parkedInStall) {
       const px = playerPos.x + 1.65;
       const pz = playerPos.z - 0.55;
       group.position.set(px, getTerrainHeight(px, pz), pz);
@@ -2131,27 +2163,27 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
 
     // Choose state transitions when not riding
-    if (apple && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup' && state !== 'walkToStall') {
+    const appleAllowed = Boolean(
+      apple && (!parkedInStall || !parkedStall || Math.hypot(apple.x - parkedStall.x, apple.z - parkedStall.z) < 9.0)
+    );
+    if (appleAllowed && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup' && state !== 'walkToStall') {
       state = 'seekApple';
       stateTimer = 0;
     }
 
-    if (studioMode && (state === 'graze' || state === 'rest' || state === 'walkToStall' || state === 'parked')) {
+    if (studioMode && !parkedInStall && (state === 'graze' || state === 'rest' || state === 'walkToStall' || state === 'parked')) {
       setState('follow');
     } else if (state === 'parked') {
-      const farOutside = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > 16.0;
-      if (targetStall) {
-        group.rotation.y = lerpAngle(group.rotation.y, targetStall.yaw, 1 - Math.exp(-6 * safeDt));
+      const stallYaw = targetStall?.yaw ?? parkedStall?.yaw;
+      if (typeof stallYaw === 'number') {
+        group.rotation.y = lerpAngle(group.rotation.y, stallYaw, 1 - Math.exp(-6 * safeDt));
       }
-      if (farOutside) setState('follow');
     } else if (state === 'rest') {
-      const farFromPlayer = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > (sleepingInStall ? 14.0 : 5.2);
+      const farFromPlayer = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > 5.2;
       if (sleepingInStall) {
-        if (targetStall) {
-          group.rotation.y = lerpAngle(group.rotation.y, targetStall.yaw, 1 - Math.exp(-6 * safeDt));
-        }
-        if (farFromPlayer) {
-          setState('follow');
+        const stallYaw = targetStall?.yaw ?? parkedStall?.yaw;
+        if (typeof stallYaw === 'number') {
+          group.rotation.y = lerpAngle(group.rotation.y, stallYaw, 1 - Math.exp(-6 * safeDt));
         }
       } else if (stateTimer > 4.4 || (isMoving && farFromPlayer)) {
         setState('follow');
@@ -2169,7 +2201,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
 
     if ((state === 'pet' || state === 'groom' || state === 'celebrate') && stateTimer > 2.3) {
-      setState('follow');
+      if (!returnToParkedStall()) setState('follow');
     }
 
     const isLowEnergyOrHungry = Boolean(
@@ -2549,7 +2581,10 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     setTargetApple,
     sendToStableStall,
     parkInStall,
-    isParkedInStall: () => Boolean(state === 'parked' || state === 'walkToStall' || (state === 'rest' && sleepingInStall)),
+    callFromStall,
+    isStrictlyParked: () => Boolean(parkedInStall),
+    getParkedStall: () => parkedStall,
+    isParkedInStall: () => Boolean(parkedInStall || state === 'parked' || state === 'walkToStall' || (state === 'rest' && sleepingInStall)),
     triggerPowerBurst,
     update,
     getHeadWorldPos,

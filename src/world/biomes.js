@@ -3638,13 +3638,16 @@ export function createBiomes(scene) {
     pondWaterDayCol.setHex(isSunny ? 0x1199b8 : 0x0c6f8a);
   }
 
-  function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0, playerPos = null) {
-    // Auto-open circular stable double doors & cut away roof when walking inside
+  function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0, playerPos = null, cameraPos = null) {
+    // Auto-open circular stable double doors & cut away roof when player or camera is inside
     if (playerPos) {
       const distC = Math.hypot(playerPos.x - stable.center.x, playerPos.z - stable.center.z);
       const distD = Math.hypot(playerPos.x - stable.doorway.x, playerPos.z - stable.doorway.z);
       const isInside = distC < stable.radius + 0.15;
-      stable.roofGroup.visible = !isInside;
+      const camInside = Boolean(
+        cameraPos && Math.hypot(cameraPos.x - stable.center.x, cameraPos.z - stable.center.z) < stable.radius + 0.4
+      );
+      stable.roofGroup.visible = !(isInside || camInside);
       const doorTarget = (isInside || distD < 5.6) ? 1.85 : 0;
       const dLerp = Math.min(1, Math.max(0.01, dt) * 6.5);
       stable.doorLPivot.rotation.y += (-doorTarget - stable.doorLPivot.rotation.y) * dLerp;

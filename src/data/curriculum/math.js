@@ -7,6 +7,18 @@ function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+function pickLeastRecent(items, getKey, recentRankMap = null) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  if (!recentRankMap || recentRankMap.size === 0) return pick(items);
+  const unseen = items.filter((it) => !recentRankMap.has(getKey(it)));
+  if (unseen.length > 0) return pick(unseen);
+  const sorted = [...items].sort(
+    (a, b) => (recentRankMap.get(getKey(a)) ?? -1) - (recentRankMap.get(getKey(b)) ?? -1)
+  );
+  const poolSize = Math.max(1, Math.min(2, Math.ceil(sorted.length * 0.25)));
+  return sorted[Math.floor(Math.random() * poolSize)];
+}
+
 function shuffle(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -79,11 +91,12 @@ function genPlaceValue(g) {
       const t = randInt(1, 9);
       const o = randInt(1, 9);
       const total = h * 100 + t * 10 + o;
+      const pvOpts = [...new Set([String(total), String(h * 100 + o * 10 + t), String(t * 100 + h * 10 + o), String(total + 10), String(total - 10), String(total + 1)])].slice(0, 4);
       return {
         subject: 'math', topicId: 'math_place_value', grade: 3,
         badge: '🧱 Place Value', title: 'Expanded Gem Code',
         prompt: `What number is ${h * 100} + ${t * 10} + ${o}?`,
-        options: shuffle([String(total), String(h * 100 + o * 10 + t), String(t * 100 + h * 10 + o), String(total + 10)]),
+        options: shuffle(pvOpts),
         answer: String(total),
         hint: 'Line up the hundreds, then tens, then ones!',
         why: `${h * 100} + ${t * 10} + ${o} = ${total}.`,
@@ -167,11 +180,12 @@ function genPlaceValue(g) {
   const tens = randInt(2, 9);
   const ones = randInt(1, 9);
   const num = tens * 10 + ones;
+  const pv2Opts = [...new Set([String(num), String(ones * 10 + tens), String(num + 10), String(tens + ones), String(num - 10), String(num + 1)])].slice(0, 4);
   return {
     subject: 'math', topicId: 'math_place_value', grade: 2,
     badge: '🧱 Tens & Ones', title: 'Starlight Bundles',
     prompt: `${tens} bundles of 10 acorns + ${ones} single acorns = ?`,
-    options: shuffle([String(num), String(ones * 10 + tens), String(num + 10), String(tens + ones)]),
+    options: shuffle(pv2Opts),
     answer: String(num),
     hint: `Count ${tens} tens (${tens * 10}), then add ${ones} more!`,
     why: `${tens} tens and ${ones} ones make ${num}!`,
@@ -209,13 +223,16 @@ function genOperations(g) {
         why: `${a} − ${b} = ${ans}.`,
       };
     }
+    const noun = pick(['sapphires', 'snowflakes', 'stars', 'pinecones', 'acorns', 'petals', 'berries', 'shells']);
+    const who1 = pick(['Starlight', 'Aurora', 'Maple', 'Sprinkle', 'Comet']);
+    const who2 = pick(['Vaani', 'Maya', 'Leo', 'Sam', 'Nina']);
     const a = randInt(125, 460);
     const b = randInt(110, 320);
     const ans = a + b;
     return {
       subject: 'math', topicId: 'math_operations', grade: 3,
       badge: '➕ Mental Math', title: 'Island Gem Counter',
-      prompt: `You found ${a} gems in Meadow and ${b} gems near the waterfall. How many in total?`,
+      prompt: `${who1} found ${a} ${noun} and ${who2} found ${b} ${noun}. How many in total?`,
       options: makeNumericOptions(ans, 20, 1).map(String),
       answer: String(ans),
       hint: 'Break into hundreds, tens, and ones to add easily!',
@@ -240,26 +257,30 @@ function genOperations(g) {
     };
   }
   if (mode === 'sub') {
+    const noun = pick(['glowing snowflakes', 'red apples', 'rainbow blossoms', 'sapphire crystals', 'cocoa marshmallows', 'pinecones']);
     const a = randInt(28, 82);
     const b = randInt(8, 24);
     const ans = a - b;
     return {
       subject: 'math', topicId: 'math_operations', grade: 2,
       badge: '➖ Number Magic', title: 'Snowball Countdown',
-      prompt: `There were ${a} glowing snowflakes. ${b} melted in the sunbeam. How many are left?`,
+      prompt: `There were ${a} ${noun}. ${b} were used for a spell. How many are left?`,
       options: makeNumericOptions(ans, 6, 0).map(String),
       answer: String(ans),
       hint: 'Jump back by tens first, then ones!',
       why: `${a} − ${b} = ${ans}.`,
     };
   }
+  const noun = pick(['stars', 'apples', 'sapphires', 'petals', 'shells', 'acorns', 'snowflakes']);
+  const who1 = pick(['Starlight', 'Aurora', 'Maple', 'Sprinkle']);
+  const who2 = pick(['Vaani', 'Maya', 'Leo', 'Sam']);
   const a = randInt(14, 49);
   const b = randInt(7, 29);
   const ans = a + b;
   return {
     subject: 'math', topicId: 'math_operations', grade: 2,
     badge: '➕ Make-10 Math', title: 'Rainbow Star Sum',
-    prompt: `Starlight collected ${a} stars and Vaani collected ${b} stars. How many together?`,
+    prompt: `${who1} collected ${a} ${noun} and ${who2} collected ${b} ${noun}. How many together?`,
     options: makeNumericOptions(ans, 6, 1).map(String),
     answer: String(ans),
     hint: 'Bridge to the next friendly ten first!',
@@ -377,18 +398,60 @@ function genPatternsEq(g) {
     };
   }
   if (mode === 'repeat') {
-    const bank = [
-      { prompt: 'What comes next in the repeating pattern? ⭐ 🌙 🌙 ⭐ 🌙 🌙 ⭐ ___', opts: ['🌙', '⭐', '☀️', '🌈'], ans: '🌙', why: 'The core repeats: Star, Moon, Moon!' },
-      { prompt: 'Which shape fills the blank? 🔺 🔵 🟡 🔺 🔵 ___ 🔺 🔵 🟡', opts: ['🟡', '🔺', '🔵', '🟢'], ans: '🟡', why: 'The pattern core is Triangle, Blue Circle, Yellow Circle.' },
-      { prompt: 'What is the rule for 4, 8, 12, 16, 20?', opts: ['Add 4 each time', 'Add 2 each time', 'Subtract 4', 'Add 5 each time'], ans: 'Add 4 each time', why: 'Every step jumps up by +4!' },
+    const palettes = [
+      ['⭐', '🌙', '☀️', '🌈'],
+      ['🔺', '🔵', '🟡', '🟢'],
+      ['🦄', '🌸', '🍎', '🦋'],
+      ['❄️', '💎', '🔥', '🌲'],
+      ['🎵', '🥁', '🎸', '🎹'],
+      ['🐚', '🌊', '🐟', '🦅'],
+      ['💜', '🩵', '💛', '🩷'],
+      ['🍁', '🍄', '🌰', '🌿'],
     ];
-    const it = pick(bank);
+    const pal = shuffle(pick(palettes));
+    const [A, B, C] = pal;
+    const ruleRoll = Math.random();
+    if (ruleRoll < 0.25) {
+      const step = pick([2, 3, 4, 5, 6, 10]);
+      const start = randInt(1, 15);
+      const seq = [start, start + step, start + step * 2, start + step * 3, start + step * 4];
+      const dSteps = makeNumericOptions(step, 3, 1);
+      const opts = dSteps.map((s) => `Add ${s} each time`);
+      return {
+        subject: 'math', topicId: 'math_patterns_eq', grade: g,
+        badge: '⚖️ Pattern Rule', title: 'Aurora Ribbon Rule',
+        prompt: `What is the rule for ${seq.join(', ')}?`,
+        options: shuffle(opts), answer: `Add ${step} each time`,
+        hint: `Check how much you jump from ${seq[0]} to ${seq[1]}!`,
+        why: `Every step jumps up by +${step}!`,
+      };
+    }
+    const core = pick([[A, B], [A, A, B], [A, B, B], [A, B, C]]);
+    const seq = [];
+    for (let i = 0; i < core.length * 2 + 2; i++) seq.push(core[i % core.length]);
+    const askBlank = Math.random() < 0.45;
+    if (askBlank) {
+      const blankIdx = randInt(core.length, seq.length - 2);
+      const ans = seq[blankIdx];
+      const shown = seq.map((sym, idx) => (idx === blankIdx ? '___' : sym));
+      return {
+        subject: 'math', topicId: 'math_patterns_eq', grade: g,
+        badge: '⚖️ Patterns', title: 'Missing Pattern Charm',
+        prompt: `Which symbol fills the blank? ${shown.join(' ')}`,
+        options: shuffle(pal), answer: ans,
+        hint: `Find the repeating core (${core.join(' ')}) that starts over!`,
+        why: `The pattern core repeats ${core.join(' ')}, so the missing charm is ${ans}!`,
+      };
+    }
+    const nextAns = seq[seq.length - 1];
+    const shown = [...seq.slice(0, -1), '___'];
     return {
       subject: 'math', topicId: 'math_patterns_eq', grade: g,
       badge: '⚖️ Patterns', title: 'Aurora Ribbon Rule',
-      prompt: it.prompt, options: shuffle(it.opts), answer: it.ans,
-      hint: 'Find the repeating part (the core) that starts over!',
-      why: it.why,
+      prompt: `What comes next in the repeating pattern? ${shown.join(' ')}`,
+      options: shuffle(pal), answer: nextAns,
+      hint: `Find the repeating core (${core.join(' ')}) that starts over!`,
+      why: `The core repeats ${core.join(' ')}, so ${nextAns} comes next!`,
     };
   }
   if (mode === 'ineq') {
@@ -434,16 +497,22 @@ function genPatternsEq(g) {
   };
 }
 
-function genMoney(g) {
-  const mode = pick(['coins', 'fin_lit', 'round_cash']);
+function genMoney(g, recentRankMap = null) {
+  const roll = Math.random();
+  const mode = roll < 0.55 ? 'coins' : roll < 0.80 ? 'round_cash' : 'fin_lit';
   if (mode === 'fin_lit') {
     const items = [
       { prompt: 'You earn 50¢ a week and want a $1 (100¢) unicorn sticker. How many weeks of saving?', opts: ['2 weeks', '1 week', '5 weeks', '10 weeks'], ans: '2 weeks', why: '50¢ + 50¢ = 100¢ ($1)!' },
       { prompt: 'Which is the SMARTEST financial choice if you only have $5 for a snowy day?', opts: ['Compare prices & save leftover coins', 'Spend it all before checking prices', 'Lose coins in the snow', 'Buy two broken toys'], ans: 'Compare prices & save leftover coins', why: 'BC financial literacy teaches comparing needs, wants, and saving!' },
       { prompt: 'Which Canadian coin shows a polar bear and is worth $2 (200¢)?', opts: ['Toonie', 'Loonie', 'Quarter', 'Nickel'], ans: 'Toonie', why: 'Loonie = $1 (loon), Toonie = $2 (polar bear)!' },
       { prompt: 'Which Canadian coin shows a caribou and is worth 25¢?', opts: ['Quarter', 'Dime', 'Nickel', 'Loonie'], ans: 'Quarter', why: '4 quarters = 100¢ ($1)!' },
+      { prompt: 'Which Canadian coin shows a beaver and is worth 5¢?', opts: ['Nickel', 'Dime', 'Quarter', 'Toonie'], ans: 'Nickel', why: 'A nickel shows a Canadian beaver and equals 5¢!' },
+      { prompt: 'Which Canadian coin shows the Bluenose schooner sailboat and is worth 10¢?', opts: ['Dime', 'Nickel', 'Quarter', 'Loonie'], ans: 'Dime', why: 'A dime is our smallest coin, worth 10¢!' },
+      { prompt: 'How many quarters (25¢) make exactly $1 (100¢)?', opts: ['4 quarters', '2 quarters', '5 quarters', '10 quarters'], ans: '4 quarters', why: '25¢ + 25¢ + 25¢ + 25¢ = 100¢ ($1)!' },
+      { prompt: 'Which item is a NEED rather than a WANT on a chilly BC winter day?', opts: ['A warm winter coat', 'Sparkly unicorn stickers', 'A giant plush dragon', 'Rainbow lip gloss'], ans: 'A warm winter coat', why: 'Needs keep us safe and healthy; wants are fun extras!' },
+      { prompt: 'You save 25¢ every day for 4 days. How much have you saved altogether?', opts: ['$1.00 (100¢)', '50¢', '75¢', '$2.00 (200¢)'], ans: '$1.00 (100¢)', why: '4 quarters equal 100¢, which is one loonie ($1)!' },
     ];
-    const it = pick(items);
+    const it = pickLeastRecent(items, (x) => x.prompt, recentRankMap);
     return {
       subject: 'math', topicId: 'math_money', grade: g,
       badge: '🪙 Money Smarts', title: 'Island Cocoa Shop',
@@ -453,18 +522,29 @@ function genMoney(g) {
     };
   }
   if (mode === 'round_cash') {
-    const cases = [
-      { p: 'Canada has no 1¢ penny! Paying CASH, what does $1.02 round to?', ans: '$1.00', opts: ['$1.00', '$1.05', '$1.10', '$1.02'], why: 'Prices ending in 1¢ or 2¢ round down to the nearest 5¢ ($1.00).' },
-      { p: 'Paying CASH in Canada, what does $1.03 round to?', ans: '$1.05', opts: ['$1.05', '$1.00', '$1.10', '$1.03'], why: 'Prices ending in 3¢ or 4¢ round up to the nearest 5¢ ($1.05)!' },
-      { p: 'Paying CASH in Canada, what does $2.98 round to?', ans: '$3.00', opts: ['$3.00', '$2.95', '$2.90', '$2.98'], why: 'Prices ending in 8¢ or 9¢ round up to the next 10¢ ($3.00)!' },
-    ];
-    const c = pick(cases);
+    const dollars = randInt(1, 5);
+    const lastDigit = pick([1, 2, 3, 4, 6, 7, 8, 9]);
+    const tens = randInt(0, 9);
+    const cents = tens * 10 + lastDigit;
+    const totalCents = dollars * 100 + cents;
+    const roundedCents = Math.round(totalCents / 5) * 5;
+    const fmt = (c) => `$${(c / 100).toFixed(2)}`;
+    const ans = fmt(roundedCents);
+    const optSet = new Set([ans, fmt(totalCents)]);
+    const deltas = [-10, -5, 5, 10, 15];
+    let guard = 0;
+    while (optSet.size < 4 && guard < 40) {
+      guard++;
+      const cand = roundedCents + pick(deltas);
+      if (cand >= 50) optSet.add(fmt(cand));
+    }
     return {
       subject: 'math', topicId: 'math_money', grade: g,
       badge: '🪙 Cash Rounding', title: 'No Penny in Canada!',
-      prompt: c.p, options: shuffle(c.opts), answer: c.ans,
-      hint: 'Canada rounds cash totals to the nearest 5¢ (nickel)!',
-      why: c.why,
+      prompt: `Canada has no 1¢ penny! Paying CASH, what does ${fmt(totalCents)} round to?`,
+      options: shuffle([...optSet]), answer: ans,
+      hint: 'Prices ending in 1–2 or 6–7 round down to 0/5; 3–4 or 8–9 round up!',
+      why: `${fmt(totalCents)} rounds to the nearest 5¢: ${ans}!`,
     };
   }
   // Procedural Canadian coins (always multiples of 5¢!)
@@ -489,19 +569,60 @@ function genMoney(g) {
   };
 }
 
-function genFractions(g) {
+function genFractions(g, recentRankMap = null) {
+  const treats = ['berry pie', 'rainbow cake', 'apple tart', 'cedar waffle', 'snowflake pizza', 'blueberry galette'];
+  const itemsNoun = ['apples', 'sapphires', 'stars', 'snowflakes', 'blossoms', 'acorns'];
+  const names = ['Vaani', 'Maya', 'Leo', 'Sam', 'Starlight', 'Aurora'];
+  const mode = pick(['set_fraction', 'slices_left', 'bank']);
+  if (mode === 'set_fraction') {
+    const denom = pick(g === 3 ? [2, 3, 4] : [2, 4]);
+    const each = randInt(2, g === 3 ? 6 : 4);
+    const total = denom * each;
+    const noun = pick(itemsNoun);
+    return {
+      subject: 'math', topicId: 'math_fractions', grade: g,
+      badge: '🥧 Fractions of a Set', title: 'Fair Share Basket',
+      prompt: `There are ${total} ${noun} in a basket. What is 1/${denom} of the ${noun}?`,
+      options: makeNumericOptions(each, 3, 1).map((n) => `${n} ${noun}`),
+      answer: `${each} ${noun}`,
+      hint: `Share ${total} equally into ${denom} equal groups!`,
+      why: `${total} ÷ ${denom} = ${each} ${noun} in each group!`,
+    };
+  }
+  if (mode === 'slices_left') {
+    const denom = pick(g === 3 ? [3, 4, 6, 8] : [2, 3, 4]);
+    const eaten = randInt(1, denom - 1);
+    const left = denom - eaten;
+    const treat = pick(treats);
+    const who = pick(names);
+    const ans = `${left}/${denom}`;
+    const optSet = new Set([ans, `${eaten}/${denom}`]);
+    for (const cand of [`1/${denom + 1}`, `${Math.min(denom, left + 1)}/${denom + 2}`, `1/${denom}`, `2/${denom + 1}`]) {
+      if (optSet.size < 4 && cand !== ans) optSet.add(cand);
+    }
+    return {
+      subject: 'math', topicId: 'math_fractions', grade: g,
+      badge: '🥧 Fractions', title: 'Fair Share Bakery',
+      prompt: `A ${treat} is cut into ${denom} equal slices. ${who} eats ${eaten}. What fraction is LEFT?`,
+      options: shuffle([...optSet]), answer: ans,
+      hint: `${denom} slices minus ${eaten} slices leaves ${left} out of ${denom}!`,
+      why: `${left} out of ${denom} equal slices left = ${ans}!`,
+    };
+  }
   const bank = [
     { g: 2, prompt: 'A berry pie is cut into 4 equal quarters. Vaani eats 1 slice. What fraction did she eat?', options: ['1/4', '1/2', '3/4', '1/3'], answer: '1/4', hint: '1 slice out of 4 equal slices!', why: '1 out of 4 equal pieces is one quarter (1/4).' },
     { g: 2, prompt: 'A unicorn toast is cut into 2 equal halves. What fraction is 1 piece?', options: ['1/2', '1/4', '1/3', '2/4'], answer: '1/2', hint: '1 piece out of 2 equal pieces.', why: 'Two equal parts are called halves (1/2 each)!' },
     { g: 2, prompt: 'A rainbow ribbon is split into 3 equal pieces. What fraction is 1 piece?', options: ['1/3', '1/2', '1/4', '2/3'], answer: '1/3', hint: 'Three equal parts = thirds!', why: 'One of three equal pieces is one third (1/3).' },
     { g: 2, prompt: 'Which fraction is EQUAL to 1/2 of the same pie?', options: ['2/4', '1/4', '3/4', '1/3'], answer: '2/4', hint: 'Picture a pie cut into 4 quarters — how many make half?', why: 'Two quarters (2/4) cover the exact same space as one half (1/2)!' },
+    { g: 2, prompt: 'If you fold a square paper into 4 equal parts, each part is called a:', options: ['Quarter (1/4)', 'Half (1/2)', 'Third (1/3)', 'Whole'], answer: 'Quarter (1/4)', hint: 'Four equal parts = quarters (or fourths)!', why: 'Each of 4 equal shares is one quarter (1/4).' },
+    { g: 2, prompt: 'Two halves (1/2 + 1/2) put back together make:', options: ['1 whole', '2 quarters', '1 third', 'Zero'], answer: '1 whole', hint: 'Both halves complete the entire pie!', why: 'Two equal halves always make 1 whole!' },
     { g: 3, prompt: 'Which slice is BIGGER: 1/2 of a cookie or 1/4 of the same cookie?', options: ['1/2', '1/4', 'Both are equal', 'Neither'], answer: '1/2', hint: 'Fewer equal cuts means BIGGER slices!', why: 'Sharing with 2 gives larger pieces (1/2) than sharing with 4 (1/4).' },
-    { g: 3, prompt: 'There are 8 apples in a basket. What is 1/2 of the apples?', options: ['4 apples', '2 apples', '6 apples', '8 apples'], answer: '4 apples', hint: 'Split 8 apples into 2 equal groups!', why: 'Half of 8 is 4 apples.' },
-    { g: 3, prompt: 'There are 12 snowflakes. What is 1/4 of them?', options: ['3 snowflakes', '4 snowflakes', '6 snowflakes', '2 snowflakes'], answer: '3 snowflakes', hint: 'Share 12 equally into 4 groups!', why: '12 ÷ 4 = 3 snowflakes in each quarter!' },
-    { g: 3, prompt: 'A pizza has 4 slices. Vaani ate 3. What fraction is LEFT?', options: ['1/4', '3/4', '1/2', '2/3'], answer: '1/4', hint: '4 slices minus 3 slices leaves 1 slice out of 4!', why: '1 out of 4 slices left = 1/4!' },
+    { g: 3, prompt: 'Which slice is SMALLER: 1/3 of a cake or 1/6 of the same cake?', options: ['1/6', '1/3', 'Both are equal', 'Neither'], answer: '1/6', hint: 'Cutting into more equal pieces makes each slice smaller!', why: '1/6 is smaller than 1/3 because the cake is shared among 6 instead of 3.' },
+    { g: 3, prompt: 'Which fraction is equivalent (equal) to 1/2?', options: ['3/6', '2/6', '1/3', '4/6'], answer: '3/6', hint: '3 is exactly half of 6!', why: '3 out of 6 equals 1 half (1/2)!' },
+    { g: 3, prompt: 'A pizza is shared equally among 4 friends. How many quarters make the whole pizza?', options: ['4/4', '2/4', '3/4', '1/4'], answer: '4/4', hint: 'All 4 slices together!', why: 'When top and bottom match (4/4), you have 1 whole!' },
   ];
   const pool = bank.filter((b) => b.g <= g);
-  const f = pick(pool.length ? pool : bank);
+  const f = pickLeastRecent(pool.length ? pool : bank, (x) => x.prompt, recentRankMap);
   return {
     subject: 'math', topicId: 'math_fractions', grade: f.g,
     badge: '🥧 Fractions', title: 'Fair Share Bakery',
@@ -509,19 +630,92 @@ function genFractions(g) {
   };
 }
 
-function genTimeMeasure(g) {
+function genTimeMeasure(g, recentRankMap = null) {
+  const mode = pick(g === 3 ? ['clock_read', 'perimeter', 'elapsed', 'weeks', 'bank'] : ['clock_read', 'weeks', 'bank']);
+  if (mode === 'clock_read') {
+    const hr = randInt(1, 11);
+    const min = pick(g === 3 ? [0, 15, 30, 45] : [0, 30]);
+    const minStr = min === 0 ? '00' : String(min);
+    const handMap = { 0: '12', 15: '3', 30: '6', 45: '9' };
+    const ans = `${hr}:${minStr}`;
+    const opts = new Set([ans, `${hr + 1}:${minStr}`]);
+    opts.add(`${hr}:${min === 30 ? '00' : '30'}`);
+    opts.add(`${hr === 12 ? 1 : (min === 15 ? 3 : min === 45 ? 9 : 6)}:${min === 0 ? '30' : '15'}`);
+    const optArr = [...opts].slice(0, 4);
+    while (optArr.length < 4) optArr.push(`${randInt(1, 12)}:00`);
+    return {
+      subject: 'math', topicId: 'math_time_measure', grade: g,
+      badge: '⏰ Reading Clocks', title: 'Cabin Clock Tower',
+      prompt: `The minute hand points straight at ${handMap[min]} and the hour hand is ${min === 0 ? `right on ${hr}` : `past ${hr}`}. What time is it?`,
+      options: shuffle([...new Set(optArr)].slice(0, 4)), answer: ans,
+      hint: 'Each big number on the clock counts 5 minutes!',
+      why: `Minute hand at ${handMap[min]} means :${minStr}, so the time is ${ans}!`,
+    };
+  }
+  if (mode === 'weeks') {
+    const wks = randInt(2, 6);
+    const ans = wks * 7;
+    return {
+      subject: 'math', topicId: 'math_time_measure', grade: g,
+      badge: '⏰ Calendars', title: 'Island Calendar Count',
+      prompt: `How many days are in ${wks} full weeks?`,
+      options: makeNumericOptions(ans, 7, 7).map((d) => `${d} days`),
+      answer: `${ans} days`,
+      hint: `1 week has 7 days — count by 7s, ${wks} times!`,
+      why: `${wks} × 7 = ${ans} days!`,
+    };
+  }
+  if (mode === 'perimeter') {
+    const w = randInt(3, 12);
+    const h = randInt(3, 10);
+    const per = 2 * (w + h);
+    const shape = w === h ? `square` : `rectangle`;
+    const desc = w === h ? `sides that are ${w} m long` : `length ${w} m and width ${h} m`;
+    return {
+      subject: 'math', topicId: 'math_time_measure', grade: 3,
+      badge: '📏 Perimeter', title: 'Stable Fence Builder',
+      prompt: `A ${shape} garden has ${desc}. What is its PERIMETER (all 4 sides around)?`,
+      options: makeNumericOptions(per, 6, 4).map((m) => `${m} m`),
+      answer: `${per} m`,
+      hint: w === h ? `Add all 4 sides: ${w} + ${w} + ${w} + ${w}!` : `Add all 4 sides: ${w} + ${h} + ${w} + ${h}!`,
+      why: `Perimeter = ${per} m!`,
+    };
+  }
+  if (mode === 'elapsed') {
+    const hr = randInt(1, 9);
+    const startMin = pick([0, 15, 30]);
+    const dur = pick([15, 30, 45]);
+    const endTotal = hr * 60 + startMin + dur;
+    const endHr = Math.floor(endTotal / 60);
+    const endMin = endTotal % 60;
+    const fmt = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
+    const ans = fmt(endHr, endMin);
+    const wrongSet = new Set([ans]);
+    for (const off of [15, -15, 30, 60]) {
+      const t = endTotal + off;
+      wrongSet.add(fmt(Math.floor(t / 60), t % 60));
+    }
+    return {
+      subject: 'math', topicId: 'math_time_measure', grade: 3,
+      badge: '⏰ Elapsed Time', title: 'Quest Timer Check',
+      prompt: `Reading time starts at ${fmt(hr, startMin)} and lasts ${dur} minutes. When does it end?`,
+      options: shuffle([...wrongSet].slice(0, 4)), answer: ans,
+      hint: `Add ${dur} minutes to :${String(startMin).padStart(2, '0')}!`,
+      why: `${fmt(hr, startMin)} + ${dur} min = ${ans}!`,
+    };
+  }
   const bank = [
     { g: 2, prompt: 'Which metric unit is BEST to measure the length of a pencil?', options: ['centimetres (cm)', 'kilometres (km)', 'litres (L)', 'kilograms (kg)'], answer: 'centimetres (cm)', hint: 'A pencil is smaller than a metre stick!', why: 'Small lengths use centimetres (cm).' },
-    { g: 2, prompt: 'The minute hand points straight at 6 and the hour hand is halfway between 3 and 4. What time is it?', options: ['3:30', '6:15', '3:00', '4:30'], answer: '3:30', hint: 'The 6 means half past (30 minutes)!', why: 'Half past 3 is 3:30!' },
-    { g: 2, prompt: 'How many days are in 2 full weeks?', options: ['14 days', '10 days', '7 days', '21 days'], answer: '14 days', hint: '1 week has 7 days — double it!', why: '7 + 7 = 14 days!' },
     { g: 2, prompt: 'Which metric unit measures how tall a cedar cabin door is?', options: ['metres (m)', 'grams (g)', 'millilitres (mL)', 'minutes'], answer: 'metres (m)', hint: 'Doors are taller than 100 cm!', why: 'A typical door is about 2 metres (m) tall.' },
-    { g: 3, prompt: 'A square garden has sides that are 5 m long. What is its PERIMETER (all 4 sides around)?', options: ['20 m', '10 m', '25 m', '15 m'], answer: '20 m', hint: 'Add all 4 sides: 5 + 5 + 5 + 5!', why: 'Perimeter = 4 × 5 m = 20 m.' },
+    { g: 2, prompt: 'How many months are in 1 full year?', options: ['12 months', '10 months', '7 months', '24 months'], answer: '12 months', hint: 'Count from January to December!', why: 'Every year has 12 months!' },
+    { g: 2, prompt: 'How many centimetres (cm) make 1 full metre (m)?', options: ['100 cm', '10 cm', '50 cm', '1,000 cm'], answer: '100 cm', hint: '"Cent" means 100 (like 100 cents in a dollar)!', why: '1 m = 100 cm!' },
     { g: 3, prompt: 'Which metric unit is BEST to measure a bottle of hot cocoa?', options: ['millilitres (mL) or litres (L)', 'metres (m)', 'grams (g)', 'minutes'], answer: 'millilitres (mL) or litres (L)', hint: 'Liquids are measured in capacity units!', why: 'Capacity uses mL and L (1,000 mL = 1 L).' },
     { g: 3, prompt: 'Which unit measures the mass of a heavy winter backpack?', options: ['kilograms (kg)', 'centimetres (cm)', 'litres (L)', 'hours'], answer: 'kilograms (kg)', hint: 'Heavy masses use kg (1,000 g = 1 kg)!', why: 'Mass uses grams (g) and kilograms (kg).' },
-    { g: 3, prompt: 'Reading time starts at 4:15 and lasts 30 minutes. When does it end?', options: ['4:45', '4:30', '5:00', '5:15'], answer: '4:45', hint: 'Add 30 minutes to 15 minutes!', why: '15 + 30 = 45 minutes → 4:45!' },
+    { g: 3, prompt: 'Which metric unit measures a long ferry trip between Vancouver and Victoria?', options: ['kilometres (km)', 'centimetres (cm)', 'grams (g)', 'millilitres (mL)'], answer: 'kilometres (km)', hint: 'Long travel distances use km!', why: '1,000 metres = 1 kilometre (km).' },
+    { g: 3, prompt: 'How many grams (g) make 1 kilogram (kg)?', options: ['1,000 g', '100 g', '10 g', '500 g'], answer: '1,000 g', hint: '"Kilo" always means one thousand!', why: '1 kg = 1,000 g!' },
   ];
   const pool = bank.filter((b) => b.g <= g);
-  const q = pick(pool.length ? pool : bank);
+  const q = pickLeastRecent(pool.length ? pool : bank, (x) => x.prompt, recentRankMap);
   return {
     subject: 'math', topicId: 'math_time_measure', grade: q.g,
     badge: '⏰ Time & Metric', title: 'Cabin Ruler & Clock',
@@ -529,19 +723,106 @@ function genTimeMeasure(g) {
   };
 }
 
-function genShapesData(g) {
+function genShapesData(g, recentRankMap = null) {
+  const mode = pick(['pictograph', 'bar_graph', 'probability', 'bank']);
+  if (mode === 'pictograph') {
+    const scale = pick(g === 3 ? [2, 5, 10] : [2, 5]);
+    const count = randInt(2, 6);
+    const ans = count * scale;
+    const sym = pick(['⭐', '🍎', '🌸', '💎']);
+    const who = pick(['Vaani', 'Maya', 'Leo', 'Starlight']);
+    const itemWord = pick(['books', 'apples', 'flowers', 'sapphires']);
+    return {
+      subject: 'math', topicId: 'math_shapes_data', grade: g,
+      badge: '📊 Pictographs', title: 'Crystal Chart Reader',
+      prompt: `A pictograph shows 1 ${sym} = ${scale} ${itemWord}. If ${who} has ${sym.repeat(count)}, how many ${itemWord} altogether?`,
+      options: makeNumericOptions(ans, scale * 2, scale).map((n) => `${n} ${itemWord}`),
+      answer: `${ans} ${itemWord}`,
+      hint: `Skip-count by ${scale}s, ${count} times!`,
+      why: `${count} × ${scale} = ${ans} ${itemWord}!`,
+    };
+  }
+  if (mode === 'bar_graph') {
+    const subjects = shuffle(['Math', 'Science', 'Art', 'Reading', 'Music', 'Sports']).slice(0, 3);
+    const v1 = randInt(6, 15);
+    const v2 = randInt(2, v1 - 1);
+    const v3 = randInt(3, 12);
+    const diff = v1 - v2;
+    return {
+      subject: 'math', topicId: 'math_shapes_data', grade: g,
+      badge: '📊 Bar Graphs', title: 'Island Survey Graph',
+      prompt: `On a bar graph, ${subjects[0]} = ${v1} votes, ${subjects[1]} = ${v2} votes, ${subjects[2]} = ${v3} votes. How many MORE votes for ${subjects[0]} than ${subjects[1]}?`,
+      options: makeNumericOptions(diff, 4, 1).map((n) => `${n} more`),
+      answer: `${diff} more`,
+      hint: `Subtract ${subjects[1]} (${v2}) from ${subjects[0]} (${v1})!`,
+      why: `${v1} − ${v2} = ${diff} more votes for ${subjects[0]}!`,
+    };
+  }
+  if (mode === 'probability') {
+    const colA = pick(['pink', 'blue', 'purple', 'gold']);
+    const colB = pick(['red', 'green', 'silver', 'teal'].filter((c) => c !== colA));
+    const scenario = pick(['impossible', 'certain', 'likely', 'equal']);
+    if (scenario === 'impossible') {
+      const n = randInt(5, 10);
+      return {
+        subject: 'math', topicId: 'math_shapes_data', grade: g,
+        badge: '🎲 Likelihood', title: 'Magic Marble Bag',
+        prompt: `A bag has ${n} ${colA} marbles and 0 ${colB} marbles. Picking a ${colB} marble is:`,
+        options: ['Impossible', 'Certain', 'Likely', 'Equally likely'],
+        answer: 'Impossible',
+        hint: `Are there ANY ${colB} marbles in the bag?`,
+        why: `With 0 ${colB} marbles, picking ${colB} is IMPOSSIBLE!`,
+      };
+    }
+    if (scenario === 'certain') {
+      const n = randInt(4, 9);
+      return {
+        subject: 'math', topicId: 'math_shapes_data', grade: g,
+        badge: '🎲 Likelihood', title: 'Magic Marble Bag',
+        prompt: `A bag has ${n} ${colA} gems and NOTHING else. Picking a ${colA} gem is:`,
+        options: ['Certain', 'Impossible', 'Unlikely', 'Equally likely'],
+        answer: 'Certain',
+        hint: 'Every single gem inside is the same colour!',
+        why: `Because 100% of the gems are ${colA}, picking ${colA} is CERTAIN!`,
+      };
+    }
+    if (scenario === 'equal') {
+      const n = randInt(3, 6);
+      return {
+        subject: 'math', topicId: 'math_shapes_data', grade: g,
+        badge: '🎲 Likelihood', title: 'Magic Marble Bag',
+        prompt: `A bag has ${n} ${colA} stars and ${n} ${colB} stars. Picking ${colA} or ${colB} is:`,
+        options: ['Equally likely', 'Impossible', 'Certain', 'Never possible'],
+        answer: 'Equally likely',
+        hint: 'Compare the counts — are they the exact same?',
+        why: `With ${n} of each, both colours are EQUALLY LIKELY!`,
+      };
+    }
+    const big = randInt(7, 12);
+    return {
+      subject: 'math', topicId: 'math_shapes_data', grade: g,
+      badge: '🎲 Likelihood', title: 'Magic Marble Bag',
+      prompt: `A jar has ${big} ${colA} gems and 1 ${colB} gem. Pulling a ${colA} gem is:`,
+      options: ['More likely', 'Impossible', 'Less likely', 'Equally likely'],
+      answer: 'More likely',
+      hint: `There are way more ${colA} gems than ${colB} gems!`,
+      why: `${big} out of ${big + 1} are ${colA}, so ${colA} is MORE likely!`,
+    };
+  }
   const bank = [
     { g: 2, prompt: 'How many sides and vertices (corners) does a hexagon have?', options: ['6 sides & 6 corners', '5 sides & 5 corners', '8 sides & 8 corners', '4 sides & 4 corners'], answer: '6 sides & 6 corners', hint: 'Think of a honeycomb cell — "hex" means 6!', why: 'A hexagon has 6 sides and 6 vertices!' },
-    { g: 2, prompt: 'A bag has 8 blue marbles and 0 red marbles. Picking a red marble is:', options: ['Impossible', 'Certain', 'Likely', 'Equally likely'], answer: 'Impossible', hint: 'Are there ANY red marbles in the bag?', why: 'With 0 red marbles, picking red is IMPOSSIBLE!' },
-    { g: 2, prompt: 'A pictograph shows 1 ⭐ = 2 books. If Vaani has ⭐⭐⭐, how many books did she read?', options: ['6 books', '3 books', '4 books', '8 books'], answer: '6 books', hint: 'Skip-count by 2s three times!', why: '3 × 2 = 6 books!' },
+    { g: 2, prompt: 'How many sides does a pentagon have?', options: ['5 sides', '4 sides', '6 sides', '8 sides'], answer: '5 sides', hint: 'A pentagon has one more side than a square!', why: 'Pentagons have 5 straight sides and 5 vertices!' },
+    { g: 2, prompt: 'How many sides does an octagon (like a STOP sign) have?', options: ['8 sides', '6 sides', '5 sides', '10 sides'], answer: '8 sides', hint: '"Octo" means 8 (like an octopus)!', why: 'Every octagon has 8 sides and 8 corners!' },
     { g: 2, prompt: 'Which 3D solid rolls easily AND has 2 flat circular faces?', options: ['Cylinder', 'Cube', 'Pyramid', 'Cone'], answer: 'Cylinder', hint: 'Think of a soup can!', why: 'A cylinder has 2 round flat ends and a curved side.' },
+    { g: 2, prompt: 'Which 3D solid has 1 flat circular base and 1 pointy tip (like a party hat)?', options: ['Cone', 'Cube', 'Sphere', 'Cylinder'], answer: 'Cone', hint: 'Picture an ice-cream cone!', why: 'A cone has 1 flat circle base and 1 curved face meeting at an apex.' },
     { g: 3, prompt: 'How many flat faces does a cube have?', options: ['6 faces', '4 faces', '8 faces', '12 faces'], answer: '6 faces', hint: 'Picture a board-game die numbered 1 to 6!', why: 'Every cube has 6 square faces, 12 edges, and 8 vertices.' },
-    { g: 3, prompt: 'On a bar graph, Math = 7 votes, Science = 9 votes, Art = 5 votes. How many more votes for Science than Art?', options: ['4 more votes', '2 more votes', '3 more votes', '14 more votes'], answer: '4 more votes', hint: 'Subtract Art (5) from Science (9)!', why: '9 − 5 = 4 more votes for Science!' },
-    { g: 3, prompt: 'A jar has 7 pink gems and 1 blue gem. Pulling a pink gem is:', options: ['More likely', 'Impossible', 'Less likely', 'Unlikely'], answer: 'More likely', hint: 'There are way more pink gems than blue!', why: '7 out of 8 are pink, so pink is MORE likely!' },
+    { g: 3, prompt: 'How many edges does a cube have?', options: ['12 edges', '6 edges', '8 edges', '4 edges'], answer: '12 edges', hint: '4 on top, 4 on bottom, and 4 standing straight up!', why: 'A cube has 6 faces, 8 vertices, and 12 edges.' },
+    { g: 3, prompt: 'How many vertices (corners) does a cube have?', options: ['8 vertices', '6 vertices', '12 vertices', '4 vertices'], answer: '8 vertices', hint: '4 corners on the top face + 4 on the bottom!', why: 'A cube has 8 corners (vertices)!' },
     { g: 3, prompt: 'A square-based pyramid has how many triangular sides?', options: ['4 triangles', '3 triangles', '5 triangles', '6 triangles'], answer: '4 triangles', hint: 'One triangle rises from each edge of the square base!', why: 'A square has 4 edges, so 4 triangle faces meet at the tip!' },
+    { g: 3, prompt: 'A triangle-based prism (like a camping tent) has how many flat faces total?', options: ['5 faces', '3 faces', '6 faces', '4 faces'], answer: '5 faces', hint: '2 triangle ends + 3 rectangle sides!', why: '2 + 3 = 5 flat faces on a triangular prism!' },
   ];
   const pool = bank.filter((b) => b.g <= g);
-  const q = pick(pool.length ? pool : bank);
+  const q = pickLeastRecent(pool.length ? pool : bank, (x) => x.prompt, recentRankMap);
   return {
     subject: 'math', topicId: 'math_shapes_data', grade: q.g,
     badge: '📐 Shapes & Data', title: 'Crystal Geometry Lab',

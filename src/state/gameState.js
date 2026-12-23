@@ -32,6 +32,7 @@ function createDefaultState() {
       artsPhe: 0,
     },
     topicStats: {},
+    seenPrompts: [],
     miniGames: {
       raceBestSec: null,
       raceWins: 0,
@@ -116,6 +117,9 @@ function mergeWithDefaults(parsed) {
     worldSeason: parsed.worldSeason === 'sunny' ? 'sunny' : 'winter',
     stats: { ...def.stats, ...(parsed.stats || {}) },
     topicStats: { ...(parsed.topicStats || {}) },
+    seenPrompts: Array.isArray(parsed.seenPrompts)
+      ? parsed.seenPrompts.filter((p) => typeof p === 'string' && p).slice(-400)
+      : [],
     miniGames: {
       raceBestSec:
         typeof parsed.miniGames?.raceBestSec === 'number' && Number.isFinite(parsed.miniGames.raceBestSec)
@@ -673,4 +677,22 @@ export function completeStoryChapter(chapterId, rewardGems = 20, rewardItemId = 
   }
   notify('story-progress');
   return { newlyCompleted: true, gemsEarned, unlockedItemId };
+}
+
+export function getSeenPrompts() {
+  return Array.isArray(_state.seenPrompts) ? _state.seenPrompts : [];
+}
+
+export function recordSeenPrompt(promptKey) {
+  if (typeof promptKey !== 'string') return;
+  const key = promptKey.trim();
+  if (!key) return;
+  if (!Array.isArray(_state.seenPrompts)) _state.seenPrompts = [];
+  const existing = _state.seenPrompts.indexOf(key);
+  if (existing !== -1) _state.seenPrompts.splice(existing, 1);
+  _state.seenPrompts.push(key);
+  if (_state.seenPrompts.length > 400) {
+    _state.seenPrompts.splice(0, _state.seenPrompts.length - 400);
+  }
+  persist();
 }

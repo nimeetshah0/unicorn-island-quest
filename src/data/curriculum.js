@@ -47,69 +47,146 @@ export function getTopicsForSubject(subject) {
   return TOPICS_BY_SUBJECT.get(subject) || [];
 }
 
-// Keep a rolling memory of the last 30 asked prompts so kids don't get repeats
+// Keep a rolling memory of the last 400 asked prompts so kids don't get repeats
 const RECENT_PROMPTS = [];
-const MAX_RECENT = 30;
+const MAX_RECENT = 400;
+const lastTopicBySubject = new Map();
 
-function pickTopicAdaptive(subject, topicStats = null) {
-  const list = getTopicsForSubject(subject);
-  if (!list.length) return CURRICULUM_TOPICS[0];
-  if (!topicStats || typeof topicStats !== 'object') {
-    return list[Math.floor(Math.random() * list.length)];
+function buildRecentRankMap(seenPrompts = null) {
+  const map = new Map();
+  let rank = 0;
+  if (Array.isArray(seenPrompts)) {
+    for (let i = 0; i < seenPrompts.length; i++) {
+      const p = seenPrompts[i];
+      if (typeof p === 'string' && p) {
+        map.delete(p);
+        map.set(p, rank++);
+      }
+    }
   }
-  // Prefer unmastered topics (< 3 solved), lowest solved count first with light tie-breaking
-  const unmastered = list.filter((t) => (topicStats[t.id] || 0) < 3);
-  const pool = unmastered.length ? unmastered : list;
-  const minCount = Math.min(...pool.map((t) => topicStats[t.id] || 0));
-  const lowest = pool.filter((t) => (topicStats[t.id] || 0) === minCount);
-  return lowest[Math.floor(Math.random() * lowest.length)];
+  for (let i = 0; i < RECENT_PROMPTS.length; i++) {
+    const p = RECENT_PROMPTS[i];
+    if (typeof p === 'string' && p) {
+      map.delete(p);
+      map.set(p, rank++);
+    }
+  }
+  return map;
 }
 
-function buildQuestForTopic(topicId, grade) {
+export function pickLeastRecent(items, getKey, recentRankMap = null) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  if (!recentRankMap || recentRankMap.size === 0) {
+    return items[Math.floor(Math.random() * items.length)];
+  }
+  const unseen = items.filter((it) => !recentRankMap.has(getKey(it)));
+  if (unseen.length > 0) {
+    return unseen[Math.floor(Math.random() * unseen.length)];
+  }
+  const sorted = [...items].sort(
+    (a, b) => (recentRankMap.get(getKey(a)) ?? -1) - (recentRankMap.get(getKey(b)) ?? -1)
+  );
+  const poolSize = Math.max(1, Math.min(2, Math.ceil(sorted.length * 0.25)));
+  return sorted[Math.floor(Math.random() * poolSize)];
+}
+
+function getOrderedTopics(subject, topicStats = null) {
+  const list = getTopicsForSubject(subject);
+  if (!list.length) return [CURRICULUM_TOPICS[0]];
+  const lastId = lastTopicBySubject.get(subject) || null;
+  const stats = topicStats && typeof topicStats === 'object' ? topicStats : {};
+
+  // Shuffle first for variety within same mastery tier
+  const shuffled = [...list];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled.sort((a, b) => {
+    // Avoid repeating the exact same topic back-to-back when alternatives exist
+    const aLast = list.length > 1 && a.id === lastId ? 1 : 0;
+    const bLast = list.length > 1 && b.id === lastId ? 1 : 0;
+    if (aLast !== bLast) return aLast - bLast;
+
+    // Prefer unmastered (< 3 solved) over mastered topics
+    const aCount = stats[a.id] || 0;
+    const bCount = stats[b.id] || 0;
+    const aMast = aCount >= 3 ? 1 : 0;
+    const bMast = bCount >= 3 ? 1 : 0;
+    if (aMast !== bMast) return aMast - bMast;
+
+    // Lowest solved count first
+    return aCount - bCount;
+  });
+}
+
+function buildQuestForTopic(topicId, grade, recentRankMap = null) {
   const g = grade === 3 ? 3 : 2;
   if (topicId.startsWith('math_')) {
     const gen = MATH_GENERATORS[topicId] || MATH_GENERATORS.math_operations;
-    return gen(g);
+    return gen(g, recentRankMap);
   }
   if (topicId.startsWith('ela_')) {
-    return getElaQuest(topicId, g);
+    return getElaQuest(topicId, g, recentRankMap);
   }
   if (topicId.startsWith('sci_')) {
-    return getScienceQuest(topicId, g);
+    return getScienceQuest(topicId, g, recentRankMap);
   }
-  return getSocialAppliedQuest(topicId, g);
+  return getSocialAppliedQuest(topicId, g, recentRankMap);
 }
 
 /**
- * Generates a BC Grade 2 or 3 quest with anti-repeat memory & adaptive unit selection.
+ * Generates a BC Grade 2 or 3 quest with persistent LRU anti-repeat memory & adaptive unit selection.
  * @param {string} subject - 'math' | 'word' | 'science' | 'world' | 'adst' | 'artsPhe'
  * @param {number} grade - 2 or 3
  * @param {string|null} topicId - optional specific BC curriculum unit id
  * @param {object|null} topicStats - optional { [topicId]: solvedCount }
+ * @param {string[]|null} seenPrompts - optional persisted LRU array of seen prompt strings
  */
-export function getRandomQuest(subject = 'math', grade = 2, topicId = null, topicStats = null) {
+export function getRandomQuest(subject = 'math', grade = 2, topicId = null, topicStats = null, seenPrompts = null) {
   const g = grade === 3 ? 3 : 2;
-  const resolvedTopic = topicId && TOPIC_MAP.has(topicId)
-    ? TOPIC_MAP.get(topicId)
-    : pickTopicAdaptive(subject, topicStats);
+  const recentRankMap = buildRecentRankMap(seenPrompts);
+  const pinnedTopic = topicId && TOPIC_MAP.has(topicId) ? TOPIC_MAP.get(topicId) : null;
+  const candidateTopics = pinnedTopic ? [pinnedTopic] : getOrderedTopics(subject, topicStats);
 
-  let quest = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const candidate = buildQuestForTopic(resolvedTopic.id, g);
-    if (!RECENT_PROMPTS.includes(candidate.prompt) || attempt === 7) {
-      quest = candidate;
-      break;
+  let bestQuest = null;
+  let bestTopic = candidateTopics[0];
+  let bestRank = Infinity;
+
+  for (let tIdx = 0; tIdx < candidateTopics.length; tIdx++) {
+    const topic = candidateTopics[tIdx];
+    const isProcedural = topic.id.startsWith('math_');
+    const maxAttempts = isProcedural ? 24 : 3;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const candidate = buildQuestForTopic(topic.id, g, recentRankMap);
+      const rank = recentRankMap.has(candidate.prompt) ? recentRankMap.get(candidate.prompt) : -1;
+      if (rank === -1) {
+        bestQuest = candidate;
+        bestTopic = topic;
+        bestRank = -1;
+        break;
+      }
+      if (rank < bestRank) {
+        bestQuest = candidate;
+        bestTopic = topic;
+        bestRank = rank;
+      }
     }
+    if (bestRank === -1) break;
   }
 
-  RECENT_PROMPTS.push(quest.prompt);
+  const existingIdx = RECENT_PROMPTS.indexOf(bestQuest.prompt);
+  if (existingIdx !== -1) RECENT_PROMPTS.splice(existingIdx, 1);
+  RECENT_PROMPTS.push(bestQuest.prompt);
   if (RECENT_PROMPTS.length > MAX_RECENT) RECENT_PROMPTS.shift();
+  lastTopicBySubject.set(subject, bestTopic.id);
 
   return {
-    ...quest,
-    topicId: resolvedTopic.id,
-    topicName: resolvedTopic.name,
-    topicEmoji: resolvedTopic.emoji,
+    ...bestQuest,
+    topicId: bestTopic.id,
+    topicName: bestTopic.name,
+    topicEmoji: bestTopic.emoji,
   };
 }
 

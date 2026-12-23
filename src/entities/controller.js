@@ -1053,11 +1053,17 @@ export function createWorldController(opts = {}) {
 
   function findNearbyInteractable() {
     const list = world?.biomes?.interactables || [];
+    const stC = world?.biomes?.stableInfo?.center;
+    const stR = world?.biomes?.stableInfo?.radius || 5.2;
+    const playerInsideStable = Boolean(
+      stC && Math.hypot(playerPos.x - stC.x, playerPos.z - stC.z) < stR + 0.15
+    );
     let best = null;
     let bestDist = Infinity;
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
       if (!it?.position) continue;
+      if ((it.kind === 'stableFeed' || it.kind === 'stableBrush') && !playerInsideStable) continue;
       const d = Math.hypot(playerPos.x - it.position.x, playerPos.z - it.position.z);
       const reach = it.radius ? it.radius + 1.3 : 4.6;
       if (d <= reach && d < bestDist) {
@@ -1174,7 +1180,7 @@ export function createWorldController(opts = {}) {
     isGrounded = true;
     isGliding = false;
     avatar?.group.position.copy(playerPos);
-    if (unicorn?.group) {
+    if (unicorn?.group && !unicorn.isParkedInStall?.()) {
       const safeU = resolveCollisions(safe.x + 1.55, safe.z - 0.5, 0.58, world?.biomes?.colliders, safe.x, safe.z);
       unicorn.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
     }
@@ -1519,8 +1525,8 @@ export function createWorldController(opts = {}) {
         };
         const preset = STUDIO_PRESETS[studioFocus];
 
-        // Keep Starlight parked gracefully beside Vaani when not riding
-        if (unicorn?.group && !isRiding) {
+        // Keep Starlight parked gracefully beside Vaani when not riding (and not stabled)
+        if (unicorn?.group && !isRiding && !unicorn.isParkedInStall?.()) {
           const sx = isNarrow ? playerPos.x + 1.22 : playerPos.x + 1.34;
           const sz = isNarrow ? playerPos.z - 0.12 : playerPos.z + 0.08;
           unicorn.group.position.x += (sx - unicorn.group.position.x) * Math.min(1, clampedDt * 6);

@@ -733,6 +733,23 @@ function bootstrap() {
     if (tutorialRoot) tutorialRoot.hidden = true;
     miniGameHud?.clear();
     if (meta.requiresMount && !isRiding) {
+      if (unicorn.isParkedInStall?.()) {
+        if (!isNearStableOrCamp()) {
+          const uName = gameState.getState().unicornName || 'Starlight';
+          const stallNum = unicorn.getParkedStall?.()?.num;
+          const where = stallNum ? `Stall #${stallNum} of the Magic Stable` : 'the Magic Stable';
+          playSound('tap');
+          const msg = `🦄 ${uName} is parked in ${where}! Go back to the stable and call ${uName} before playing ${meta.name}!`;
+          hud?.showBubble(msg);
+          hud?.showToast(msg);
+          const door = sceneManager.biomes.stableInfo?.doorway || { x: 6.2, z: -2.6 };
+          controller.setGuideTarget({ x: door.x, z: door.z, label: '🦄 Magic Stable Door' });
+          controller.summonGuide(10.0, { face: true });
+          return;
+        }
+        unicorn.callFromStall?.();
+        touchControls?.setParked?.(false);
+      }
       isRiding = true;
       controller.setRiding(true);
       hud?.setRidingState(true);
@@ -880,9 +897,9 @@ function bootstrap() {
     }
 
     const insideNow = isInsideStable();
-    if (insideNow && it?.kind !== 'stableFeed' && it?.kind !== 'stableBrush') {
+    if (insideNow) {
       const parked = Boolean(unicorn.isParkedInStall?.());
-      const stateKey = `__inside_stable__:${parked ? '1' : '0'}`;
+      const stateKey = `__inside_stable__:${parked ? '1' : '0'}:${it?.kind || ''}`;
       if (lastNearbyId === stateKey) return;
       lastNearbyId = stateKey;
       proximityRoot.textContent = '';
@@ -896,16 +913,59 @@ function bootstrap() {
       parkBtn.textContent = parked ? '🦄 Call Unicorn' : '🦄 Park in Stall';
       parkBtn.addEventListener('click', () => {
         if (unicorn.isParkedInStall?.()) {
-          unicorn.setState('follow');
-          playSound('coin');
-          const uName = gameState.getState().unicornName || 'Starlight';
-          hud?.showBubble(`🦄 ${uName} is coming with you!`);
+          callUnicornFromStable();
         } else {
           parkUnicornInStable();
         }
         lastNearbyId = '';
       });
 
+      if (it?.kind === 'stableFeed' || it?.kind === 'stableBrush') {
+        const careBtn = document.createElement('button');
+        careBtn.type = 'button';
+        careBtn.className = 'proximity-btn';
+        careBtn.textContent = it.kind === 'stableFeed' ? '🍎 Feed Unicorn in Stable!' : '🪮 Brush Unicorn in Stable!';
+        careBtn.addEventListener('click', () => {
+          playSound('tap');
+          activateInteractable(it);
+        });
+        row.append(careBtn, parkBtn);
+      } else {
+        const sleepBtn = document.createElement('button');
+        sleepBtn.type = 'button';
+        sleepBtn.className = 'proximity-btn';
+        sleepBtn.textContent = '😴 Sleep (Stall + Camp)';
+        sleepBtn.addEventListener('click', () => {
+          handleCare('rest');
+        });
+        row.append(parkBtn, sleepBtn);
+      }
+
+      proximityRoot.appendChild(row);
+      proximityRoot.hidden = false;
+      return;
+    }
+
+    const parkedDoor = !insideNow && it?.kind === 'stableRest' && Boolean(unicorn.isParkedInStall?.());
+    const nextId = it ? (it.kind === 'stableRest' ? `${it.id}:${parkedDoor ? '1' : '0'}` : it.id) : null;
+    if (nextId === lastNearbyId) return;
+    lastNearbyId = nextId;
+    proximityRoot.textContent = '';
+    if (!it) {
+      proximityRoot.hidden = true;
+      return;
+    }
+    if (parkedDoor) {
+      const uName = gameState.getState().unicornName || 'Starlight';
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center;';
+      const callBtn = document.createElement('button');
+      callBtn.type = 'button';
+      callBtn.className = 'proximity-btn';
+      callBtn.textContent = `🦄 Call ${uName} Out!`;
+      callBtn.addEventListener('click', () => {
+        callUnicornFromStable();
+      });
       const sleepBtn = document.createElement('button');
       sleepBtn.type = 'button';
       sleepBtn.className = 'proximity-btn';
@@ -913,19 +973,9 @@ function bootstrap() {
       sleepBtn.addEventListener('click', () => {
         handleCare('rest');
       });
-
-      row.append(parkBtn, sleepBtn);
+      row.append(callBtn, sleepBtn);
       proximityRoot.appendChild(row);
       proximityRoot.hidden = false;
-      return;
-    }
-
-    const nextId = it ? it.id : null;
-    if (nextId === lastNearbyId) return;
-    lastNearbyId = nextId;
-    proximityRoot.textContent = '';
-    if (!it) {
-      proximityRoot.hidden = true;
       return;
     }
     let label = '✨ Interact';
@@ -958,15 +1008,42 @@ function bootstrap() {
     proximityRoot.hidden = false;
   }
 
+  function callUnicornFromStable() {
+    const uName = gameState.getState().unicornName || 'Starlight';
+    unicorn.callFromStall?.();
+    touchControls?.setParked?.(false);
+    playSound('coin');
+    const uPos = unicorn.group.position;
+    sceneManager.spawnBurst({ x: uPos.x, y: uPos.y + 1.0, z: uPos.z }, 0xfde047, 14);
+    lastNearbyId = '';
+    hud?.showBubble(`🦄 ${uName} is coming with you!`);
+  }
+
   function toggleRide() {
     if (controller.isSleeping()) controller.wakeFromCampsite(false);
+    const uName = gameState.getState().unicornName || 'Starlight';
+    if (!isRiding && unicorn.isParkedInStall?.()) {
+      if (!isNearStableOrCamp()) {
+        const stallNum = unicorn.getParkedStall?.()?.num;
+        const where = stallNum ? `Stall #${stallNum}` : 'the Magic Stable';
+        playSound('tap');
+        const msg = `🦄 ${uName} is parked in ${where}! Walk back to the Magic Stable to call ${uName}!`;
+        hud?.showBubble(msg);
+        hud?.showToast(msg);
+        const door = sceneManager.biomes.stableInfo?.doorway || { x: 6.2, z: -2.6 };
+        controller.setGuideTarget({ x: door.x, z: door.z, label: '🦄 Magic Stable Door' });
+        controller.summonGuide(10.0, { face: true });
+        return false;
+      }
+      unicorn.callFromStall?.();
+      touchControls?.setParked?.(false);
+    }
     isRiding = !isRiding;
     controller.setRiding(isRiding);
     hud?.setRidingState(isRiding);
     touchControls?.setRiding(isRiding);
     touchControls?.setGlideHint(isRiding && gameState.getBondLevel().level >= 3);
     playSound('hop');
-    const uName = gameState.getState().unicornName || 'Starlight';
     hud?.showBubble(isRiding ? `🦄 Wheee! Riding ${uName}!` : `✨ Safely dismounted beside ${uName}.`);
     if (isRiding) tutorial?.notifyRide();
     return isRiding;
@@ -1007,24 +1084,18 @@ function bootstrap() {
     const stall = findBestStall();
     if (!stall) return;
     unicorn.parkInStall(stall);
+    touchControls?.setParked?.(true);
     playSound('coin');
     sceneManager.spawnBurst({ x: stall.x, y: stall.y + 1.0, z: stall.z }, 0xf472b6, 16);
-    hud?.showBubble(`🦄 Parked ${uName} in Stall #${stall.num}! Feed, Brush, Pet, or Rest right here!`);
+    hud?.showBubble(`🦄 Parked ${uName} in Stall #${stall.num}! ${uName} will stay safely here until you come back and call!`);
   }
 
   function isNearStableOrCamp() {
     const stableC = sceneManager.biomes.stableInfo?.center;
     const campC = sceneManager.biomes.campsiteInfo?.center;
     const pPos = avatar.group.position;
-    const uPos = unicorn.group.position;
-    if (stableC) {
-      if (Math.hypot(pPos.x - stableC.x, pPos.z - stableC.z) <= 7.6) return true;
-      if (Math.hypot(uPos.x - stableC.x, uPos.z - stableC.z) <= 7.6) return true;
-    }
-    if (campC) {
-      if (Math.hypot(pPos.x - campC.x, pPos.z - campC.z) <= 6.5) return true;
-      if (Math.hypot(uPos.x - campC.x, uPos.z - campC.z) <= 6.5) return true;
-    }
+    if (stableC && Math.hypot(pPos.x - stableC.x, pPos.z - stableC.z) <= 7.6) return true;
+    if (campC && Math.hypot(pPos.x - campC.x, pPos.z - campC.z) <= 6.5) return true;
     return false;
   }
 
@@ -1088,14 +1159,32 @@ function bootstrap() {
       return;
     }
 
+    if (unicorn.isParkedInStall?.() && !isNearStableOrCamp()) {
+      const stallNum = unicorn.getParkedStall?.()?.num;
+      const where = stallNum ? `Stall #${stallNum}` : 'the Magic Stable';
+      playSound('tap');
+      const msg = `🦄 ${uName} is parked in ${where}! Visit the Magic Stable to care for or call ${uName}!`;
+      hud.showBubble(msg);
+      hud.showToast(msg);
+      const door = sceneManager.biomes.stableInfo?.doorway || { x: 6.2, z: -2.6 };
+      controller.setGuideTarget({ x: door.x, z: door.z, label: '🦄 Magic Stable Door' });
+      controller.summonGuide(10.0, { face: true });
+      return;
+    }
+
     const wasCareReady = Boolean(gameState.getBondLevel().careReady);
-    const res = gameState.careAction(type, { inStable: false });
+    const res = gameState.careAction(type, { inStable: isInsideStable() });
     if (!res.ok) return;
 
     if (type === 'feed') {
       const yaw = avatar.group.rotation.y;
-      const dropX = avatar.group.position.x + Math.sin(yaw) * 1.35;
-      const dropZ = avatar.group.position.z + Math.cos(yaw) * 1.35;
+      let dropX = avatar.group.position.x + Math.sin(yaw) * 1.35;
+      let dropZ = avatar.group.position.z + Math.cos(yaw) * 1.35;
+      if (unicorn.isParkedInStall?.()) {
+        const uYaw = unicorn.group.rotation.y;
+        dropX = unicorn.group.position.x + Math.sin(uYaw) * 1.1;
+        dropZ = unicorn.group.position.z + Math.cos(uYaw) * 1.1;
+      }
       if (activeApple) {
         sceneManager.biomes.removeApple(activeApple.id);
         activeApple = null;
@@ -1156,9 +1245,14 @@ function bootstrap() {
       },
       onWakeFromCampsite() {
         const uName = gameState.getState().unicornName || 'Starlight';
-        unicorn.setState('follow');
         playSound('coin');
-        hud?.showBubble(`☀️ Good morning! You and ${uName} are rested and ready!`);
+        if (unicorn.isStrictlyParked?.()) {
+          hud?.showBubble(`☀️ Good morning! ${uName} is still waiting in the stable — come call when ready!`);
+        } else {
+          unicorn.callFromStall?.();
+          touchControls?.setParked?.(false);
+          hud?.showBubble(`☀️ Good morning! You and ${uName} are rested and ready!`);
+        }
       },
       onOpenShrine(biomeId, subject) {
         if (subject === 'next') {
@@ -1263,6 +1357,8 @@ function bootstrap() {
       manualGuideIndex = -1;
       currentGuideGoal = null;
       isRiding = false;
+      unicorn.callFromStall?.();
+      touchControls?.setParked?.(false);
       controller.setRiding(false);
       hud?.setRidingState(false);
       touchControls?.setRiding(false);
@@ -1419,7 +1515,7 @@ function bootstrap() {
     },
     onFocusChange(focusKey) {
       controller.setStudioFocus(focusKey);
-      if (String(focusKey).startsWith('unicorn')) {
+      if (String(focusKey).startsWith('unicorn') && !unicorn.isParkedInStall?.()) {
         unicorn.setState('follow');
       }
     },

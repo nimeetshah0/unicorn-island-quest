@@ -16,6 +16,7 @@ import {
   isItemUnlocked,
   hasClearedShrine,
   markShrineCleared,
+  recordSeenPrompt,
 } from '../state/gameState.js';
 import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
 
@@ -193,7 +194,14 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       playSound('tap');
       missionStepIdx += 1;
       const state = getState();
-      currentQuest = getRandomQuest(missionSubjects[missionStepIdx], state.gradeMode, null, state.topicStats);
+      currentQuest = getRandomQuest(
+        missionSubjects[missionStepIdx],
+        state.gradeMode,
+        null,
+        state.topicStats,
+        state.seenPrompts
+      );
+      recordSeenPrompt(currentQuest.prompt);
       stepFeedback = null;
       hintShown = false;
       retryMsg = '';
@@ -346,8 +354,10 @@ export function initQuestModal(dialogEl, callbacks = {}) {
           context.subject || rewardInfo.subject || 'math',
           state.gradeMode,
           context.topicId || null,
-          state.topicStats
+          state.topicStats,
+          state.seenPrompts
         );
+        recordSeenPrompt(currentQuest.prompt);
         hintShown = false;
         retryMsg = '';
         rewardInfo = null;
@@ -594,13 +604,27 @@ export function initQuestModal(dialogEl, callbacks = {}) {
         : ['math', 'word'];
       missionTopicIds = [];
       missionStepIdx = 0;
-      currentQuest = getRandomQuest(missionSubjects[0], state.gradeMode, null, state.topicStats);
+      currentQuest = getRandomQuest(
+        missionSubjects[0],
+        state.gradeMode,
+        null,
+        state.topicStats,
+        state.seenPrompts
+      );
+      recordSeenPrompt(currentQuest.prompt);
     } else {
       missionSubjects = [];
       missionTopicIds = [];
       missionStepIdx = 0;
       const subject = context.subject || context.unlockItem?.questSubject || 'math';
-      currentQuest = getRandomQuest(subject, state.gradeMode, context.topicId || null, state.topicStats);
+      currentQuest = getRandomQuest(
+        subject,
+        state.gradeMode,
+        context.topicId || null,
+        state.topicStats,
+        state.seenPrompts
+      );
+      recordSeenPrompt(currentQuest.prompt);
     }
 
     render();
