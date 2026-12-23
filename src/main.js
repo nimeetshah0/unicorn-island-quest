@@ -827,9 +827,8 @@ function bootstrap() {
     if (!it) return;
     if (it.kind === 'minigame') {
       startMiniGame(it.gameId);
-    } else if (it.kind === 'stableRest') {
-      playSound('rest');
-      handleCare('rest', { inStable: true });
+    } else if (it.kind === 'stableRest' || it.kind === 'campsiteRest') {
+      handleCare('rest');
     } else if (it.kind === 'bondMission') {
       startBondMission();
     } else if (it.kind === 'customizer') {
@@ -857,6 +856,22 @@ function bootstrap() {
 
   function renderProximityPrompt(it) {
     if (!proximityRoot) return;
+    if (controller.isSleeping()) {
+      if (lastNearbyId === '__wake__') return;
+      lastNearbyId = '__wake__';
+      proximityRoot.textContent = '';
+      const wakeBtn = document.createElement('button');
+      wakeBtn.type = 'button';
+      wakeBtn.className = 'proximity-btn';
+      wakeBtn.textContent = '☀️ Wake Up!';
+      wakeBtn.addEventListener('click', () => {
+        playSound('coin');
+        controller.wakeFromCampsite(false);
+      });
+      proximityRoot.appendChild(wakeBtn);
+      proximityRoot.hidden = false;
+      return;
+    }
     const nextId = it ? it.id : null;
     if (nextId === lastNearbyId) return;
     lastNearbyId = nextId;
@@ -867,7 +882,8 @@ function bootstrap() {
     }
     let label = '✨ Interact';
     if (it.kind === 'minigame') label = `🎮 Play ${it.name}! (+Gems)`;
-    else if (it.kind === 'stableRest') label = '😴 Rest in Cozy Stable! (+Energy)';
+    else if (it.kind === 'stableRest') label = '😴 Walk Unicorn into Stable & Sleep!';
+    else if (it.kind === 'campsiteRest') label = '⛺ Sleep at Rider Campsite!';
     else if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
     else if (it.kind === 'customizer') label = '🎨 Open Style Mirror!';
     else if (it.kind === 'shrine') {
@@ -893,6 +909,7 @@ function bootstrap() {
   }
 
   function toggleRide() {
+    if (controller.isSleeping()) controller.wakeFromCampsite(false);
     isRiding = !isRiding;
     controller.setRiding(isRiding);
     hud?.setRidingState(isRiding);
@@ -906,16 +923,93 @@ function bootstrap() {
   }
 
   // 3. Pet / Care helper
-  function handleCare(type, opts = {}) {
-    const nearStable =
-      Math.hypot(avatar.group.position.x - 6.2, avatar.group.position.z - -4.6) <= 4.2;
-    const inStable = Boolean(opts.inStable || (type === 'rest' && nearStable));
-    const wasCareReady = Boolean(gameState.getBondLevel().careReady);
-    const res = gameState.careAction(type, { inStable });
-    if (!res.ok) return;
+  function isNearStableOrCamp() {
+    const stableC = sceneManager.biomes.stableInfo?.center;
+    const campC = sceneManager.biomes.campsiteInfo?.center;
+    const pPos = avatar.group.position;
+    const uPos = unicorn.group.position;
+    if (stableC) {
+      if (Math.hypot(pPos.x - stableC.x, pPos.z - stableC.z) <= 8.0) return true;
+      if (Math.hypot(uPos.x - stableC.x, uPos.z - stableC.z) <= 8.0) return true;
+    }
+    if (campC) {
+      if (Math.hypot(pPos.x - campC.x, pPos.z - campC.z) <= 6.5) return true;
+      if (Math.hypot(uPos.x - campC.x, uPos.z - campC.z) <= 6.5) return true;
+    }
+    return false;
+  }
 
+  function handleCare(type) {
     const uName = gameState.getState().unicornName || 'Starlight';
     const pos = unicorn.group.position;
+
+    // Unicorns cannot sleep on the ground — riders must walk them to the 5-Stall Stable!
+    if (type === 'rest') {
+      if (!isNearStableOrCamp()) {
+        playSound('tap');
+        const msg = `⛺ ${uName} can’t sleep on the ground! Walk ${uName} to the 5-Stall Stable — Pip will guide you!`;
+        hud.showBubble(msg);
+        hud.showToast(msg);
+        controller.setGuideTarget({ x: 7.2, z: -3.2, label: '😴 5-Stall Stable' });
+        controller.summonGuide(12.0, { face: true });
+        return;
+      }
+
+      const wasCareReady = Boolean(gameState.getBondLevel().careReady);
+      const res = gameState.careAction('rest', { inStable: true });
+      if (!res.ok) return;
+
+      if (isRiding) {
+        isRiding = false;
+        controller.setRiding(false);
+        hud?.setRidingState(false);
+        touchControls?.setRiding(false);
+        touchControls?.setGlideHint(false);
+      }
+
+      const stalls = sceneManager.biomes.stableInfo?.stalls || [];
+      let bestStall = stalls[0] || null;
+      let bestDist = Infinity;
+      for (const st of stalls) {
+        const d = Math.hypot(pos.x - st.x, pos.z - st.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestStall = st;
+        }
+      }
+      if (bestStall) {
+        unicorn.sendToStableStall(bestStall);
+        sceneManager.spawnBurst({ x: bestStall.x, y: bestStall.y + 0.9, z: bestStall.z }, 0xfde047, 16);
+      } else {
+        unicorn.setState('rest');
+      }
+
+      const sleepSpot = sceneManager.biomes.campsiteInfo?.sleepSpots?.[0];
+      if (sleepSpot) {
+        controller.startCampsiteSleep(sleepSpot);
+        sceneManager.spawnBurst({ x: sleepSpot.x, y: sleepSpot.y + 0.8, z: sleepSpot.z }, 0x7dd3fc, 14);
+      }
+
+      playSound('rest');
+      hud.showBubble(
+        bestStall
+          ? `😴 ${uName} is cozy in Stall #${bestStall.num}, and you’re sleeping at the Campsite next door! Move anytime to wake up!`
+          : `😴 Sweet dreams at the 5-Stall Stable & Campsite!`
+      );
+
+      if (!wasCareReady && res.careReady && gameState.getBondLevel().nextLevel) {
+        hud.showToast('✨ All 4 care needs complete! Tap ⬆️ Bond Up! for your BC Bond Mission!');
+      }
+      tutorial?.notifyCare();
+      hud.render();
+      tutorial?.refreshHighlights();
+      updateGuideTarget();
+      return;
+    }
+
+    const wasCareReady = Boolean(gameState.getBondLevel().careReady);
+    const res = gameState.careAction(type, { inStable: false });
+    if (!res.ok) return;
 
     if (type === 'feed') {
       const yaw = avatar.group.rotation.y;
@@ -940,26 +1034,6 @@ function bootstrap() {
       avatar.setAnimationState('pet');
       sceneManager.spawnBurst({ x: pos.x, y: pos.y + 1.25, z: pos.z }, 0xf472b6, 16);
       hud.showBubble(`💖 ${uName} nuzzles you happily!`);
-    } else if (type === 'rest') {
-      if (isRiding) {
-        isRiding = false;
-        controller.setRiding(false);
-        hud?.setRidingState(false);
-        touchControls?.setRiding(false);
-        touchControls?.setGlideHint(false);
-      }
-      unicorn.setState('rest');
-      avatar.setAnimationState('pet');
-      sceneManager.spawnBurst(
-        { x: pos.x, y: pos.y + 0.9, z: pos.z },
-        inStable ? 0xfde047 : 0x7dd3fc,
-        16
-      );
-      hud.showBubble(
-        inStable
-          ? `😴 Cozy nap in the Unicorn Stable! ${uName} feels super rested!`
-          : `😴 Sweet dreams! ${uName} curls up for a cozy rest!`
-      );
     }
 
     if (!wasCareReady && res.careReady && gameState.getBondLevel().nextLevel) {
@@ -986,8 +1060,16 @@ function bootstrap() {
         handleCare('pet');
       },
       onStableRest() {
-        playSound('rest');
-        handleCare('rest', { inStable: true });
+        handleCare('rest');
+      },
+      onCampsiteRest() {
+        handleCare('rest');
+      },
+      onWakeFromCampsite() {
+        const uName = gameState.getState().unicornName || 'Starlight';
+        unicorn.setState('follow');
+        playSound('coin');
+        hud?.showBubble(`☀️ Good morning! You and ${uName} are rested and ready!`);
       },
       onOpenShrine(biomeId, subject) {
         if (subject === 'next') {

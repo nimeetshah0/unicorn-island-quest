@@ -147,6 +147,7 @@ export function createWorldController(opts = {}) {
   let cutsceneSnap = false;
   let inputEnabled = true;
   let movementLocked = false;
+  let sleepingAtCamp = false;
 
   // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
   let stickX = 0;
@@ -607,6 +608,9 @@ export function createWorldController(opts = {}) {
       if (ud.type === 'stableRest' || ud.kind === 'stableRest') {
         return { kind: 'stableRest', biomeId: ud.biomeId };
       }
+      if (ud.type === 'campsiteRest' || ud.kind === 'campsiteRest') {
+        return { kind: 'campsiteRest', biomeId: ud.biomeId };
+      }
       if (ud.type === 'customizer' || ud.kind === 'customizer' || ud.type === 'cabin' || ud.kind === 'cabin' || ud.type === 'stable' || ud.kind === 'stable') {
         return { kind: 'customizer' };
       }
@@ -660,6 +664,10 @@ export function createWorldController(opts = {}) {
         }
         if (meta.kind === 'stableRest') {
           callbacks.onStableRest?.();
+          return;
+        }
+        if (meta.kind === 'campsiteRest') {
+          callbacks.onCampsiteRest?.();
           return;
         }
         if (meta.kind === 'customizer') {
@@ -832,8 +840,35 @@ export function createWorldController(opts = {}) {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
+  function startCampsiteSleep(spot) {
+    if (!spot) return;
+    const gy = getTerrainHeight(spot.x, spot.z);
+    playerPos.set(spot.x, gy, spot.z);
+    visualY = gy;
+    playerYaw = spot.yaw ?? 0;
+    velX = 0;
+    velZ = 0;
+    turnBank = 0;
+    slopePitch = 0;
+    velocityY = 0;
+    isGrounded = true;
+    sleepingAtCamp = true;
+    avatar?.group.position.copy(playerPos);
+    avatar?.group.rotation.set(0, playerYaw, 0);
+    avatar?.setAnimationState('sleep');
+  }
+
+  function wakeFromCampsite(silent = false) {
+    if (!sleepingAtCamp) return false;
+    sleepingAtCamp = false;
+    avatar?.setAnimationState('idle');
+    if (!silent) callbacks.onWakeFromCampsite?.();
+    return true;
+  }
+
   function triggerJump() {
     if (!inputEnabled || studioMode || movementLocked) return;
+    if (sleepingAtCamp) wakeFromCampsite(false);
     if (!isGrounded && coyoteTimer <= 0) {
       // At Bond Lv 3+, riding triggers graceful Wing Glide Jump!
       if (isRiding && getBondLevelNum() >= 3 && !isGliding) {
@@ -1185,6 +1220,7 @@ export function createWorldController(opts = {}) {
 
       const rawMag = Math.hypot(inputR, inputF);
       if (rawMag > 0.08) {
+        if (sleepingAtCamp) wakeFromCampsite(false);
         moveMag = Math.min(1, rawMag);
         inputF /= rawMag;
         inputR /= rawMag;
@@ -1228,7 +1264,10 @@ export function createWorldController(opts = {}) {
       velZ = 0;
     }
 
-    if (movementLocked) {
+    if (sleepingAtCamp) {
+      avatar?.setAnimationState('sleep');
+    }
+    if (movementLocked || sleepingAtCamp) {
       velX = 0;
       velZ = 0;
       turnBank = 0;
@@ -1827,6 +1866,9 @@ export function createWorldController(opts = {}) {
     getPlayerPos,
     setInputEnabled,
     setMovementLocked,
+    startCampsiteSleep,
+    wakeFromCampsite,
+    isSleeping: () => sleepingAtCamp,
     dispose,
   };
 }

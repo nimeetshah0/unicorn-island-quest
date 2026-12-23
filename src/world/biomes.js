@@ -1344,77 +1344,146 @@ function buildCedarCabin(woodMat, stoneMat) {
 }
 
 /**
- * Helper: Build open-air Unicorn Stable with hay bales, trough, and apple barrel.
+ * Helper: Build expanded 5-Stall Unicorn Stable right where the older stable stood.
+ * Includes 5 numbered stalls with cedar dividers, straw bedding, hay bales,
+ * warm hanging lanterns, shared animated water trough, and apple barrel.
  */
 function buildUnicornStable(woodMat) {
   const stable = new THREE.Group();
   stable.name = 'UnicornStable';
-  const sx = 6.2;
-  const sz = -4.6;
+  const sx = 7.6;
+  const sz = -6.2;
+  const rotY = -0.35;
   const sy = getTerrainHeight(sx, sz);
   stable.position.set(sx, sy, sz);
-  stable.rotation.y = -0.45;
+  stable.rotation.y = rotY;
 
-  // Floor pad
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 3.8), woodMat);
+  const stallCount = 5;
+  const stallWidth = 2.08;
+  const floorW = stallCount * stallWidth + 0.8; // 11.2m
+  const floorD = 4.6;
+
+  // Raised timber floor pad
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(floorW, 0.16, floorD), woodMat);
   floor.position.y = 0.08;
   floor.receiveShadow = true;
   stable.add(floor);
 
-  // Corner timber posts
-  for (const px of [-2.4, 2.4]) {
-    for (const pz of [-1.7, 1.7]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.8, 0.22), woodMat);
-      post.position.set(px, 1.4, pz);
+  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x4a2a18, roughness: 0.88 });
+  const hayTex = createHayTexture();
+  const hayMat = new THREE.MeshStandardMaterial({ map: hayTex, roughness: 0.92 });
+  const strawBedMat = new THREE.MeshStandardMaterial({ color: 0xe6be5c, map: hayTex, roughness: 0.95 });
+  const lanternGlassMat = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+
+  // 6 front & 6 back timber posts framing the 5 stalls
+  const postXs = [-5.2, -3.12, -1.04, 1.04, 3.12, 5.2];
+  for (const px of postXs) {
+    for (const pz of [-1.9, 1.9]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.95, 0.22), darkTrimMat);
+      post.position.set(px, 1.475, pz);
       post.castShadow = true;
       stable.add(post);
     }
   }
 
-  // Back & side half-rails
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.3, 0.18), woodMat);
-  backWall.position.set(0, 0.72, -1.7);
+  // Front lintel header beam across all 5 stalls
+  const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(floorW - 0.3, 0.26, 0.26), darkTrimMat);
+  headerBeam.position.set(0, 2.86, 1.9);
+  headerBeam.castShadow = true;
+  stable.add(headerBeam);
+
+  // Full cedar back wall + left & right end walls
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(10.6, 1.85, 0.18), woodMat);
+  backWall.position.set(0, 1.0, -1.9);
   backWall.castShadow = true;
+  backWall.receiveShadow = true;
   stable.add(backWall);
 
-  // Slanted snow-topped shelter roof
+  for (const sideX of [-5.2, 5.2]) {
+    const endWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.55, 3.8), woodMat);
+    endWall.position.set(sideX, 0.85, 0);
+    endWall.castShadow = true;
+    endWall.receiveShadow = true;
+    stable.add(endWall);
+  }
+
+  // 4 interior cedar partition walls separating stalls 1–5
+  for (const divX of [-3.12, -1.04, 1.04, 3.12]) {
+    const divider = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 3.2), woodMat);
+    divider.position.set(divX, 0.72, -0.25);
+    divider.castShadow = true;
+    divider.receiveShadow = true;
+    stable.add(divider);
+  }
+
+  // Inside each of the 5 stalls: straw bedding pad, corner hay bale, numbered plaque (1–5)
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const stalls = [];
+  for (let i = 0; i < stallCount; i++) {
+    const localX = (i - 2) * stallWidth; // -4.16, -2.08, 0, 2.08, 4.16
+
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 2.2), strawBedMat);
+    bed.position.set(localX, 0.205, -0.15);
+    bed.receiveShadow = true;
+    stable.add(bed);
+
+    const bale = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.56), hayMat);
+    bale.position.set(localX + (i % 2 === 0 ? -0.44 : 0.44), 0.37, -1.35);
+    bale.rotation.y = (i % 2 === 0 ? 0.14 : -0.14);
+    bale.castShadow = true;
+    stable.add(bale);
+
+    const plaqueTex = createNumberTexture(String(i + 1));
+    const plaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.56),
+      new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.DoubleSide })
+    );
+    plaque.position.set(localX, 2.86, 2.05);
+    stable.add(plaque);
+
+    const wx = sx + localX * cosR + -0.15 * sinR;
+    const wz = sz - localX * sinR + -0.15 * cosR;
+    stalls.push({
+      index: i,
+      num: i + 1,
+      x: wx,
+      y: getTerrainHeight(wx, wz),
+      z: wz,
+      yaw: rotY,
+    });
+  }
+
+  // 3 warm hanging amber lanterns along front eaves
+  for (const lx of [-3.12, 0, 3.12]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lanternGlassMat);
+    lamp.position.set(lx, 2.58, 2.02);
+    stable.add(lamp);
+  }
+
+  // Wide slanted barn roof with matching winter snow cap
   const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(5.8, 0.2, 4.4),
+    new THREE.BoxGeometry(11.8, 0.22, 5.0),
     new THREE.MeshStandardMaterial({ color: 0x5c341e, roughness: 0.85 })
   );
-  roof.position.y = 2.92;
-  roof.rotation.x = 0.18;
+  roof.position.y = 3.05;
+  roof.rotation.x = 0.16;
   roof.castShadow = true;
   stable.add(roof);
 
   const roofSnow = new THREE.Mesh(
-    new THREE.BoxGeometry(5.9, 0.2, 4.45),
+    new THREE.BoxGeometry(11.9, 0.2, 5.05),
     new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.75 })
   );
-  roofSnow.position.y = 3.08;
-  roofSnow.rotation.x = 0.18;
+  roofSnow.position.y = 3.21;
+  roofSnow.rotation.x = 0.16;
   roofSnow.receiveShadow = true;
   roofSnow.userData.isWinterSnow = true;
   stable.add(roofSnow);
 
-  // Golden woven hay bales with baling twine
-  const hayTex = createHayTexture();
-  const hayMat = new THREE.MeshStandardMaterial({ map: hayTex, roughness: 0.92 });
-  const hay1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.72), hayMat);
-  hay1.position.set(-1.55, 0.44, -0.95);
-  hay1.rotation.y = 0.12;
-  hay1.castShadow = true;
-  stable.add(hay1);
-
-  const hay2 = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.52, 0.68), hayMat);
-  hay2.position.set(-1.45, 0.96, -1.0);
-  hay2.rotation.y = -0.18;
-  hay2.castShadow = true;
-  stable.add(hay2);
-
-  // Water trough with clear animated ripple shader
+  // Water trough & apple barrel neatly tucked on front apron (keeping all 5 stalls open!)
   const trough = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.46, 0.62), woodMat);
-  trough.position.set(1.25, 0.36, -1.05);
+  trough.position.set(-4.2, 0.23, 2.65);
   trough.castShadow = true;
   stable.add(trough);
 
@@ -1425,20 +1494,13 @@ function buildUnicornStable(woodMat) {
     causticStrength: 0.35,
     rippleScale: 4.5,
   });
-  const troughWater = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.32, 0.46),
-    troughWaterMat
-  );
+  const troughWater = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.46), troughWaterMat);
   troughWater.rotation.x = -Math.PI / 2;
-  troughWater.position.set(1.25, 0.60, -1.05);
+  troughWater.position.set(-4.2, 0.47, 2.65);
   stable.add(troughWater);
 
-  // Apple barrel overflowing with red apples
-  const barrel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.40, 0.85, 12),
-    woodMat
-  );
-  barrel.position.set(2.05, 0.5, 1.05);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.4, 0.85, 12), woodMat);
+  barrel.position.set(4.6, 0.425, 2.55);
   barrel.castShadow = true;
   stable.add(barrel);
 
@@ -1447,15 +1509,185 @@ function buildUnicornStable(woodMat) {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const apple = new THREE.Mesh(appleGeo, appleMat);
-    apple.position.set(2.05 + Math.cos(a) * 0.2, 0.95 + (i % 2) * 0.06, 1.05 + Math.sin(a) * 0.2);
+    apple.position.set(4.6 + Math.cos(a) * 0.2, 0.88 + (i % 2) * 0.06, 2.55 + Math.sin(a) * 0.2);
     stable.add(apple);
   }
 
-  const stableSign = createFloatingSignSprite('😴 Cozy Stable', '#0284c7');
-  stableSign.position.set(0, 3.65, 0.3);
+  const stableSign = createFloatingSignSprite('😴 5-Stall Stable', '#0284c7');
+  stableSign.position.set(0, 3.95, 0.4);
   stable.add(stableSign);
 
-  return { group: stable, waterMat: troughWaterMat };
+  return {
+    group: stable,
+    waterMat: troughWaterMat,
+    center: new THREE.Vector3(sx, sy, sz),
+    rotY,
+    stalls,
+  };
+}
+
+/**
+ * Helper: Build cozy Rider Campsite right next to the 5-Stall Stable
+ * with 2 A-frame tents, 2 plush sleeping bags, stone campfire ring & benches.
+ */
+function buildRiderCampsite(woodMat, boulderRockMat) {
+  const camp = new THREE.Group();
+  camp.name = 'RiderCampsite';
+  const cx = 14.4;
+  const cz = -7.8;
+  const rotY = -0.85;
+  const cy = getTerrainHeight(cx, cz);
+  camp.position.set(cx, cy, cz);
+  camp.rotation.y = rotY;
+
+  function makeTent(tx, tz, tintHex) {
+    const tg = new THREE.Group();
+    tg.position.set(tx, 0, tz);
+    const body = new THREE.Mesh(
+      new THREE.ConeGeometry(1.45, 1.95, 4),
+      new THREE.MeshStandardMaterial({ color: tintHex, roughness: 0.78 })
+    );
+    body.scale.set(1.05, 1.0, 1.35);
+    body.rotation.y = Math.PI / 4;
+    body.position.y = 0.96;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    tg.add(body);
+
+    const door = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.92, 1.08),
+      new THREE.MeshBasicMaterial({ color: 0x1e1b4b, side: THREE.DoubleSide })
+    );
+    door.position.set(0, 0.56, 0.95);
+    tg.add(door);
+
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(0.95, 0.78, 4),
+      new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.72 })
+    );
+    cap.scale.set(1.05, 1.0, 1.35);
+    cap.rotation.y = Math.PI / 4;
+    cap.position.y = 1.66;
+    cap.userData.isWinterSnow = true;
+    tg.add(cap);
+    return tg;
+  }
+
+  camp.add(makeTent(-1.6, -1.4, 0x0d9488));
+  camp.add(makeTent(1.7, -1.3, 0xdb2777));
+
+  // 2 plush Rider Sleeping Bags with fluffy pillows right beside the campfire
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 });
+  const bagDefs = [
+    { x: -0.95, z: 0.45, color: 0xec4899 },
+    { x: 1.05, z: 0.55, color: 0x38bdf8 },
+  ];
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const sleepSpots = [];
+  bagDefs.forEach((bd) => {
+    const bg = new THREE.Group();
+    bg.position.set(bd.x, 0.06, bd.z);
+    const mat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.12, 1.82),
+      new THREE.MeshStandardMaterial({ color: bd.color, roughness: 0.86 })
+    );
+    mat.receiveShadow = true;
+    mat.castShadow = true;
+    bg.add(mat);
+
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.42), pillowMat);
+    pillow.position.set(0, 0.1, -0.68);
+    pillow.castShadow = true;
+    bg.add(pillow);
+    camp.add(bg);
+
+    const wx = cx + bd.x * cosR + bd.z * sinR;
+    const wz = cz - bd.x * sinR + bd.z * cosR;
+    sleepSpots.push({
+      x: wx,
+      y: getTerrainHeight(wx, wz),
+      z: wz,
+      yaw: rotY,
+    });
+  });
+
+  // Crackling Campfire Stone Ring
+  const fireGroup = new THREE.Group();
+  fireGroup.position.set(0.05, 0, 1.55);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), boulderRockMat);
+    st.position.set(Math.cos(a) * 0.65, 0.12, Math.sin(a) * 0.65);
+    st.scale.set(1.15, 0.72, 1.0);
+    st.castShadow = true;
+    fireGroup.add(st);
+  }
+  const ember = new THREE.Mesh(
+    new THREE.CircleGeometry(0.52, 12),
+    new THREE.MeshBasicMaterial({ color: 0x7c2d12 })
+  );
+  ember.rotation.x = -Math.PI / 2;
+  ember.position.y = 0.04;
+  fireGroup.add(ember);
+
+  for (const ang of [0.3, -0.8, 1.3]) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.78, 7), woodMat);
+    log.rotation.z = Math.PI / 2;
+    log.rotation.y = ang;
+    log.position.y = 0.14;
+    fireGroup.add(log);
+  }
+
+  const flames = [];
+  const flameSpecs = [
+    { x: 0, z: 0, r: 0.24, h: 0.72, color: 0xf97316, phase: 0.0 },
+    { x: -0.14, z: 0.08, r: 0.16, h: 0.52, color: 0xfacc15, phase: 2.1 },
+    { x: 0.14, z: -0.06, r: 0.15, h: 0.48, color: 0xfde047, phase: 4.0 },
+  ];
+  flameSpecs.forEach((fs) => {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(fs.r, fs.h, 7),
+      new THREE.MeshBasicMaterial({ color: fs.color, transparent: true, opacity: 0.92 })
+    );
+    cone.position.set(fs.x, 0.18 + fs.h * 0.45, fs.z);
+    fireGroup.add(cone);
+    flames.push({ mesh: cone, baseY: cone.position.y, phase: fs.phase });
+  });
+  camp.add(fireGroup);
+
+  // 2 cozy cedar log benches framing the campfire
+  for (const bx of [-1.45, 1.55]) {
+    const bench = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.45, 8), woodMat);
+    bench.rotation.z = Math.PI / 2;
+    bench.rotation.y = bx < 0 ? 0.55 : -0.55;
+    bench.position.set(bx, 0.22, 2.05);
+    bench.castShadow = true;
+    camp.add(bench);
+  }
+
+  // Camp lantern post
+  const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.1, 7), woodMat);
+  lPost.position.set(-2.2, 1.05, 1.15);
+  camp.add(lPost);
+  const lGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe49e })
+  );
+  lGlow.position.set(-2.2, 2.18, 1.15);
+  camp.add(lGlow);
+
+  const campSign = createFloatingSignSprite('⛺ Rider Campsite', '#d97706');
+  campSign.position.set(0, 3.25, -0.4);
+  camp.add(campSign);
+
+  return {
+    group: camp,
+    center: new THREE.Vector3(cx, cy, cz),
+    rotY,
+    sleepSpots,
+    flames,
+  };
 }
 
 /**
@@ -1624,20 +1856,19 @@ export function createBiomes(scene) {
     id: 'stable-rest',
     kind: 'stableRest',
     biomeId: 'sanctuary',
-    name: 'Cozy Unicorn Stable',
-    position: new THREE.Vector3(5.3, getTerrainHeight(5.3, -2.9), -2.9),
-    radius: 3.4,
+    name: '5-Stall Unicorn Stable',
+    position: new THREE.Vector3(7.0, getTerrainHeight(7.0, -3.5), -3.5),
+    radius: 6.4,
   });
-  // Stable back wall, hay bales, water trough, apple barrel & 4 corner posts
-  addLocalBox(6.2, -4.6, -0.45, 0, -1.7, 2.45, 0.24);
-  addLocalBox(6.2, -4.6, -0.45, -1.5, -0.98, 0.72, 0.48);
-  addLocalBox(6.2, -4.6, -0.45, 1.25, -1.05, 0.82, 0.38);
-  addLocalCircle(6.2, -4.6, -0.45, 2.05, 1.05, 0.52);
-  for (const px of [-2.4, 2.4]) {
-    for (const pz of [-1.7, 1.7]) {
-      addLocalCircle(6.2, -4.6, -0.45, px, pz, 0.22);
-    }
+  // Walkable 5-Stall Stable colliders (back wall, end walls, thin stall dividers, apron props)
+  addLocalBox(stable.center.x, stable.center.z, stable.rotY, 0, -1.9, 5.3, 0.22);
+  addLocalBox(stable.center.x, stable.center.z, stable.rotY, -5.2, 0, 0.22, 1.95);
+  addLocalBox(stable.center.x, stable.center.z, stable.rotY, 5.2, 0, 0.22, 1.95);
+  for (const divX of [-3.12, -1.04, 1.04, 3.12]) {
+    addLocalBox(stable.center.x, stable.center.z, stable.rotY, divX, -0.35, 0.12, 1.45);
   }
+  addLocalBox(stable.center.x, stable.center.z, stable.rotY, -4.2, 2.65, 0.82, 0.38);
+  addLocalCircle(stable.center.x, stable.center.z, stable.rotY, 4.6, 2.55, 0.52);
 
   const fountain = buildCrystalFountain(stoneMat);
   const bondSign = createFloatingSignSprite('🌈 Bond Mission', '#9333ea');
@@ -1659,7 +1890,7 @@ export function createBiomes(scene) {
   });
   addCircleCollider(0, -2.2, 2.38);
 
-  // Shared granite boulder materials (used by Sanctuary Pond & island boulders)
+  // Shared granite boulder materials (used by Campsite, Sanctuary Pond & island boulders)
   const graniteTex = createGraniteTexture();
   const boulderRockMat = new THREE.MeshStandardMaterial({
     map: graniteTex.map,
@@ -1669,6 +1900,26 @@ export function createBiomes(scene) {
     metalness: 0.04,
     flatShading: false,
   });
+
+  // Adjacent Rider Campsite right next to Stall 5
+  const campsite = buildRiderCampsite(woodMat, boulderRockMat);
+  campsite.group.traverse((c) => {
+    c.userData.kind = 'campsiteRest';
+    c.userData.biomeId = 'sanctuary';
+  });
+  group.add(campsite.group);
+  interactableMeshes.push(campsite.group);
+  interactables.push({
+    id: 'campsite-rest',
+    kind: 'campsiteRest',
+    biomeId: 'sanctuary',
+    name: 'Rider Campsite',
+    position: campsite.center.clone(),
+    radius: 4.6,
+  });
+  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, -1.6, -1.4, 1.3);
+  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, 1.7, -1.3, 1.3);
+  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, 0.05, 1.55, 0.72);
   const boulderSnowMat = new THREE.MeshStandardMaterial({
     color: 0xf0f6fc,
     roughness: 0.64,
@@ -2251,6 +2502,9 @@ export function createBiomes(scene) {
     // Blossom Rush Flower Garden
     { x: 18, z: 19, r: 11.2 },
     { x: 12, z: 16, r: 4.5 },
+    // 5-Stall Unicorn Stable & Adjacent Rider Campsite
+    { x: 7.6, z: -6.2, r: 7.6 },
+    { x: 14.4, z: -7.8, r: 5.2 },
   ];
 
   function isInsideMiniGameZone(x, z, pad = 0) {
@@ -2564,8 +2818,8 @@ export function createBiomes(scene) {
   // Sanctuary village flowering bushes (clearly visible on spawn, framing cabin/pond/stable/mirror)
   [
     [-8.0, -1.8, 1.08], [-7.4, 2.2, 0.96], [-8.2, 6.2, 1.05],
-    [-1.4, -7.8, 1.0], [1.6, -7.6, 0.92], [5.8, -6.2, 1.08],
-    [8.2, -3.4, 0.95], [8.6, 0.8, 1.02], [7.8, 4.6, 0.94],
+    [-1.4, -7.8, 1.0], [1.6, -7.6, 0.92], [1.8, -4.6, 1.02],
+    [11.8, -1.4, 0.95], [8.6, 0.8, 1.02], [7.8, 4.6, 0.94],
     [5.6, 7.6, 1.06], [-2.2, 8.2, 0.98], [-5.2, 8.0, 0.92],
     [2.6, 6.6, 0.88], [-6.8, -6.4, 1.04],
   ].forEach(([bx, bz, bs], idx) => tryAddBush(bx, bz, bs, idx * 1.17 + 0.3, true));
@@ -3071,6 +3325,13 @@ export function createBiomes(scene) {
       c.mesh.rotation.y = elapsed * 1.7 + idx * 0.5;
       c.mesh.position.y = c.basePos.y + Math.sin(elapsed * 2.4 + idx) * 0.22;
     });
+
+    // Campsite campfire gentle flame flicker
+    campsite.flames.forEach((fl, idx) => {
+      const flicker = 0.86 + Math.sin(elapsed * 11 + fl.phase) * 0.14 + Math.cos(elapsed * 17 + idx) * 0.08;
+      fl.mesh.scale.set(0.95 + (flicker - 1) * 0.4, flicker, 0.95 + (flicker - 1) * 0.4);
+      fl.mesh.position.y = fl.baseY + (flicker - 1) * 0.16;
+    });
   }
 
   return {
@@ -3078,6 +3339,8 @@ export function createBiomes(scene) {
     interactables,
     interactableMeshes,
     colliders,
+    stableInfo: { center: stable.center, stalls: stable.stalls },
+    campsiteInfo: { center: campsite.center, sleepSpots: campsite.sleepSpots },
     academyCrystalPos: { x: academyCrystal.position.x, z: academyCrystal.position.z },
     shrines,
     gates,

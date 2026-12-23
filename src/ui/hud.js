@@ -481,9 +481,13 @@ export function initHud(rootEl, callbacks = {}) {
       callbacks.onCare?.('pet');
     });
 
-    const restBtn = el('button', { type: 'button', className: careBtnCls(state.care.energy, 'rest'), text: '😴 Rest' });
+    const restBtn = el('button', {
+      type: 'button',
+      className: careBtnCls(state.care.energy, 'rest'),
+      title: 'Walk your unicorn to the 5-Stall Stable & sleep at the Campsite!',
+      text: '😴 Rest',
+    });
     restBtn.addEventListener('click', () => {
-      playSound('rest');
       callbacks.onCare?.('rest');
     });
 

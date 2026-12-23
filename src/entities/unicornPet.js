@@ -1483,6 +1483,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   let stateTimer = 0;
   let idleStillTime = 0;
   let manualApple = null;
+  let targetStall = null;
+  let sleepingInStall = false;
   let blinkTimer = 2.1;
   let isBlinking = false;
   let gaitPhase = 0;
@@ -1787,6 +1789,18 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   function setState(name) {
     state = name;
     stateTimer = 0;
+    if (name !== 'walkToStall' && name !== 'rest') {
+      sleepingInStall = false;
+      targetStall = null;
+    }
+  }
+
+  function sendToStableStall(stall) {
+    if (!stall) return;
+    targetStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0 };
+    sleepingInStall = true;
+    state = 'walkToStall';
+    stateTimer = 0;
   }
 
   function setTargetApple(appleObj) {
@@ -2017,7 +2031,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
     // Riding mode: controller drives position/heading; we animate continuous walk -> trot -> canter/gallop
     if (isRiding) {
-      if (state === 'rest') setState('follow');
+      if (state === 'rest' || state === 'walkToStall') setState('follow');
       needBubbleSprite.visible = false;
       for (const zSp of zzzSprites) zSp.visible = false;
       idleStillTime = 0;
@@ -2104,18 +2118,27 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
 
     // Choose state transitions when not riding
-    if (apple && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup') {
+    if (apple && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup' && state !== 'walkToStall') {
       state = 'seekApple';
       stateTimer = 0;
     }
 
-    if (studioMode && (state === 'graze' || state === 'rest')) {
+    if (studioMode && (state === 'graze' || state === 'rest' || state === 'walkToStall')) {
       setState('follow');
     } else if (state === 'rest') {
-      const farFromPlayer = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > 5.2;
-      if (stateTimer > 4.4 || (isMoving && farFromPlayer)) {
+      const farFromPlayer = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > (sleepingInStall ? 14.0 : 5.2);
+      if (sleepingInStall) {
+        if (targetStall) {
+          group.rotation.y = lerpAngle(group.rotation.y, targetStall.yaw, 1 - Math.exp(-6 * safeDt));
+        }
+        if (farFromPlayer) {
+          setState('follow');
+        }
+      } else if (stateTimer > 4.4 || (isMoving && farFromPlayer)) {
         setState('follow');
       }
+    } else if (state === 'walkToStall') {
+      // Keep walking cleanly into the assigned stall until arrival
     } else if (isMoving) {
       idleStillTime = 0;
       if (state === 'graze') setState('follow');
@@ -2187,7 +2210,25 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     let targetFollowVZ = 0;
     let appleEating = false;
 
-    if (state === 'seekApple' && apple) {
+    if (state === 'walkToStall' && targetStall) {
+      const dx = targetStall.x - group.position.x;
+      const dz = targetStall.z - group.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.35) {
+        targetFollowVX = (dx / dist) * 4.8;
+        targetFollowVZ = (dz / dist) * 4.8;
+        group.rotation.y = lerpAngle(group.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-8 * safeDt));
+      } else {
+        group.position.x = targetStall.x;
+        group.position.z = targetStall.z;
+        followVelX = 0;
+        followVelZ = 0;
+        group.rotation.y = lerpAngle(group.rotation.y, targetStall.yaw, 1 - Math.exp(-10 * safeDt));
+        sleepingInStall = true;
+        state = 'rest';
+        stateTimer = 0;
+      }
+    } else if (state === 'seekApple' && apple) {
       const dx = apple.x - group.position.x;
       const dz = apple.z - group.position.z;
       const dist = Math.hypot(dx, dz);
@@ -2240,7 +2281,10 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
 
     lastSpeed = speed;
-    if (colliders && typeof resolveCollisions === 'function' && speed > 0.04) {
+    const nearTargetStall = Boolean(
+      state === 'walkToStall' && targetStall && Math.hypot(targetStall.x - group.position.x, targetStall.z - group.position.z) < 2.8
+    );
+    if (colliders && typeof resolveCollisions === 'function' && speed > 0.04 && !nearTargetStall) {
       const safeU = resolveCollisions(group.position.x, group.position.z, 0.58, colliders);
       group.position.x = safeU.x;
       group.position.z = safeU.z;
@@ -2432,6 +2476,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     applyAppearance,
     setState,
     setTargetApple,
+    sendToStableStall,
     triggerPowerBurst,
     update,
     getHeadWorldPos,

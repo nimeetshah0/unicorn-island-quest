@@ -1538,6 +1538,44 @@ export function createKidAvatar(initialAppearance = {}) {
     if (name && name !== animState) animState = name;
   }
 
+  function createKidZzzTexture() {
+    if (typeof document === 'undefined') return null;
+    const size = 96;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, size, size);
+    ctx.font = '900 54px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.strokeText('💤', size / 2, size / 2 + 2);
+    ctx.fillStyle = '#a855f7';
+    ctx.fillText('💤', size / 2, size / 2 + 2);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const zzzTex = createKidZzzTexture();
+  const zzzSprites = [];
+  for (let i = 0; i < 2; i++) {
+    const zMat = new THREE.SpriteMaterial({
+      map: zzzTex || undefined,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const zSp = new THREE.Sprite(zMat);
+    zSp.visible = false;
+    zSp.scale.set(0.32, 0.32, 1);
+    group.add(zSp);
+    zzzSprites.push(zSp);
+  }
+
   function update(dt, elapsed, motion = {}) {
     const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
     const {
@@ -1556,9 +1594,27 @@ export function createKidAvatar(initialAppearance = {}) {
       isBlinking = !isBlinking;
       blinkTimer = isBlinking ? 0.13 : 2.3 + Math.random() * 2.2;
     }
-    const targetEyeY = isBlinking ? 0.12 : 1.0;
+    const targetEyeY = animState === 'sleep' ? 0.10 : (isBlinking ? 0.12 : 1.0);
     eyeL.scale.y += (targetEyeY - eyeL.scale.y) * Math.min(1, safeDt * 22);
     eyeR.scale.y += (targetEyeY - eyeR.scale.y) * Math.min(1, safeDt * 22);
+
+    // Floating Zzz sprites while sleeping at the campsite
+    if (animState === 'sleep') {
+      for (let i = 0; i < zzzSprites.length; i++) {
+        const zSp = zzzSprites[i];
+        const ph = (elapsed * 0.45 + i * 0.5) % 1;
+        zSp.visible = true;
+        zSp.position.set(
+          0.18 + Math.sin(elapsed * 1.8 + i * 2.2) * 0.12,
+          0.55 + ph * 0.72,
+          -0.25 + i * 0.08
+        );
+        zSp.scale.setScalar(0.24 + ph * 0.18);
+        zSp.material.opacity = Math.sin(ph * Math.PI) * 0.95;
+      }
+    } else {
+      for (const zSp of zzzSprites) zSp.visible = false;
+    }
 
     // Fairy wing flutter
     if (fairyWingL && fairyWingR) {
@@ -1601,7 +1657,19 @@ export function createKidAvatar(initialAppearance = {}) {
     let headX = 0;
     let headZ = 0;
 
-    if (animState === 'celebrate') {
+    if (animState === 'sleep') {
+      bodyY = -0.34 + Math.sin(elapsed * 2.0) * 0.015;
+      bodyTiltX = -1.32;
+      legLX = 0.28;
+      legRX = 0.20;
+      kneeLX = 0.58;
+      kneeRX = 0.48;
+      armLX = -1.05;
+      armRX = -0.92;
+      elbowLX = -0.82;
+      elbowRX = -0.92;
+      headZ = 0.18;
+    } else if (animState === 'celebrate') {
       const t = elapsed * 10;
       bodyY = Math.abs(Math.sin(t * 0.7)) * 0.22;
       armLX = -2.35 + Math.sin(t) * 0.25;
@@ -1708,6 +1776,8 @@ export function createKidAvatar(initialAppearance = {}) {
   }
 
   function dispose() {
+    if (zzzTex) zzzTex.dispose();
+    for (const zSp of zzzSprites) zSp.material.dispose();
     disposeGroup(group);
   }
 
