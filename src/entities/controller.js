@@ -146,6 +146,7 @@ export function createWorldController(opts = {}) {
   let cutsceneLookAt = null;
   let cutsceneSnap = false;
   let inputEnabled = true;
+  let movementLocked = false;
 
   // Analog virtual thumbstick vector (x = right/left, y = forward/back in [-1, 1])
   let stickX = 0;
@@ -832,6 +833,7 @@ export function createWorldController(opts = {}) {
   window.addEventListener('keyup', onKeyUp);
 
   function triggerJump() {
+    if (!inputEnabled || studioMode || movementLocked) return;
     if (!isGrounded && coyoteTimer <= 0) {
       // At Bond Lv 3+, riding triggers graceful Wing Glide Jump!
       if (isRiding && getBondLevelNum() >= 3 && !isGliding) {
@@ -1129,6 +1131,16 @@ export function createWorldController(opts = {}) {
     }
   }
 
+  function setMovementLocked(locked) {
+    movementLocked = Boolean(locked);
+    if (movementLocked) {
+      velX = 0;
+      velZ = 0;
+      turnBank = 0;
+      jumpBufferTimer = 0;
+    }
+  }
+
   function update(dt, elapsed) {
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     if (blockedCooldown > 0) blockedCooldown -= clampedDt;
@@ -1157,7 +1169,7 @@ export function createWorldController(opts = {}) {
     let isMoving = false;
     let moveMag = 0;
 
-    if (inputEnabled && !studioMode) {
+    if (inputEnabled && !studioMode && !movementLocked) {
       // Combine Roblox analog thumbstick & WASD/Arrow keys relative to camera yaw
       const forwardX = -Math.sin(camYaw);
       const forwardZ = -Math.cos(camYaw);
@@ -1216,6 +1228,11 @@ export function createWorldController(opts = {}) {
       velZ = 0;
     }
 
+    if (movementLocked) {
+      velX = 0;
+      velZ = 0;
+      turnBank = 0;
+    }
     const prevX = playerPos.x;
     const prevZ = playerPos.z;
     const prevY = getTerrainHeight(prevX, prevZ);
@@ -1809,6 +1826,7 @@ export function createWorldController(opts = {}) {
     triggerPowerUpCelebration,
     getPlayerPos,
     setInputEnabled,
+    setMovementLocked,
     dispose,
   };
 }

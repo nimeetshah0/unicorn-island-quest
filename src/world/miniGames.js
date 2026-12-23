@@ -689,6 +689,7 @@ export function createMiniGameManager({
   function stopGame() {
     activeGameId = null;
     phase = 'idle';
+    controllerRef?.setMovementLocked?.(false);
     hideAllCourseVisuals();
   }
 
@@ -709,8 +710,9 @@ export function createMiniGameManager({
 
     if (gameId === 'race') {
       phase = 'countdown';
-      countdownTimer = 2.6;
-      lastCountdownNum = 4;
+      countdownTimer = 3.0;
+      lastCountdownNum = 3;
+      controllerRef?.setMovementLocked?.(true);
       raceGates.forEach((g, i) => {
         g.group.visible = true;
         g.mat.opacity = i === 0 ? 0.96 : 0.34;
@@ -867,6 +869,7 @@ export function createMiniGameManager({
 
     if (activeGameId === 'race') {
       if (phase === 'countdown') {
+        controllerRef?.setMovementLocked?.(true);
         countdownTimer -= dt;
         const cNum = Math.ceil(countdownTimer);
         if (cNum !== lastCountdownNum && cNum > 0) {
@@ -884,6 +887,7 @@ export function createMiniGameManager({
         }
         if (countdownTimer <= 0) {
           phase = 'playing';
+          controllerRef?.setMovementLocked?.(false);
           emitFlash('GO!! 🏁');
           playSound('go');
         }
@@ -970,8 +974,8 @@ export function createMiniGameManager({
         emoji: '🏁',
         title: 'Starlight Unicorn Race',
         statA: `Gate ${Math.min(checkpointIdx + 1, RACE_WAYPOINTS.length)}/${RACE_WAYPOINTS.length}`,
-        statB: phase === 'countdown' ? 'Ready!' : `${timer.toFixed(1)}s`,
-        statC: rank,
+        statB: phase === 'countdown' ? `${Math.max(1, Math.ceil(countdownTimer))}…` : `${timer.toFixed(1)}s`,
+        statC: phase === 'countdown' ? 'Wait for GO!' : rank,
         showReplay: false,
       };
     } else if (activeGameId === 'hoops') {
