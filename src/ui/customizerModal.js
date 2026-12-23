@@ -19,8 +19,10 @@ import {
   getState,
   isItemUnlocked,
   setAppearance,
+  setOption,
   unlockItem,
 } from '../state/gameState.js';
+import { getNextExplorerName, getNextUnicornName } from '../data/names.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -383,6 +385,55 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     const headerZone = el('div', { className: 'customizer-header-zone' }, headerChildren);
 
     const scrollChildren = [];
+    const isUnicornTab = activeTab === 'unicorn';
+    const nameInputId = isUnicornTab ? 'wardrobe-unicorn-name' : 'wardrobe-player-name';
+    const nameInput = el('input', {
+      id: nameInputId,
+      className: 'field-input',
+      type: 'text',
+      maxlength: '24',
+      value: isUnicornTab ? (state.unicornName || 'Starlight') : (state.playerName || ''),
+      placeholder: isUnicornTab ? 'Starlight' : 'Ridiculous Raccoon',
+      style: { flex: '1', minWidth: '0', minHeight: '44px' },
+    });
+    nameInput.addEventListener('input', () => {
+      const clean = nameInput.value.trim();
+      if (!clean) return;
+      setOption(isUnicornTab ? 'unicornName' : 'playerName', clean);
+      callbacks.onNameChange?.();
+    });
+
+    const rollBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      'aria-label': isUnicornTab ? 'Pick a random unicorn name' : 'Pick a random fun explorer name',
+      title: isUnicornTab ? 'Pick a random unicorn name' : 'Pick a random fun explorer name',
+      style: { minWidth: '48px', minHeight: '44px', flexShrink: '0' },
+      text: '🎲',
+    });
+    rollBtn.addEventListener('click', () => {
+      playSound('tap');
+      const next = isUnicornTab
+        ? getNextUnicornName(nameInput.value)
+        : getNextExplorerName(nameInput.value);
+      nameInput.value = next;
+      setOption(isUnicornTab ? 'unicornName' : 'playerName', next);
+      feedbackMsg = isUnicornTab ? `Renamed unicorn to ${next}!` : `Renamed explorer to ${next}!`;
+      updateFeedbackNode();
+      callbacks.onNameChange?.();
+    });
+
+    scrollChildren.push(
+      el('div', { style: { display: 'grid', gap: '6px' } }, [
+        el('label', {
+          className: 'field-label',
+          for: nameInputId,
+          text: isUnicornTab ? 'Your Unicorn’s Name' : 'Your Explorer Name',
+        }),
+        el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [nameInput, rollBtn]),
+      ])
+    );
+
     for (const sec of sections) {
       scrollChildren.push(renderSection(activeTab, sec, state));
     }
@@ -407,7 +458,7 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     scrollZone.scrollTop = prevScrollTop;
   }
 
-  function open(tab = 'avatar') {
+  function open(tab = 'avatar', opts = {}) {
     activeTab = tab === 'unicorn' ? 'unicorn' : 'avatar';
     selectedLockedItem = null;
     previewOverrides = { avatar: {}, unicorn: {} };
@@ -416,6 +467,14 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
     render();
     if (dialogEl && !dialogEl.open) {
       dialogEl.showModal();
+    }
+    if (opts?.focusName) {
+      const targetId = activeTab === 'unicorn' ? 'wardrobe-unicorn-name' : 'wardrobe-player-name';
+      const inputEl = bodyEl?.querySelector(`#${targetId}`);
+      if (inputEl && typeof inputEl.focus === 'function') {
+        inputEl.focus();
+        inputEl.select?.();
+      }
     }
   }
 

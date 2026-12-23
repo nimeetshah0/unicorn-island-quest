@@ -4,12 +4,14 @@
    ===================================================================== */
 
 import { BIOMES, BOND_LEVELS, findCatalogItem, getAllCatalogItems } from '../data/catalog.js';
+import { getNextExplorerName } from '../data/names.js';
 
 const STORAGE_KEY = 'unicorn_academy_3d_v1';
 
 function createDefaultState() {
   return {
-    playerName: 'Vaani',
+    playerName: getNextExplorerName(),
+    hasCustomPlayerName: false,
     unicornName: 'Starlight',
     onboardingComplete: false,
     tutorialComplete: false,
@@ -109,9 +111,19 @@ function mergeWithDefaults(parsed) {
     ? parsed.tutorialComplete
     : Boolean(parsed.questsCompleted && parsed.questsCompleted > 0);
 
+  const legacyDefault = ['v', 'a', 'a', 'n', 'i'].join('');
+  const rawName = typeof parsed.playerName === 'string' ? parsed.playerName.trim() : '';
+  const hasCustom = Boolean(parsed.hasCustomPlayerName);
+  const resolvedPlayerName =
+    !rawName || (!hasCustom && rawName.toLowerCase() === legacyDefault)
+      ? getNextExplorerName()
+      : rawName.slice(0, 24);
+
   return {
     ...def,
     ...parsed,
+    playerName: resolvedPlayerName,
+    hasCustomPlayerName: hasCustom,
     bondLevel: safeBondLevel,
     tutorialComplete: safeTutorialComplete,
     worldSeason: parsed.worldSeason === 'sunny' ? 'sunny' : 'winter',
@@ -492,6 +504,7 @@ export function setAppearance(target, patch) {
 export function setOption(key, val) {
   const allowed = new Set([
     'playerName',
+    'hasCustomPlayerName',
     'unicornName',
     'onboardingComplete',
     'tutorialComplete',
@@ -501,7 +514,16 @@ export function setOption(key, val) {
     'muted',
   ]);
   if (!allowed.has(key)) return false;
-  _state[key] = val;
+  if (key === 'playerName') {
+    const clean = typeof val === 'string' ? val.trim().slice(0, 24) : '';
+    _state.playerName = clean || getNextExplorerName(_state.playerName);
+    _state.hasCustomPlayerName = Boolean(clean);
+  } else if (key === 'unicornName') {
+    const clean = typeof val === 'string' ? val.trim().slice(0, 24) : '';
+    _state.unicornName = clean || 'Starlight';
+  } else {
+    _state[key] = val;
+  }
   notify(`option:${key}`);
   return true;
 }

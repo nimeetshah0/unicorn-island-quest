@@ -161,7 +161,7 @@ export function createCutsceneDirector({
   onStart,
   onEnd,
 }) {
-  // Reusable 3D Glowing Aurora Shard prop hovering above Vaani & Starlight
+  // Reusable 3D Glowing Aurora Shard prop hovering above the rider & Starlight
   const shardGroup = new THREE.Group();
   shardGroup.name = 'CutsceneAuroraShard';
   const shardCoreGeo = new THREE.OctahedronGeometry(0.42, 0);

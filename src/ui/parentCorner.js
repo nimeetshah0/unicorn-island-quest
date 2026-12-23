@@ -8,6 +8,7 @@ import { MINI_GAME_CATALOG } from '../world/miniGames.js';
 import { WORLD_TRAILS, INTERIOR_MOUNTAINS, getCoastRadius } from '../world/terrainAndSky.js';
 import { PARENT_DATA, CURRICULUM_PILLARS, CURRICULUM_TOPICS } from '../data/curriculum.js';
 import { getState, isBiomeUnlocked, hasClearedShrine, setOption, getCurriculumProgress } from '../state/gameState.js';
+import { getNextExplorerName, getNextUnicornName } from '../data/names.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -173,8 +174,76 @@ export function initParentCorner(dialogEl, callbacks = {}) {
       callbacks.onOpenReset?.();
     });
 
+    const pNameInput = el('input', {
+      id: 'parent-player-name',
+      className: 'field-input',
+      type: 'text',
+      maxlength: '24',
+      value: state.playerName || '',
+      placeholder: 'Ridiculous Raccoon',
+      style: { flex: '1', minWidth: '0', minHeight: '44px' },
+    });
+    pNameInput.addEventListener('input', () => {
+      const clean = pNameInput.value.trim();
+      if (!clean) return;
+      setOption('playerName', clean);
+      callbacks.onNameChange?.();
+    });
+    const rollPBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      'aria-label': 'Pick a random fun explorer name',
+      style: { minWidth: '48px', minHeight: '44px', flexShrink: '0' },
+      text: '🎲',
+    });
+    rollPBtn.addEventListener('click', () => {
+      playSound('tap');
+      const next = getNextExplorerName(pNameInput.value);
+      pNameInput.value = next;
+      setOption('playerName', next);
+      callbacks.onNameChange?.();
+    });
+
+    const uNameInput = el('input', {
+      id: 'parent-unicorn-name',
+      className: 'field-input',
+      type: 'text',
+      maxlength: '24',
+      value: state.unicornName || 'Starlight',
+      placeholder: 'Starlight',
+      style: { flex: '1', minWidth: '0', minHeight: '44px' },
+    });
+    uNameInput.addEventListener('input', () => {
+      const clean = uNameInput.value.trim();
+      if (!clean) return;
+      setOption('unicornName', clean);
+      callbacks.onNameChange?.();
+    });
+    const rollUBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      'aria-label': 'Pick a random unicorn name',
+      style: { minWidth: '48px', minHeight: '44px', flexShrink: '0' },
+      text: '🎲',
+    });
+    rollUBtn.addEventListener('click', () => {
+      playSound('tap');
+      const next = getNextUnicornName(uNameInput.value);
+      uNameInput.value = next;
+      setOption('unicornName', next);
+      callbacks.onNameChange?.();
+    });
+
     const settingsCard = el('section', { className: 'parent-card', style: { gap: '10px' } }, [
       el('h3', { style: { margin: '0' }, text: 'App Settings' }),
+      el('div', { style: { display: 'grid', gap: '6px' } }, [
+        el('label', { className: 'field-label', for: 'parent-player-name', text: 'Explorer Name' }),
+        el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [pNameInput, rollPBtn]),
+      ]),
+      el('div', { style: { display: 'grid', gap: '6px' } }, [
+        el('label', { className: 'field-label', for: 'parent-unicorn-name', text: 'Unicorn Name' }),
+        el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [uNameInput, rollUBtn]),
+      ]),
       el('div', { style: { display: 'grid', gap: '4px' } }, [
         el('span', { style: { fontWeight: '700', fontSize: '0.88rem', color: 'var(--ink-muted)' }, text: 'BC Curriculum Level' }),
         gradeRow,
@@ -344,7 +413,7 @@ export function initParentCorner(dialogEl, callbacks = {}) {
     });
     const masteryCard = el('section', { className: 'parent-card', style: { gap: '8px' } }, [
       el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' } }, [
-        el('h3', { style: { margin: '0' }, text: `📊 ${state.playerName || 'Vaani'}’s BC Mastery (${prog.masteredTopics}/${prog.totalTopics})` }),
+        el('h3', { style: { margin: '0' }, text: `📊 ${state.playerName || 'Explorer'}’s BC Mastery (${prog.masteredTopics}/${prog.totalTopics})` }),
         openAtlasBtn,
       ]),
       ...masteryRows,

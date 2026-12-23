@@ -1521,6 +1521,10 @@ function bootstrap() {
     onOpenCustomizer(tab = 'avatar') {
       customizer.open(tab);
     },
+    onEditNames() {
+      customizer.open('avatar', { focusName: true });
+      updateInputState();
+    },
     onOpenAtlas(filter = 'all') {
       atlas.open(filter);
       updateInputState();
@@ -1567,6 +1571,10 @@ function bootstrap() {
     onAppearanceChange() {
       const pos = controller.getPlayerPos();
       sceneManager.spawnBurst({ x: pos.x + 0.5, y: pos.y + 1.2, z: pos.z }, 0xf472b6, 12);
+    },
+    onNameChange() {
+      hud?.render();
+      updateGuideTarget();
     },
     onLaunchUnlockQuest(item) {
       quest.open({
@@ -1839,6 +1847,10 @@ function bootstrap() {
   });
 
   parent = initParentCorner(parentDialog, {
+    onNameChange() {
+      hud?.render();
+      updateGuideTarget();
+    },
     onSkyChange(skyId) {
       sceneManager.setSkyMode(skyId);
     },
@@ -1909,7 +1921,7 @@ function bootstrap() {
       hudRoot.hidden = false;
       hud.render();
       controller.triggerMagicBurst();
-      const pName = gameState.getState().playerName || 'Vaani';
+      const pName = gameState.getState().playerName || 'Explorer';
       const uName = gameState.getState().unicornName || 'Starlight';
       hud.showBubble(`🌈 Welcome to Unicorn Island, ${pName} & ${uName}!`);
       updateInputState();
@@ -1941,7 +1953,7 @@ function bootstrap() {
     getLocalProfile() {
       const s = gameState.getState();
       return {
-        name: s.playerName || 'Vaani',
+        name: s.playerName || 'Explorer',
         unicornName: s.unicornName || 'Starlight',
         bondLevel: gameState.getBondLevel().level,
         appearance: s.appearance,

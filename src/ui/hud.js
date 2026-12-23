@@ -125,9 +125,17 @@ export function initHud(rootEl, callbacks = {}) {
     rootEl.textContent = '';
 
     // ── Top Bar ────────────────────────────────────────────────────────
-    const explorerBadge = el('span', {
-      className: 'hud-badge',
-      text: `👧 ${state.playerName || 'Vaani'}`,
+    const explorerBadge = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '42px', padding: '0 12px', fontSize: '0.88rem' },
+      title: 'Change your name or unicorn’s name',
+      'aria-label': 'Change explorer or unicorn name',
+      text: `👧 ${state.playerName || 'Explorer'} ✏️`,
+    });
+    explorerBadge.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onEditNames?.();
     });
 
     const gemBadge = el('span', {

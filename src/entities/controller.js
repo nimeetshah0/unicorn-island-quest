@@ -1136,7 +1136,7 @@ export function createWorldController(opts = {}) {
       turnBank = 0;
       slopePitch = 0;
       landingDip = 0;
-      // Face Vaani warmly toward the +Z portrait camera immediately on entering studio mode
+      // Face the player warmly toward the +Z portrait camera immediately on entering studio mode
       playerYaw = STUDIO_PLAYER_YAW;
       if (avatar?.group) avatar.group.rotation.y = playerYaw;
     } else if (wasStudio) {
@@ -1477,7 +1477,7 @@ export function createWorldController(opts = {}) {
       const yawRate = isRiding ? (6.2 + 3.2 * (1 - Math.min(1, speedRatio))) : 12.5;
       playerYaw = lerpAngle(playerYaw, targetYaw, 1 - Math.exp(-yawRate * clampedDt));
     } else if (studioMode && studioFocus === 'default') {
-      // Rotate playerYaw directly toward +Z 3/4 portrait so we always see Vaani's smiling face
+      // Rotate playerYaw directly toward +Z 3/4 portrait so we always see the player's smiling face
       playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, 1 - Math.exp(-8 * clampedDt));
     }
 
@@ -1659,7 +1659,7 @@ export function createWorldController(opts = {}) {
         };
         const preset = STUDIO_PRESETS[studioFocus];
 
-        // Keep Starlight parked gracefully beside Vaani when not riding (and not stabled)
+        // Keep Starlight parked gracefully beside the rider when not riding (and not stabled)
         if (unicorn?.group && !isRiding && !unicorn.isParkedInStall?.()) {
           const sx = isNarrow ? playerPos.x + 1.22 : playerPos.x + 1.34;
           const sz = isNarrow ? playerPos.z - 0.12 : playerPos.z + 0.08;
@@ -1869,7 +1869,7 @@ export function createWorldController(opts = {}) {
             fairyYaw = yawToTarget;
           } else if (cycle < 0.85) {
             leadDist = maxLead;
-            fairyYaw = yawToTarget + Math.PI; // Turn back to beckon Vaani
+            fairyYaw = yawToTarget + Math.PI; // Turn back to beckon the player
             bobBonus = Math.abs(Math.sin(elapsed * 9.0)) * 0.22;
           } else {
             const p = (cycle - 0.85) / 0.15;

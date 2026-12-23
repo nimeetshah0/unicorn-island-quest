@@ -88,7 +88,7 @@ export function createMultiplayerClient({
     const pose = getLocalPose?.() || {};
     sendJson({
       type: 'hello',
-      name: profile.name || 'Vaani',
+      name: profile.name || 'Explorer',
       unicornName: profile.unicornName || 'Starlight',
       bondLevel: profile.bondLevel || 1,
       appearance: profile.appearance || {},

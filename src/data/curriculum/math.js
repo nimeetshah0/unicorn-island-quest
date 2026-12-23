@@ -225,7 +225,7 @@ function genOperations(g) {
     }
     const noun = pick(['sapphires', 'snowflakes', 'stars', 'pinecones', 'acorns', 'petals', 'berries', 'shells']);
     const who1 = pick(['Starlight', 'Aurora', 'Maple', 'Sprinkle', 'Comet']);
-    const who2 = pick(['Vaani', 'Maya', 'Leo', 'Sam', 'Nina']);
+    const who2 = pick(['Kira', 'Maya', 'Leo', 'Sam', 'Nina']);
     const a = randInt(125, 460);
     const b = randInt(110, 320);
     const ans = a + b;
@@ -273,7 +273,7 @@ function genOperations(g) {
   }
   const noun = pick(['stars', 'apples', 'sapphires', 'petals', 'shells', 'acorns', 'snowflakes']);
   const who1 = pick(['Starlight', 'Aurora', 'Maple', 'Sprinkle']);
-  const who2 = pick(['Vaani', 'Maya', 'Leo', 'Sam']);
+  const who2 = pick(['Kira', 'Maya', 'Leo', 'Sam']);
   const a = randInt(14, 49);
   const b = randInt(7, 29);
   const ans = a + b;
@@ -572,7 +572,7 @@ function genMoney(g, recentRankMap = null) {
 function genFractions(g, recentRankMap = null) {
   const treats = ['berry pie', 'rainbow cake', 'apple tart', 'cedar waffle', 'snowflake pizza', 'blueberry galette'];
   const itemsNoun = ['apples', 'sapphires', 'stars', 'snowflakes', 'blossoms', 'acorns'];
-  const names = ['Vaani', 'Maya', 'Leo', 'Sam', 'Starlight', 'Aurora'];
+  const names = ['Kira', 'Maya', 'Leo', 'Sam', 'Starlight', 'Aurora'];
   const mode = pick(['set_fraction', 'slices_left', 'bank']);
   if (mode === 'set_fraction') {
     const denom = pick(g === 3 ? [2, 3, 4] : [2, 4]);
@@ -610,7 +610,7 @@ function genFractions(g, recentRankMap = null) {
     };
   }
   const bank = [
-    { g: 2, prompt: 'A berry pie is cut into 4 equal quarters. Vaani eats 1 slice. What fraction did she eat?', options: ['1/4', '1/2', '3/4', '1/3'], answer: '1/4', hint: '1 slice out of 4 equal slices!', why: '1 out of 4 equal pieces is one quarter (1/4).' },
+    { g: 2, prompt: 'A berry pie is cut into 4 equal quarters. Zoe eats 1 slice. What fraction did she eat?', options: ['1/4', '1/2', '3/4', '1/3'], answer: '1/4', hint: '1 slice out of 4 equal slices!', why: '1 out of 4 equal pieces is one quarter (1/4).' },
     { g: 2, prompt: 'A unicorn toast is cut into 2 equal halves. What fraction is 1 piece?', options: ['1/2', '1/4', '1/3', '2/4'], answer: '1/2', hint: '1 piece out of 2 equal pieces.', why: 'Two equal parts are called halves (1/2 each)!' },
     { g: 2, prompt: 'A rainbow ribbon is split into 3 equal pieces. What fraction is 1 piece?', options: ['1/3', '1/2', '1/4', '2/3'], answer: '1/3', hint: 'Three equal parts = thirds!', why: 'One of three equal pieces is one third (1/3).' },
     { g: 2, prompt: 'Which fraction is EQUAL to 1/2 of the same pie?', options: ['2/4', '1/4', '3/4', '1/3'], answer: '2/4', hint: 'Picture a pie cut into 4 quarters — how many make half?', why: 'Two quarters (2/4) cover the exact same space as one half (1/2)!' },
@@ -730,7 +730,7 @@ function genShapesData(g, recentRankMap = null) {
     const count = randInt(2, 6);
     const ans = count * scale;
     const sym = pick(['⭐', '🍎', '🌸', '💎']);
-    const who = pick(['Vaani', 'Maya', 'Leo', 'Starlight']);
+    const who = pick(['Kira', 'Maya', 'Leo', 'Starlight']);
     const itemWord = pick(['books', 'apples', 'flowers', 'sapphires']);
     return {
       subject: 'math', topicId: 'math_shapes_data', grade: g,

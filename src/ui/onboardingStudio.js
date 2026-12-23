@@ -12,6 +12,7 @@ import {
   UNICORN_MANES,
 } from '../data/catalog.js';
 import { getState, setAppearance, setOption } from '../state/gameState.js';
+import { getNextExplorerName, getNextUnicornName } from '../data/names.js';
 import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -108,19 +109,35 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       id: 'onboarding-player-name',
       className: 'field-input',
       type: 'text',
-      maxlength: '18',
-      value: state.playerName || 'Vaani',
-      placeholder: 'Vaani',
-      autocomplete: 'given-name',
+      maxlength: '24',
+      value: state.playerName || getNextExplorerName(),
+      placeholder: 'Ridiculous Raccoon',
+      autocomplete: 'nickname',
+      style: { flex: '1', minWidth: '0' },
     });
     nameInput.addEventListener('input', () => {
       const val = nameInput.value.trim();
-      setOption('playerName', val || 'Vaani');
+      if (val) setOption('playerName', val);
+    });
+
+    const rollNameBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      'aria-label': 'Pick a random fun explorer name',
+      title: 'Pick another fun random name',
+      style: { minWidth: '48px', minHeight: '48px', flexShrink: '0' },
+      text: '🎲',
+    });
+    rollNameBtn.addEventListener('click', () => {
+      playSound('tap');
+      const next = getNextExplorerName(nameInput.value);
+      nameInput.value = next;
+      setOption('playerName', next);
     });
 
     const nameField = el('div', { style: { display: 'grid', gap: '6px' } }, [
       el('label', { className: 'field-label', for: 'onboarding-player-name', text: 'Your Explorer Name' }),
-      nameInput,
+      el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [nameInput, rollNameBtn]),
     ]);
 
     const gradeRow = el('div', {
@@ -237,18 +254,34 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       id: 'onboarding-unicorn-name',
       className: 'field-input',
       type: 'text',
-      maxlength: '18',
+      maxlength: '24',
       value: state.unicornName || 'Starlight',
       placeholder: 'Starlight',
+      style: { flex: '1', minWidth: '0' },
     });
     unicornInput.addEventListener('input', () => {
       const val = unicornInput.value.trim();
-      setOption('unicornName', val || 'Starlight');
+      if (val) setOption('unicornName', val);
+    });
+
+    const rollUnicornBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      'aria-label': 'Pick a random unicorn name',
+      title: 'Pick another magical unicorn name',
+      style: { minWidth: '48px', minHeight: '48px', flexShrink: '0' },
+      text: '🎲',
+    });
+    rollUnicornBtn.addEventListener('click', () => {
+      playSound('tap');
+      const next = getNextUnicornName(unicornInput.value);
+      unicornInput.value = next;
+      setOption('unicornName', next);
     });
 
     const unicornNameField = el('div', { style: { display: 'grid', gap: '6px' } }, [
       el('label', { className: 'field-label', for: 'onboarding-unicorn-name', text: 'Your Unicorn’s Name' }),
-      unicornInput,
+      el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [unicornInput, rollUnicornBtn]),
     ]);
 
     const starterCoats = UNICORN_COATS.filter((c) => c.unlockedByDefault);
@@ -310,7 +343,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
   }
 
   function renderStep3(state) {
-    const pName = state.playerName || 'Vaani';
+    const pName = state.playerName || 'Explorer';
     const uName = state.unicornName || 'Starlight';
     const speechMsg = `Hi ${pName}! I’m ${uName}. Use the left thumbstick (or WASD) to walk and run, and drag the screen to look around in 3rd-person view! Tap Ride anytime to hop on my back and Jump to leap. Solve BC puzzles at glowing crystals to unlock Wings, deluxe outfits, and secret lands!`;
 

@@ -103,7 +103,7 @@ export const ELA_DATA = {
     { g: 3, prompt: 'Which word is the correct contraction for "do not"?', options: ['don’t', 'do’nt', 'dont’', 'donot’'], answer: 'don’t', hint: 'The apostrophe replaces the missing "o"!' },
     { g: 3, prompt: 'Which word in "The sparkly unicorn danced gracefully" is an ADJECTIVE?', options: ['sparkly', 'danced', 'gracefully', 'unicorn'], answer: 'sparkly', hint: 'Adjectives describe a noun!' },
     { g: 3, prompt: 'Pick the Canadian spelling for "your most loved":', options: ['favourite', 'favorite'], answer: 'favourite', hint: 'Canadian spelling keeps the "u"!' },
-    { g: 3, prompt: 'Which sentence uses quotation marks correctly?', options: ['“Let’s ride!” said Vaani.', 'Let’s ride! “said Vaani.”', '“Let’s ride! said Vaani.', 'Let’s “ride!” said Vaani.'], answer: '“Let’s ride!” said Vaani.', hint: 'Quotation marks hug ONLY the exact words spoken!' },
+    { g: 3, prompt: 'Which sentence uses quotation marks correctly?', options: ['“Let’s ride!” said Maya.', 'Let’s ride! “said Maya.”', '“Let’s ride! said Maya.', 'Let’s “ride!” said Maya.'], answer: '“Let’s ride!” said Maya.', hint: 'Quotation marks hug ONLY the exact words spoken!' },
     { g: 3, prompt: 'Which word is the correct contraction for "we are"?', options: ['we’re', 'were', 'we’ar', 'w’ere'], answer: 'we’re', hint: 'The apostrophe replaces the missing "a"!' },
     { g: 3, prompt: 'Which word in "The unicorn galloped swiftly" is an ADVERB?', options: ['swiftly', 'unicorn', 'galloped', 'the'], answer: 'swiftly', hint: 'Adverbs often end in -ly and tell HOW!' },
     { g: 3, prompt: 'Pick the Canadian spelling for the middle of a circle:', options: ['centre', 'center'], answer: 'centre', hint: 'In Canada, we spell it -re!' },

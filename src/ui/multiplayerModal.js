@@ -51,7 +51,7 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
     const status = callbacks.getStatus?.() || { state: 'offline', room: null, peerCount: 0, peers: [] };
     const peers = callbacks.getRemotePeers?.() || [];
     const appState = getState();
-    const myName = appState.playerName || 'Vaani';
+    const myName = appState.playerName || 'Explorer';
     const myUnicorn = appState.unicornName || 'Starlight';
 
     const closeBtn = el('button', {
@@ -96,7 +96,7 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
       const codeInput = el('input', {
         type: 'text',
         className: 'ui-input',
-        placeholder: 'e.g. STAR or VAANI',
+        placeholder: 'e.g. STAR or OTTER',
         maxlength: '16',
         'aria-label': 'Private room code',
         value: draftCode,
