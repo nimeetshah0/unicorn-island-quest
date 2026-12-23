@@ -374,7 +374,7 @@ export function initHud(rootEl, callbacks = {}) {
     const flowerQuestBtn = el('button', {
       type: 'button',
       className: 'subject-chip',
-      style: { borderColor: '#ec4899', color: '#be185d' },
+      style: { borderColor: 'var(--accent-2)', color: 'var(--accent-2)' },
       title: 'Play Blossom Rush — pick 12 flowers before time runs out!',
       text: '🌸 Flower Quest',
     });
