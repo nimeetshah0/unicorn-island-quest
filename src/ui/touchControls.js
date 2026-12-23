@@ -10,6 +10,7 @@ export function initTouchControls(rootEl, callbacks = {}) {
       setVisible() {},
       setRiding() {},
       setParked() {},
+      setMounting() {},
       setGlideHint() {},
       dispose() {},
     };
@@ -190,28 +191,45 @@ export function initTouchControls(rootEl, callbacks = {}) {
 
   let isCurrentlyRiding = false;
   let isCurrentlyParked = false;
+  let isCurrentlyMounting = false;
 
   function syncRideLabel() {
     rideBtn.classList.toggle('is-riding', isCurrentlyRiding);
     rideBtn.setAttribute('aria-pressed', String(isCurrentlyRiding));
     if (isCurrentlyRiding) {
       rideBtn.setAttribute('aria-label', 'Hop off unicorn');
+    } else if (isCurrentlyMounting) {
+      rideBtn.setAttribute('aria-label', 'Unicorn is coming to you — tap to cancel');
     } else if (isCurrentlyParked) {
       rideBtn.setAttribute('aria-label', 'Unicorn is stabled — visit stable to call');
     } else {
       rideBtn.setAttribute('aria-label', 'Ride unicorn');
     }
     const lbl = rideBtn.querySelector('.roblox-btn-label');
-    if (lbl) lbl.textContent = isCurrentlyRiding ? 'Hop Off' : (isCurrentlyParked ? 'Stabled' : 'Ride');
+    if (lbl) {
+      lbl.textContent = isCurrentlyRiding
+        ? 'Hop Off'
+        : isCurrentlyMounting
+          ? 'Coming…'
+          : isCurrentlyParked
+            ? 'Stabled'
+            : 'Ride';
+    }
   }
 
   function setRiding(flag) {
     isCurrentlyRiding = Boolean(flag);
+    if (isCurrentlyRiding) isCurrentlyMounting = false;
     syncRideLabel();
   }
 
   function setParked(flag) {
     isCurrentlyParked = Boolean(flag);
+    syncRideLabel();
+  }
+
+  function setMounting(flag) {
+    isCurrentlyMounting = Boolean(flag);
     syncRideLabel();
   }
 
@@ -228,5 +246,5 @@ export function initTouchControls(rootEl, callbacks = {}) {
     window.removeEventListener('pointercancel', onStickUp);
   }
 
-  return { setVisible, setRiding, setParked, setGlideHint, dispose };
+  return { setVisible, setRiding, setParked, setMounting, setGlideHint, dispose };
 }

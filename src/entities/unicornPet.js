@@ -2166,12 +2166,12 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const appleAllowed = Boolean(
       apple && (!parkedInStall || !parkedStall || Math.hypot(apple.x - parkedStall.x, apple.z - parkedStall.z) < 9.0)
     );
-    if (appleAllowed && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup' && state !== 'walkToStall') {
+    if (appleAllowed && state !== 'seekApple' && state !== 'celebrate' && state !== 'powerup' && state !== 'walkToStall' && state !== 'approachMount' && state !== 'mountWait') {
       state = 'seekApple';
       stateTimer = 0;
     }
 
-    if (studioMode && !parkedInStall && (state === 'graze' || state === 'rest' || state === 'walkToStall' || state === 'parked')) {
+    if (studioMode && !parkedInStall && (state === 'graze' || state === 'rest' || state === 'walkToStall' || state === 'parked' || state === 'approachMount' || state === 'mountWait')) {
       setState('follow');
     } else if (state === 'parked') {
       const stallYaw = targetStall?.yaw ?? parkedStall?.yaw;
@@ -2188,8 +2188,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       } else if (stateTimer > 4.4 || (isMoving && farFromPlayer)) {
         setState('follow');
       }
-    } else if (state === 'walkToStall') {
-      // Keep walking cleanly into the assigned stall until arrival
+    } else if (state === 'walkToStall' || state === 'approachMount' || state === 'mountWait') {
+      // Hold steady in mount / stall-approach state until controller transitions
     } else if (isMoving) {
       idleStillTime = 0;
       if (state === 'graze') setState('follow');
@@ -2317,6 +2317,30 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         }
         stateTimer = 0;
       }
+    } else if (state === 'approachMount' && playerPos) {
+      const dxDirect = playerPos.x - group.position.x;
+      const dzDirect = playerPos.z - group.position.z;
+      const distDirect = Math.hypot(dxDirect, dzDirect);
+      if (distDirect > 1.05) {
+        const wp = resolveStableWaypoint(group.position.x, group.position.z, playerPos.x, playerPos.z);
+        const dx = wp.x - group.position.x;
+        const dz = wp.z - group.position.z;
+        const dist = Math.hypot(dx, dz) || 0.0001;
+        const approachSpeed = Math.min(8.4, 4.2 + distDirect * 1.1) * tirednessFactor;
+        targetFollowVX = (dx / dist) * approachSpeed;
+        targetFollowVZ = (dz / dist) * approachSpeed;
+        group.rotation.y = lerpAngle(group.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-10 * safeDt));
+      } else {
+        targetFollowVX = 0;
+        targetFollowVZ = 0;
+        group.rotation.y = lerpAngle(group.rotation.y, playerYaw, 1 - Math.exp(-9 * safeDt));
+      }
+    } else if (state === 'mountWait') {
+      targetFollowVX = 0;
+      targetFollowVZ = 0;
+      followVelX *= Math.exp(-20 * safeDt);
+      followVelZ *= Math.exp(-20 * safeDt);
+      group.rotation.y = lerpAngle(group.rotation.y, playerYaw, 1 - Math.exp(-9 * safeDt));
     } else if (state === 'seekApple' && apple) {
       const dxDirect = apple.x - group.position.x;
       const dzDirect = apple.z - group.position.z;

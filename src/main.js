@@ -750,6 +750,8 @@ function bootstrap() {
         unicorn.callFromStall?.();
         touchControls?.setParked?.(false);
       }
+      controller.cancelMount?.('interrupted');
+      touchControls?.setMounting?.(false);
       isRiding = true;
       controller.setRiding(true);
       hud?.setRidingState(true);
@@ -1022,7 +1024,25 @@ function bootstrap() {
   function toggleRide() {
     if (controller.isSleeping()) controller.wakeFromCampsite(false);
     const uName = gameState.getState().unicornName || 'Starlight';
-    if (!isRiding && unicorn.isParkedInStall?.()) {
+    if (isRiding) {
+      isRiding = false;
+      controller.setRiding(false);
+      hud?.setRidingState(false);
+      touchControls?.setMounting?.(false);
+      touchControls?.setRiding(false);
+      touchControls?.setGlideHint(false);
+      playSound('hop');
+      hud?.showBubble(`✨ Safely dismounted beside ${uName}.`);
+      return false;
+    }
+    if (controller.isMounting?.()) {
+      controller.cancelMount('user_cancel');
+      touchControls?.setMounting?.(false);
+      playSound('tap');
+      hud?.showBubble(`✨ Okay, staying on foot!`);
+      return false;
+    }
+    if (unicorn.isParkedInStall?.()) {
       if (!isNearStableOrCamp()) {
         const stallNum = unicorn.getParkedStall?.()?.num;
         const where = stallNum ? `Stall #${stallNum}` : 'the Magic Stable';
@@ -1038,15 +1058,36 @@ function bootstrap() {
       unicorn.callFromStall?.();
       touchControls?.setParked?.(false);
     }
-    isRiding = !isRiding;
-    controller.setRiding(isRiding);
-    hud?.setRidingState(isRiding);
-    touchControls?.setRiding(isRiding);
-    touchControls?.setGlideHint(isRiding && gameState.getBondLevel().level >= 3);
-    playSound('hop');
-    hud?.showBubble(isRiding ? `🦄 Wheee! Riding ${uName}!` : `✨ Safely dismounted beside ${uName}.`);
-    if (isRiding) tutorial?.notifyRide();
-    return isRiding;
+    const status = controller.requestMount({
+      onHopStart() {
+        playSound('hop');
+      },
+      onComplete() {
+        isRiding = true;
+        hud?.setRidingState(true);
+        touchControls?.setMounting?.(false);
+        touchControls?.setRiding(true);
+        touchControls?.setGlideHint(gameState.getBondLevel().level >= 3);
+        hud?.showBubble(`🦄 Wheee! Riding ${uName}!`);
+        tutorial?.notifyRide();
+      },
+      onCancel(reason) {
+        touchControls?.setMounting?.(false);
+        if (reason === 'blocked') {
+          const msg = `🦄 ${uName} couldn’t reach you around an obstacle — step into an open spot and tap Ride!`;
+          hud?.showBubble(msg);
+          hud?.showToast(msg);
+        }
+      },
+    });
+    if (status === 'approaching') {
+      touchControls?.setMounting?.(true);
+      playSound('coin');
+      hud?.showBubble(`🦄 Calling ${uName} over…`);
+    } else if (status === 'hopping') {
+      touchControls?.setMounting?.(true);
+    }
+    return status !== 'cancelled';
   }
 
   // 3. Pet / Care helper
@@ -1074,6 +1115,8 @@ function bootstrap() {
 
   function parkUnicornInStable() {
     const uName = gameState.getState().unicornName || 'Starlight';
+    controller.cancelMount?.('interrupted');
+    touchControls?.setMounting?.(false);
     if (isRiding) {
       isRiding = false;
       controller.setRiding(false);
@@ -1356,6 +1399,8 @@ function bootstrap() {
       lastCompletedGuideId = null;
       manualGuideIndex = -1;
       currentGuideGoal = null;
+      controller.cancelMount?.('interrupted');
+      touchControls?.setMounting?.(false);
       isRiding = false;
       unicorn.callFromStall?.();
       touchControls?.setParked?.(false);

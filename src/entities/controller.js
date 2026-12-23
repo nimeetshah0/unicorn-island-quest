@@ -158,6 +158,16 @@ export function createWorldController(opts = {}) {
   let isGrounded = true;
   let isGliding = false;
   let isRiding = false;
+  let mountState = 'none'; // 'none' | 'approaching' | 'hopping'
+  let mountApproachTime = 0;
+  let mountBestDist = Infinity;
+  let mountStallTime = 0;
+  let mountHopTime = 0;
+  const MOUNT_HOP_DURATION = 0.36;
+  const mountHopStartPos = new THREE.Vector3();
+  const mountHopTargetPos = new THREE.Vector3();
+  let mountHopStartYaw = 0;
+  let mountCallbacks = null;
   let studioMode = false;
   let studioFocus = 'default';
   let cutsceneCamPos = null;
@@ -1140,20 +1150,80 @@ export function createWorldController(opts = {}) {
     }
   }
 
+  function startMountHop() {
+    mountState = 'hopping';
+    mountHopTime = 0;
+    mountHopStartPos.copy(avatar?.group ? avatar.group.position : playerPos);
+    mountHopStartYaw = playerYaw;
+    velX = 0;
+    velZ = 0;
+    turnBank = 0;
+    unicorn?.setState?.('mountWait');
+    mountCallbacks?.onHopStart?.();
+  }
+
+  function cancelMount(reason = 'cancelled') {
+    if (mountState === 'none') return false;
+    mountState = 'none';
+    mountApproachTime = 0;
+    mountStallTime = 0;
+    mountBestDist = Infinity;
+    if (!isRiding && !unicorn?.isParkedInStall?.()) {
+      unicorn?.setState?.('follow');
+    }
+    const cb = mountCallbacks;
+    mountCallbacks = null;
+    cb?.onCancel?.(reason);
+    return true;
+  }
+
+  function requestMount(cbs = {}) {
+    if (isRiding) return 'already_riding';
+    if (mountState !== 'none') {
+      cancelMount('user_cancel');
+      return 'cancelled';
+    }
+    if (!unicorn?.group) {
+      setRiding(true);
+      cbs?.onComplete?.();
+      return 'mounted';
+    }
+    mountCallbacks = cbs;
+    const dist = Math.hypot(
+      unicorn.group.position.x - playerPos.x,
+      unicorn.group.position.z - playerPos.z
+    );
+    if (dist > 1.45) {
+      mountState = 'approaching';
+      mountApproachTime = 0;
+      mountBestDist = dist;
+      mountStallTime = 0;
+      unicorn.setState('approachMount');
+      return 'approaching';
+    }
+    startMountHop();
+    return 'hopping';
+  }
+
   function setRiding(flag) {
+    if (mountState !== 'none') {
+      cancelMount('dismount');
+    }
     isRiding = Boolean(flag);
     if (!isRiding) {
       isGliding = false;
-      const groundY = getTerrainHeight(playerPos.x, playerPos.z);
-      playerPos.y = groundY;
+      // Keep unicorn right where she stopped (no teleport!), step rider cleanly beside her
+      const ux = unicorn?.group ? unicorn.group.position.x : playerPos.x;
+      const uz = unicorn?.group ? unicorn.group.position.z : playerPos.z;
+      const sideX = ux - Math.cos(playerYaw) * 1.25;
+      const sideZ = uz + Math.sin(playerYaw) * 1.25;
+      const safeP = resolveCollisions(sideX, sideZ, 0.45, world?.biomes?.colliders, ux, uz);
+      const groundY = getTerrainHeight(safeP.x, safeP.z);
+      playerPos.set(safeP.x, groundY, safeP.z);
+      visualY = groundY;
       velocityY = 0;
       isGrounded = true;
       avatar?.group.position.copy(playerPos);
-      // Place unicorn gently beside Vaani when dismounting, outside solid objects
-      const sideX = playerPos.x + Math.cos(playerYaw) * 1.55;
-      const sideZ = playerPos.z - Math.sin(playerYaw) * 1.55;
-      const safeU = resolveCollisions(sideX, sideZ, 0.58, world?.biomes?.colliders, playerPos.x, playerPos.z);
-      unicorn?.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
       unicorn?.setState('follow');
     } else {
       if (unicorn?.group) {
@@ -1305,10 +1375,33 @@ export function createWorldController(opts = {}) {
     if (sleepingAtCamp) {
       avatar?.setAnimationState('sleep');
     }
-    if (movementLocked || sleepingAtCamp) {
+    if (movementLocked || sleepingAtCamp || mountState === 'hopping') {
       velX = 0;
       velZ = 0;
       turnBank = 0;
+    }
+    if (mountState !== 'none' && (studioMode || Boolean(cutsceneCamPos) || sleepingAtCamp)) {
+      cancelMount('interrupted');
+    }
+    if (mountState === 'approaching' && unicorn?.group) {
+      const mDist = Math.hypot(
+        unicorn.group.position.x - playerPos.x,
+        unicorn.group.position.z - playerPos.z
+      );
+      if (mDist <= 1.45) {
+        startMountHop();
+      } else {
+        if (mDist < mountBestDist - 0.12) {
+          mountBestDist = mDist;
+          mountStallTime = 0;
+        } else {
+          mountStallTime += clampedDt;
+        }
+        mountApproachTime += clampedDt;
+        if (mountStallTime > 2.4 || mountApproachTime > 6.5) {
+          cancelMount('blocked');
+        }
+      }
     }
     const prevX = playerPos.x;
     const prevZ = playerPos.z;
@@ -1447,7 +1540,47 @@ export function createWorldController(opts = {}) {
 
     // Sync avatar & unicorn positions
     const renderY = visualY !== null ? visualY : playerPos.y;
-    if (isRiding && unicorn?.group) {
+    if (mountState === 'hopping' && unicorn?.group) {
+      mountHopTime += clampedDt;
+      const t = Math.min(1, mountHopTime / MOUNT_HOP_DURATION);
+      const smooth = t * t * (3 - 2 * t);
+      if (unicorn.getSaddleWorldPos) {
+        unicorn.getSaddleWorldPos(mountHopTargetPos);
+      } else {
+        mountHopTargetPos.set(
+          unicorn.group.position.x,
+          unicorn.group.position.y + RIDE_SEAT_OFFSET_Y,
+          unicorn.group.position.z
+        );
+      }
+      const ax = mountHopStartPos.x + (mountHopTargetPos.x - mountHopStartPos.x) * smooth;
+      const az = mountHopStartPos.z + (mountHopTargetPos.z - mountHopStartPos.z) * smooth;
+      const ay = mountHopStartPos.y + (mountHopTargetPos.y - mountHopStartPos.y) * smooth + Math.sin(t * Math.PI) * 0.62;
+      if (avatar?.group) {
+        avatar.group.position.set(ax, ay, az);
+        avatar.group.rotation.y = lerpAngle(mountHopStartYaw, unicorn.group.rotation.y, smooth);
+        avatar.group.rotation.x = 0;
+        avatar.group.rotation.z = 0;
+      }
+      if (t >= 1) {
+        const ux = unicorn.group.position.x;
+        const uz = unicorn.group.position.z;
+        const gy = getTerrainHeight(ux, uz);
+        playerPos.set(ux, gy, uz);
+        visualY = gy;
+        playerYaw = unicorn.group.rotation.y;
+        mountState = 'none';
+        isRiding = true;
+        isGrounded = true;
+        velocityY = 0;
+        avatar?.setAnimationState('ride');
+        unicorn.setState('follow');
+        world?.spawnBurst?.(new THREE.Vector3(ux, gy + 1.0, uz), 0xf472b6, 12);
+        const cb = mountCallbacks;
+        mountCallbacks = null;
+        cb?.onComplete?.();
+      }
+    } else if (isRiding && unicorn?.group) {
       unicorn.group.position.set(playerPos.x, renderY, playerPos.z);
       unicorn.group.rotation.y = playerYaw;
 
@@ -1474,6 +1607,7 @@ export function createWorldController(opts = {}) {
     // Animation state updates (driven continuously by speedRatio)
     if (avatar) {
       if (celebrationTimer > 0) avatar.setAnimationState('celebrate');
+      else if (mountState === 'hopping') avatar.setAnimationState(mountHopTime / MOUNT_HOP_DURATION < 0.62 ? 'jump' : 'ride');
       else if (isRiding) avatar.setAnimationState('ride');
       else if (effectiveMoving) avatar.setAnimationState(speedRatio >= 0.72 || isRunning ? 'run' : 'walk');
       else avatar.setAnimationState('idle');
@@ -1914,6 +2048,9 @@ export function createWorldController(opts = {}) {
     setCutsceneCamera,
     clearCutsceneCamera,
     setRiding,
+    requestMount,
+    cancelMount,
+    isMounting: () => mountState !== 'none',
     setStickVector,
     setGuideTarget,
     summonGuide,
