@@ -1906,7 +1906,8 @@ function buildUnicornStable(woodMat) {
     doorRPivot,
     waterMat: troughWaterMat,
     center: new THREE.Vector3(sx, sy, sz),
-    doorway: toWorld(0, doorZ + 0.4),
+    doorway: toWorld(0, doorZ + 0.55),
+    doorInner: toWorld(0, doorZ - 1.25),
     feedPos: toWorld(-3.15, 2.45),
     brushPos: toWorld(3.15, 2.45),
     feedStationGroup,
@@ -2216,6 +2217,9 @@ export function createBiomes(scene) {
   function addBoxCollider(x, z, hx, hz, rotY = 0) {
     colliders.push({ type: 'box', x, z, hx, hz, rotY });
   }
+  function addArcWallCollider(x, z, radius, thickness, rotY, doorHalfAngle) {
+    colliders.push({ type: 'arcWall', x, z, radius, thickness, rotY, doorHalfAngle });
+  }
   function addLocalBox(baseX, baseZ, rotY, localX, localZ, hx, hz) {
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
@@ -2271,28 +2275,26 @@ export function createBiomes(scene) {
     position: stable.brushPos.clone(),
     radius: 2.3,
   });
-  // Circular Stable perimeter wall colliders (leaving the ~3.9m front doorway 100% open!)
-  const wallStart = stable.doorHalfAngle + 0.14;
-  const wallEnd = Math.PI * 2 - stable.doorHalfAngle - 0.14;
-  for (let i = 0; i < 14; i++) {
-    const a = wallStart + (i / 13) * (wallEnd - wallStart);
-    addLocalCircle(
-      stable.center.x,
-      stable.center.z,
-      stable.rotY,
-      Math.sin(a) * (stable.radius - 0.05),
-      Math.cos(a) * (stable.radius - 0.05),
-      0.42
-    );
-  }
+  // Circular Stable gapless perimeter arcWall + solid doorway jamb posts
+  addArcWallCollider(stable.center.x, stable.center.z, stable.radius - 0.04, 0.28, stable.rotY, stable.doorHalfAngle);
+  const stableDoorZ = stable.radius * Math.cos(stable.doorHalfAngle);
+  const stableDoorHalfW = stable.radius * Math.sin(stable.doorHalfAngle);
+  addLocalCircle(stable.center.x, stable.center.z, stable.rotY, -stableDoorHalfW, stableDoorZ, 0.24);
+  addLocalCircle(stable.center.x, stable.center.z, stable.rotY, stableDoorHalfW, stableDoorZ, 0.24);
   // Thin radial stall dividers between stalls 1–5
   const stCos = Math.cos(stable.rotY);
   const stSin = Math.sin(stable.rotY);
   stable.dividerLocalBoxes.forEach((d) => {
     const wx = stable.center.x + d.x * stCos + d.z * stSin;
     const wz = stable.center.z - d.x * stSin + d.z * stCos;
-    addBoxCollider(wx, wz, 0.1, 0.85, stable.rotY + d.rot);
+    addBoxCollider(wx, wz, 0.09, 1.02, stable.rotY + d.rot);
   });
+  // Indoor Care Stations & Crystal Drinking Trough colliders
+  addLocalBox(stable.center.x, stable.center.z, stable.rotY, -3.15, 2.45, 0.68, 0.38);
+  addLocalBox(stable.center.x, stable.center.z, stable.rotY, 3.15, 2.45, 0.68, 0.38);
+  const trWx = stable.center.x + (-3.9) * stCos + 0.85 * stSin;
+  const trWz = stable.center.z - (-3.9) * stSin + 0.85 * stCos;
+  addBoxCollider(trWx, trWz, 0.68, 0.30, stable.rotY + Math.PI / 2 - 0.25);
 
   const fountain = buildCrystalFountain(stoneMat);
   const bondSign = createFloatingSignSprite('🌈 Bond Mission', '#9333ea');
@@ -2341,8 +2343,8 @@ export function createBiomes(scene) {
     position: campsite.center.clone(),
     radius: 4.6,
   });
-  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, -1.6, -1.4, 1.3);
-  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, 1.7, -1.3, 1.3);
+  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, -1.6, -1.4, 1.05);
+  addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, 1.7, -1.3, 1.05);
   addLocalCircle(campsite.center.x, campsite.center.z, campsite.rotY, 0.05, 1.55, 0.72);
   const boulderSnowMat = new THREE.MeshStandardMaterial({
     color: 0xf0f6fc,
@@ -3777,7 +3779,10 @@ export function createBiomes(scene) {
     stableInfo: {
       center: stable.center,
       doorway: stable.doorway,
+      doorInner: stable.doorInner,
       radius: stable.radius,
+      rotY: stable.rotY,
+      doorHalfAngle: stable.doorHalfAngle,
       stalls: stable.stalls,
     },
     campsiteInfo: { center: campsite.center, sleepSpots: campsite.sleepSpots },

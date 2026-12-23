@@ -1883,6 +1883,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       onEatApple = null,
       colliders = null,
       resolveCollisions = null,
+      stableInfo = null,
     } = ctx;
 
     // Blink animation (peacefully closed eyes while resting!)
@@ -2228,11 +2229,44 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     let targetFollowVZ = 0;
     let appleEating = false;
 
+    const resolveStableWaypoint = (curX, curZ, destX, destZ) => {
+      if (!stableInfo?.center || !stableInfo?.doorway || !stableInfo?.doorInner) {
+        return { x: destX, z: destZ };
+      }
+      const cx = stableInfo.center.x;
+      const cz = stableInfo.center.z;
+      const r = stableInfo.radius || 5.2;
+      const uDx = curX - cx;
+      const uDz = curZ - cz;
+      const uDist = Math.hypot(uDx, uDz);
+      const tDist = Math.hypot(destX - cx, destZ - cz);
+      const uIn = uDist < r - 0.05;
+      const tIn = tDist < r - 0.05;
+      if (uIn === tIn) return { x: destX, z: destZ };
+
+      const rotY = stableInfo.rotY || 0;
+      const cos = Math.cos(rotY);
+      const sin = Math.sin(rotY);
+      const lx = uDx * cos - uDz * sin;
+      const lz = uDx * sin + uDz * cos;
+      const ang = Math.atan2(lx, lz);
+      const aligned = Math.abs(ang) < (stableInfo.doorHalfAngle || 0.39) * 0.55;
+
+      if (!uIn && tIn) {
+        return aligned && uDist < r + 1.1 ? stableInfo.doorInner : stableInfo.doorway;
+      }
+      return aligned && uDist > r - 1.8 ? stableInfo.doorway : stableInfo.doorInner;
+    };
+
     if (state === 'walkToStall' && targetStall) {
-      const dx = targetStall.x - group.position.x;
-      const dz = targetStall.z - group.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 0.35) {
+      const dxDirect = targetStall.x - group.position.x;
+      const dzDirect = targetStall.z - group.position.z;
+      const distDirect = Math.hypot(dxDirect, dzDirect);
+      if (distDirect > 0.35) {
+        const wp = resolveStableWaypoint(group.position.x, group.position.z, targetStall.x, targetStall.z);
+        const dx = wp.x - group.position.x;
+        const dz = wp.z - group.position.z;
+        const dist = Math.hypot(dx, dz) || 0.0001;
         targetFollowVX = (dx / dist) * 4.8;
         targetFollowVZ = (dz / dist) * 4.8;
         group.rotation.y = lerpAngle(group.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-8 * safeDt));
@@ -2252,10 +2286,14 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         stateTimer = 0;
       }
     } else if (state === 'seekApple' && apple) {
-      const dx = apple.x - group.position.x;
-      const dz = apple.z - group.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 0.78) {
+      const dxDirect = apple.x - group.position.x;
+      const dzDirect = apple.z - group.position.z;
+      const distDirect = Math.hypot(dxDirect, dzDirect);
+      if (distDirect > 0.78) {
+        const wp = resolveStableWaypoint(group.position.x, group.position.z, apple.x, apple.z);
+        const dx = wp.x - group.position.x;
+        const dz = wp.z - group.position.z;
+        const dist = Math.hypot(dx, dz) || 0.0001;
         targetFollowVX = (dx / dist) * 5.2;
         targetFollowVZ = (dz / dist) * 5.2;
         const targetYaw = Math.atan2(dx, dz);
@@ -2265,7 +2303,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         appleEating = true;
         neckPivot.rotation.x += (1.15 - neckPivot.rotation.x) * Math.min(1, safeDt * 8);
         headPivot.rotation.x += (-0.25 + Math.sin(elapsed * 16) * 0.12 - headPivot.rotation.x) * Math.min(1, safeDt * 10);
-        if (stateTimer > 0.9 || (dist < 0.78 && neckPivot.rotation.x > 0.85)) {
+        if (stateTimer > 0.9 || (distDirect < 0.78 && neckPivot.rotation.x > 0.85)) {
           const eatenId = apple.id;
           manualApple = null;
           if (typeof onEatApple === 'function') onEatApple(eatenId);
@@ -2277,13 +2315,17 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       const sideOffsetZ = -Math.sin(playerYaw) * 1.55 - Math.cos(playerYaw) * 0.6;
       desiredPos.set(playerPos.x + sideOffsetX, 0, playerPos.z + sideOffsetZ);
 
-      const dx = desiredPos.x - group.position.x;
-      const dz = desiredPos.z - group.position.z;
-      const dist = Math.hypot(dx, dz);
+      const dxDirect = desiredPos.x - group.position.x;
+      const dzDirect = desiredPos.z - group.position.z;
+      const distDirect = Math.hypot(dxDirect, dzDirect);
 
-      if (dist > 0.50 && (state === 'follow' || dist > 2.2)) {
+      if (distDirect > 0.50 && (state === 'follow' || distDirect > 2.2)) {
         if (state === 'graze') setState('follow');
-        const targetSpeed = Math.min(6.4, 1.4 + dist * 1.35) * tirednessFactor;
+        const wp = resolveStableWaypoint(group.position.x, group.position.z, desiredPos.x, desiredPos.z);
+        const dx = wp.x - group.position.x;
+        const dz = wp.z - group.position.z;
+        const dist = Math.hypot(dx, dz) || 0.0001;
+        const targetSpeed = Math.min(6.4, 1.4 + distDirect * 1.35) * tirednessFactor;
         targetFollowVX = (dx / dist) * targetSpeed;
         targetFollowVZ = (dz / dist) * targetSpeed;
         const targetYaw = Math.atan2(dx, dz);
@@ -2298,17 +2340,23 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     followVelX += (targetFollowVX - followVelX) * followAlpha;
     followVelZ += (targetFollowVZ - followVelZ) * followAlpha;
     const speed = Math.hypot(followVelX, followVelZ);
+    const prevUX = group.position.x;
+    const prevUZ = group.position.z;
     if (speed > 0.04) {
       group.position.x += followVelX * safeDt;
       group.position.z += followVelZ * safeDt;
     }
 
     lastSpeed = speed;
-    const nearTargetStall = Boolean(
-      state === 'walkToStall' && targetStall && Math.hypot(targetStall.x - group.position.x, targetStall.z - group.position.z) < 2.8
-    );
-    if (colliders && typeof resolveCollisions === 'function' && speed > 0.04 && !nearTargetStall) {
-      const safeU = resolveCollisions(group.position.x, group.position.z, 0.58, colliders);
+    if (colliders && typeof resolveCollisions === 'function' && speed > 0.04) {
+      const safeU = resolveCollisions(
+        group.position.x,
+        group.position.z,
+        state === 'walkToStall' ? 0.46 : 0.56,
+        colliders,
+        prevUX,
+        prevUZ
+      );
       group.position.x = safeU.x;
       group.position.z = safeU.z;
     }

@@ -32,14 +32,14 @@ function getBiomeGateInfo(biomeId) {
 }
 
 /**
- * Smooth sliding 2D collision resolution against circle & oriented-box colliders.
- * Runs 3 quick relaxation passes so players & pets slide cleanly along walls/fountain/trees.
+ * Smooth sliding 2D collision resolution against circle, oriented-box, and arcWall colliders.
+ * Runs 4 quick relaxation passes so players & pets slide cleanly along walls/fountain/trees.
  */
-export function resolveCollisions(x, z, actorRadius, colliders) {
+export function resolveCollisions(x, z, actorRadius, colliders, prevX = x, prevZ = z) {
   if (!Array.isArray(colliders) || colliders.length === 0) return { x, z };
   let rx = x;
   let rz = z;
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
       if (c.type === 'circle') {
@@ -60,10 +60,12 @@ export function resolveCollisions(x, z, actorRadius, colliders) {
       } else if (c.type === 'box') {
         const dx = rx - c.x;
         const dz = rz - c.z;
-        const cosN = Math.cos(-c.rotY);
-        const sinN = Math.sin(-c.rotY);
-        let lx = dx * cosN - dz * sinN;
-        let lz = dx * sinN + dz * cosN;
+        const cos = Math.cos(c.rotY || 0);
+        const sin = Math.sin(c.rotY || 0);
+        // Three.js Y-rotation inverse (world -> local):
+        // forward: wx = cx + lx*cos + lz*sin, wz = cz - lx*sin + lz*cos
+        let lx = dx * cos - dz * sin;
+        let lz = dx * sin + dz * cos;
         const cx = Math.max(-c.hx, Math.min(c.hx, lx));
         const cz = Math.max(-c.hz, Math.min(c.hz, lz));
 
@@ -76,10 +78,8 @@ export function resolveCollisions(x, z, actorRadius, colliders) {
           } else {
             lz += lz >= 0 ? penZ : -penZ;
           }
-          const cosP = Math.cos(c.rotY);
-          const sinP = Math.sin(c.rotY);
-          rx = c.x + lx * cosP - lz * sinP;
-          rz = c.z + lx * sinP + lz * cosP;
+          rx = c.x + lx * cos + lz * sin;
+          rz = c.z - lx * sin + lz * cos;
         } else {
           const odx = lx - cx;
           const odz = lz - cz;
@@ -89,10 +89,28 @@ export function resolveCollisions(x, z, actorRadius, colliders) {
             const push = (actorRadius - dist) / dist;
             lx += odx * push;
             lz += odz * push;
-            const cosP = Math.cos(c.rotY);
-            const sinP = Math.sin(c.rotY);
-            rx = c.x + lx * cosP - lz * sinP;
-            rz = c.z + lx * sinP + lz * cosP;
+            rx = c.x + lx * cos + lz * sin;
+            rz = c.z - lx * sin + lz * cos;
+          }
+        }
+      } else if (c.type === 'arcWall') {
+        const dx = rx - c.x;
+        const dz = rz - c.z;
+        const dist = Math.hypot(dx, dz);
+        const halfT = (c.thickness || 0.28) * 0.5;
+        const innerR = c.radius - halfT - actorRadius;
+        const outerR = c.radius + halfT + actorRadius;
+        if (dist > 0.0001 && dist > innerR && dist < outerR) {
+          const cos = Math.cos(c.rotY || 0);
+          const sin = Math.sin(c.rotY || 0);
+          const lx = dx * cos - dz * sin;
+          const lz = dx * sin + dz * cos;
+          const localAngle = Math.atan2(lx, lz);
+          if (Math.abs(localAngle) >= (c.doorHalfAngle || 0)) {
+            const prevDist = Math.hypot(prevX - c.x, prevZ - c.z);
+            const targetR = prevDist < c.radius ? innerR : outerR;
+            rx = c.x + (dx / dist) * targetR;
+            rz = c.z + (dz / dist) * targetR;
           }
         }
       }
@@ -1128,7 +1146,7 @@ export function createWorldController(opts = {}) {
       // Place unicorn gently beside Vaani when dismounting, outside solid objects
       const sideX = playerPos.x + Math.cos(playerYaw) * 1.55;
       const sideZ = playerPos.z - Math.sin(playerYaw) * 1.55;
-      const safeU = resolveCollisions(sideX, sideZ, 0.58, world?.biomes?.colliders);
+      const safeU = resolveCollisions(sideX, sideZ, 0.58, world?.biomes?.colliders, playerPos.x, playerPos.z);
       unicorn?.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
       unicorn?.setState('follow');
     } else {
@@ -1157,7 +1175,7 @@ export function createWorldController(opts = {}) {
     isGliding = false;
     avatar?.group.position.copy(playerPos);
     if (unicorn?.group) {
-      const safeU = resolveCollisions(safe.x + 1.55, safe.z - 0.5, 0.58, world?.biomes?.colliders);
+      const safeU = resolveCollisions(safe.x + 1.55, safe.z - 0.5, 0.58, world?.biomes?.colliders, safe.x, safe.z);
       unicorn.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
     }
     world?.spawnBurst?.(new THREE.Vector3(safe.x, groundY + 1.0, safe.z), 0xa855f7, 18);
@@ -1293,16 +1311,32 @@ export function createWorldController(opts = {}) {
     const stepSpeed = Math.hypot(velX, velZ);
 
     if (stepSpeed > 0.035) {
-      const nextX = playerPos.x + velX * clampedDt;
-      const nextZ = playerPos.z + velZ * clampedDt;
-      const clamped = clampToIsland(nextX, nextZ);
-      const checked = deflectFromLockedGates(clamped.x, clamped.z);
-      const resolved = resolveCollisions(
-        checked.x,
-        checked.z,
-        isRiding ? 0.68 : 0.45,
-        world?.biomes?.colliders
-      );
+      const actorR = isRiding ? 0.68 : 0.45;
+      const totalDx = velX * clampedDt;
+      const totalDz = velZ * clampedDt;
+      const totalStep = Math.hypot(totalDx, totalDz);
+      const maxStep = 0.22;
+      const subSteps = Math.max(1, Math.min(8, Math.ceil(totalStep / maxStep)));
+      const subDx = totalDx / subSteps;
+      const subDz = totalDz / subSteps;
+      let curX = prevX;
+      let curZ = prevZ;
+      for (let s = 0; s < subSteps; s++) {
+        const stepPrevX = curX;
+        const stepPrevZ = curZ;
+        const clamped = clampToIsland(stepPrevX + subDx, stepPrevZ + subDz);
+        const checked = deflectFromLockedGates(clamped.x, clamped.z);
+        const resolved = resolveCollisions(
+          checked.x,
+          checked.z,
+          actorR,
+          world?.biomes?.colliders,
+          stepPrevX,
+          stepPrevZ
+        );
+        curX = resolved.x;
+        curZ = resolved.z;
+      }
 
       // Gentle slope/cliff & coastline water-edge deflection so players follow carved trails & passes
       const isSteepOrWet = (cx, cz) => {
@@ -1315,14 +1349,18 @@ export function createWorldController(opts = {}) {
         return false;
       };
 
-      if (!isSteepOrWet(resolved.x, resolved.z)) {
-        playerPos.x = resolved.x;
-        playerPos.z = resolved.z;
-      } else if (!isSteepOrWet(resolved.x, prevZ)) {
-        playerPos.x = resolved.x;
+      if (!isSteepOrWet(curX, curZ)) {
+        playerPos.x = curX;
+        playerPos.z = curZ;
+      } else if (!isSteepOrWet(curX, prevZ)) {
+        const slideX = resolveCollisions(curX, prevZ, actorR, world?.biomes?.colliders, prevX, prevZ);
+        playerPos.x = slideX.x;
+        playerPos.z = slideX.z;
         velZ *= 0.25;
-      } else if (!isSteepOrWet(prevX, resolved.z)) {
-        playerPos.z = resolved.z;
+      } else if (!isSteepOrWet(prevX, curZ)) {
+        const slideZ = resolveCollisions(prevX, curZ, actorR, world?.biomes?.colliders, prevX, prevZ);
+        playerPos.x = slideZ.x;
+        playerPos.z = slideZ.z;
         velX *= 0.25;
       } else {
         velX *= 0.25;

@@ -2047,6 +2047,7 @@ function bootstrap() {
       getTerrainHeight: sceneManager.getTerrainHeight,
       colliders: sceneManager.biomes.colliders,
       resolveCollisions: controller.resolveCollisions,
+      stableInfo: sceneManager.biomes.stableInfo,
       activeApple: ctrl.studioMode ? null : activeApple,
       onEatApple(eatenId) {
         if (activeApple && activeApple.id === eatenId) {
