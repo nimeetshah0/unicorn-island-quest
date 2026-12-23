@@ -488,11 +488,35 @@ export function initMapModal(dialogEl, callbacks = {}) {
       stroke: '#fde047',
       'stroke-width': '2',
     }));
+    // Live multiplayer friend markers
+    const remotePeers = callbacks.getRemotePeers?.() || [];
+    for (const fp of remotePeers) {
+      svgMap.appendChild(sEl('circle', {
+        cx: fp.x,
+        cy: fp.z,
+        r: 5.0,
+        fill: '#14b8a6',
+        stroke: '#ffffff',
+        'stroke-width': '1.8',
+      }));
+      const fLbl = sEl('text', {
+        x: fp.x,
+        y: fp.z - 8,
+        'text-anchor': 'middle',
+        'font-size': '7.2',
+        'font-weight': '900',
+        fill: '#0f766e',
+      });
+      fLbl.textContent = String(fp.name || 'Friend').slice(0, 10);
+      svgMap.appendChild(fLbl);
+    }
     const mapWrap = el('div', { className: 'island-trail-map-wrap' }, [
       svgMap,
       el('div', {
         style: { fontSize: '0.8rem', fontWeight: '800', color: 'var(--ink-muted)', textAlign: 'center' },
-        text: '▲ Mountain Peaks  ·  - - Winding Trails  ·  ● Pink Dot = You',
+        text: remotePeers.length > 0
+          ? '▲ Peaks  ·  ● Pink = You  ·  ● Teal = Friends'
+          : '▲ Mountain Peaks  ·  - - Winding Trails  ·  ● Pink Dot = You',
       }),
     ]);
 

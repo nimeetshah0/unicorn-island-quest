@@ -1,10 +1,46 @@
 /* =====================================================================
-   Unicorn Island 3D — Lazy Web Audio Chimes & Read-Aloud Speech Helper
+   Unicorn Island 3D — iPadOS-Safe Web Audio Chimes, Voice Playback & TTS
+   Uses fetch() + Web Audio decodeAudioData() for cutscene .m4a narration
+   so Apple CoreMedia never blocks on missing HTTP 206 byte-ranges or
+   exhausts AVPlayer decoders. Includes hardened speechSynthesis fallback.
    ===================================================================== */
 
 import { getState } from '../state/gameState.js';
 
 let _ctx = null;
+let _audioUnlocked = false;
+let _unlockInstalled = false;
+
+const VOICE_CACHE_VER = '2';
+const RAW_CACHE_MAX = 14;
+const DECODED_CACHE_MAX = 10;
+
+const _rawAudioCache = new Map();
+const _decodedAudioCache = new Map();
+let _activeVoiceSource = null;
+let _voicePlaySeq = 0;
+
+let _activeUtterance = null;
+let _speakSeq = 0;
+let _speakTimer = null;
+let _cachedVoices = [];
+
+function lruGet(map, key) {
+  if (!map.has(key)) return null;
+  const val = map.get(key);
+  map.delete(key);
+  map.set(key, val);
+  return val;
+}
+
+function lruSet(map, key, val, max) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > max) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+}
 
 function getCtx() {
   if (_ctx) return _ctx;
@@ -16,6 +52,99 @@ function getCtx() {
     return null;
   }
   return _ctx;
+}
+
+function ensureCtxRunning(ctx) {
+  if (!ctx) return;
+  if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+    ctx.resume().catch(() => {});
+  }
+}
+
+export function canSpeak() {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+}
+
+function refreshVoices() {
+  if (!canSpeak()) return [];
+  try {
+    const v = window.speechSynthesis.getVoices();
+    if (Array.isArray(v) && v.length > 0) _cachedVoices = v;
+  } catch {
+    // ignore
+  }
+  return _cachedVoices;
+}
+
+function pickBestEnglishVoice() {
+  const voices = refreshVoices();
+  if (!voices.length) return null;
+  const byName = (re) => voices.find((v) => re.test(v.name || '') && /^en/i.test(v.lang || ''));
+  return (
+    voices.find((v) => /^en-CA/i.test(v.lang || '')) ||
+    byName(/samantha|ava|allison|siri|zoe|nicky|kate|serena/i) ||
+    voices.find((v) => /^en-US/i.test(v.lang || '')) ||
+    voices.find((v) => /^en/i.test(v.lang || '')) ||
+    null
+  );
+}
+
+export function unlockAudio() {
+  const ctx = getCtx();
+  if (ctx) {
+    ensureCtxRunning(ctx);
+    if (!_audioUnlocked) {
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+        _audioUnlocked = true;
+      } catch {
+        // ignore until next gesture
+      }
+    }
+  }
+  if (canSpeak()) {
+    refreshVoices();
+    try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function installAudioUnlock() {
+  if (_unlockInstalled || typeof window === 'undefined') return;
+  _unlockInstalled = true;
+
+  const onGesture = () => unlockAudio();
+  window.addEventListener('pointerdown', onGesture, { passive: true });
+  window.addEventListener('touchstart', onGesture, { passive: true });
+  window.addEventListener('click', onGesture, { passive: true });
+  window.addEventListener('keydown', onGesture, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      _audioUnlocked = false;
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    _audioUnlocked = false;
+  });
+
+  if (canSpeak()) {
+    refreshVoices();
+    try {
+      window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 function tone(ctx, freq, startOffset, duration, type = 'sine', peakGain = 0.14) {
@@ -37,9 +166,7 @@ export function playSound(kind = 'tap') {
   if (getState()?.muted) return;
   const ctx = getCtx();
   if (!ctx) return;
-  if (ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
-  }
+  ensureCtxRunning(ctx);
 
   switch (kind) {
     case 'success':
@@ -133,53 +260,76 @@ export function playNote(freq = 440, duration = 0.34) {
   if (getState()?.muted) return;
   const ctx = getCtx();
   if (!ctx) return;
-  if (ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
-  }
+  ensureCtxRunning(ctx);
   const f = Math.max(120, Math.min(2400, Number(freq) || 440));
   tone(ctx, f, 0.0, duration, 'triangle', 0.15);
   tone(ctx, f * 2, 0.01, duration * 0.72, 'sine', 0.05);
 }
 
-export function canSpeak() {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+function decodeAudioBuffer(ctx, arrayBuf) {
+  // Always copy because decodeAudioData detaches the passed ArrayBuffer on Safari/WebKit
+  const copy = arrayBuf.slice(0);
+  return new Promise((resolve, reject) => {
+    try {
+      const maybePromise = ctx.decodeAudioData(copy, resolve, reject);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.catch(reject);
+      }
+    } catch (err) {
+      reject(err);
+    }
+  });
 }
 
-const VOICE_CACHE_VER = '2';
-let _activeVoiceAudio = null;
-const _preloadedVoiceUrls = new Set();
+async function fetchRawClip(clipId) {
+  const cached = lruGet(_rawAudioCache, clipId);
+  if (cached) return cached;
+  const url = `/audio/cutscenes/${clipId}.m4a?v=${VOICE_CACHE_VER}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} loading voice clip ${clipId}`);
+  }
+  const buf = await res.arrayBuffer();
+  if (!buf || buf.byteLength < 1000) {
+    throw new Error(`Empty voice clip ${clipId}`);
+  }
+  lruSet(_rawAudioCache, clipId, buf, RAW_CACHE_MAX);
+  return buf;
+}
 
 export function stopVoiceClip() {
-  if (_activeVoiceAudio) {
+  _voicePlaySeq += 1;
+  if (_activeVoiceSource) {
     try {
-      _activeVoiceAudio.pause();
-      _activeVoiceAudio.currentTime = 0;
+      _activeVoiceSource.onended = null;
+      _activeVoiceSource.stop(0);
+      _activeVoiceSource.disconnect();
     } catch {
       // ignore
     }
-    _activeVoiceAudio = null;
+    _activeVoiceSource = null;
   }
 }
 
 export function preloadVoiceClip(clipId) {
-  if (!clipId || typeof Audio === 'undefined') return;
-  const url = `/audio/cutscenes/${clipId}.m4a?v=${VOICE_CACHE_VER}`;
-  if (_preloadedVoiceUrls.has(url)) return;
-  _preloadedVoiceUrls.add(url);
-  try {
-    const a = new Audio();
-    a.preload = 'auto';
-    a.src = url;
-  } catch {
-    // ignore
-  }
+  if (!clipId || typeof fetch === 'undefined') return;
+  if (_rawAudioCache.has(clipId) || _decodedAudioCache.has(clipId)) return;
+  fetchRawClip(clipId).catch(() => {});
 }
 
 export function stopSpeaking() {
   stopVoiceClip();
+  _speakSeq += 1;
+  if (_speakTimer) {
+    window.clearTimeout(_speakTimer);
+    _speakTimer = null;
+  }
+  _activeUtterance = null;
   if (!canSpeak()) return;
   try {
-    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
   } catch {
     // ignore
   }
@@ -191,66 +341,128 @@ export function playVoiceClip(clipId, fallbackText = '', { onStart, onEnd, onBlo
     return false;
   }
   stopSpeaking();
-  if (!clipId || typeof Audio === 'undefined') {
-    if (fallbackText) speakText(fallbackText);
+  if (!clipId) {
+    if (fallbackText) speakText(fallbackText, { onStart, onEnd });
+    else onEnd?.();
+    return true;
+  }
+
+  const ctx = getCtx();
+  if (!ctx || typeof fetch === 'undefined') {
+    if (fallbackText) speakText(fallbackText, { onStart, onEnd });
+    else onEnd?.();
     return false;
   }
 
-  const url = `/audio/cutscenes/${clipId}.m4a?v=${VOICE_CACHE_VER}`;
-  const audio = new Audio(url);
-  _activeVoiceAudio = audio;
-  let settled = false;
+  // Kick resume synchronously inside the user gesture callstack on iPadOS Safari
+  ensureCtxRunning(ctx);
+  const seq = ++_voicePlaySeq;
 
-  audio.addEventListener('playing', () => {
-    if (_activeVoiceAudio === audio) onStart?.();
-  });
-  audio.addEventListener('ended', () => {
-    if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
-    if (!settled) {
-      settled = true;
-      onEnd?.();
-    }
-  });
-  audio.addEventListener('error', () => {
-    if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
-    if (!settled) {
-      settled = true;
-      if (fallbackText) {
-        speakText(fallbackText);
-        onEnd?.();
-      } else {
-        onEnd?.();
+  (async () => {
+    try {
+      let audioBuf = lruGet(_decodedAudioCache, clipId);
+      if (!audioBuf) {
+        const raw = await fetchRawClip(clipId);
+        if (seq !== _voicePlaySeq) return;
+        audioBuf = await decodeAudioBuffer(ctx, raw);
+        if (seq !== _voicePlaySeq) return;
+        lruSet(_decodedAudioCache, clipId, audioBuf, DECODED_CACHE_MAX);
       }
-    }
-  });
 
-  const playPromise = audio.play();
-  if (playPromise && typeof playPromise.catch === 'function') {
-    playPromise.catch((err) => {
-      if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
-      if (err && err.name === 'NotAllowedError') {
+      if (ctx.state !== 'running') {
+        try {
+          await ctx.resume();
+        } catch {
+          // ignore
+        }
+      }
+      if (seq !== _voicePlaySeq) return;
+      if (ctx.state !== 'running') {
         onBlocked?.();
-      } else if (!settled) {
-        settled = true;
-        if (fallbackText) speakText(fallbackText);
-        onEnd?.();
+        return;
       }
-    });
-  }
+
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(ctx.destination);
+      _activeVoiceSource = src;
+      src.onended = () => {
+        if (_activeVoiceSource === src) _activeVoiceSource = null;
+        try {
+          src.disconnect();
+        } catch {
+          // ignore
+        }
+        if (seq === _voicePlaySeq) onEnd?.();
+      };
+      src.start(0);
+      onStart?.();
+    } catch {
+      if (seq !== _voicePlaySeq) return;
+      if (fallbackText) speakText(fallbackText, { onStart, onEnd });
+      else onEnd?.();
+    }
+  })();
+
   return true;
 }
 
-export function speakText(text) {
-  if (!canSpeak() || !text || getState()?.muted) return false;
-  stopSpeaking();
-  try {
-    const utter = new SpeechSynthesisUtterance(String(text));
-    utter.lang = 'en-CA';
-    utter.rate = 0.96;
-    utter.pitch = 1.05;
-    window.speechSynthesis.speak(utter);
-    return true;
-  } catch {
+export function speakText(text, { onStart, onEnd } = {}) {
+  if (!canSpeak() || !text || getState()?.muted) {
+    onEnd?.();
     return false;
   }
+  stopVoiceClip();
+  if (_speakTimer) {
+    window.clearTimeout(_speakTimer);
+    _speakTimer = null;
+  }
+  const seq = ++_speakSeq;
+
+  let wasBusy = false;
+  try {
+    wasBusy = Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending);
+    if (wasBusy) window.speechSynthesis.cancel();
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+  } catch {
+    // ignore
+  }
+
+  const doSpeak = () => {
+    if (seq !== _speakSeq) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(String(text));
+      const voice = pickBestEnglishVoice();
+      if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang || 'en-US';
+      } else {
+        utter.lang = 'en-US';
+      }
+      utter.rate = 0.96;
+      utter.pitch = 1.05;
+      _activeUtterance = utter;
+      utter.onstart = () => {
+        if (seq === _speakSeq) onStart?.();
+      };
+      utter.onend = () => {
+        if (_activeUtterance === utter) _activeUtterance = null;
+        if (seq === _speakSeq) onEnd?.();
+      };
+      utter.onerror = () => {
+        if (_activeUtterance === utter) _activeUtterance = null;
+        if (seq === _speakSeq) onEnd?.();
+      };
+      window.speechSynthesis.speak(utter);
+    } catch {
+      if (seq === _speakSeq) onEnd?.();
+    }
+  };
+
+  if (wasBusy) {
+    _speakTimer = window.setTimeout(doSpeak, 45);
+  } else {
+    doSpeak();
+  }
+  return true;
 }

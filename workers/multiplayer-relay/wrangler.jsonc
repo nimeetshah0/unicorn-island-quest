@@ -1,0 +1,19 @@
+{
+  "name": "unicorn-island-mp",
+  "main": "worker.js",
+  "compatibility_date": "2025-04-01",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ISLAND_ROOM",
+        "class_name": "IslandRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["IslandRoom"]
+    }
+  ]
+}

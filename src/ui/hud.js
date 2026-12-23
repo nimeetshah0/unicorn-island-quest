@@ -229,11 +229,32 @@ export function initHud(rootEl, callbacks = {}) {
       callbacks.onOpenStory?.();
     });
 
+    const mpStatus = callbacks.getMultiplayerStatus?.() || { state: 'offline', peerCount: 0 };
+    const mpLabel =
+      mpStatus.state === 'online'
+        ? `🟢 ${mpStatus.peerCount + 1} Live`
+        : mpStatus.state === 'connecting'
+          ? '🟡 Joining…'
+          : '👥 Friends';
+    const mpBtn = el('button', {
+      type: 'button',
+      className: `ui-btn ui-btn-sm mp-hud-btn${mpStatus.state === 'online' ? ' is-online' : ''}`,
+      style: { minHeight: '42px', padding: '0 10px', fontSize: '0.82rem' },
+      title: 'Play with friends on the same map!',
+      'aria-label': mpStatus.state === 'online' ? `Multiplayer online: ${mpStatus.peerCount + 1} explorers` : 'Open Friends multiplayer menu',
+      text: mpLabel,
+    });
+    mpBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenMultiplayer?.();
+    });
+
     const topLeft = el('div', { className: 'hud-pill-row' }, [
       explorerBadge,
       gemBadge,
       bondPill,
       storyBtn,
+      mpBtn,
     ]);
 
     const topRight = el('div', { className: 'hud-pill-row' }, [
@@ -379,6 +400,29 @@ export function initHud(rootEl, callbacks = {}) {
       subjectRow,
     ]);
 
+    const quickEmoteRow =
+      mpStatus.state === 'online'
+        ? el('div', { className: 'mp-emote-bar', 'aria-label': 'Quick waves to friends' }, [
+            { emoji: '👋', text: 'Hi!' },
+            { emoji: '❤️', text: 'Yay!' },
+            { emoji: '🦄', text: 'Follow me!' },
+            { emoji: '✨', text: 'Magic!' },
+          ].map((em) => {
+            const eb = el('button', {
+              type: 'button',
+              className: 'ui-btn ui-btn-sm mp-emote-btn',
+              'aria-label': `Send ${em.text} emote`,
+              title: em.text,
+              text: em.emoji,
+            });
+            eb.addEventListener('click', () => {
+              playSound('coin');
+              callbacks.onSendEmote?.(em.emoji, em.text);
+            });
+            return eb;
+          }))
+        : null;
+
     const midRow = el('div', {
       style: {
         display: 'flex',
@@ -390,7 +434,7 @@ export function initHud(rootEl, callbacks = {}) {
         marginTop: '8px',
       },
     }, [
-      el('div', { style: { pointerEvents: 'auto' } }, [carePanel]),
+      el('div', { style: { pointerEvents: 'auto', display: 'grid', gap: '8px' } }, [carePanel, quickEmoteRow].filter(Boolean)),
       el('div', { style: { pointerEvents: 'auto' } }, [compassPill]),
     ]);
 

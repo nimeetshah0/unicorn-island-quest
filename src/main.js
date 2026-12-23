@@ -7,11 +7,14 @@ import * as THREE from 'three';
 import { BIOMES } from './data/catalog.js';
 import { getDeviceProfile, installSafariCompatShims } from './utils/device.js';
 import * as gameState from './state/gameState.js';
-import { playSound, stopSpeaking } from './audio/sound.js';
+import { playSound, stopSpeaking, installAudioUnlock } from './audio/sound.js';
 import { createSceneManager } from './world/sceneManager.js';
 import { createKidAvatar } from './entities/kidAvatar.js';
 import { createUnicornPet } from './entities/unicornPet.js';
 import { createWorldController } from './entities/controller.js';
+import { createRemotePlayersManager } from './entities/remotePlayers.js';
+import { createMultiplayerClient, normalizeRoomCode } from './net/multiplayerClient.js';
+import { initMultiplayerModal } from './ui/multiplayerModal.js';
 import { initOnboardingStudio } from './ui/onboardingStudio.js';
 import { initHud } from './ui/hud.js';
 import { initTouchControls } from './ui/touchControls.js';
@@ -61,6 +64,7 @@ function attachDialogFallback(dialogEl) {
 
 function bootstrap() {
   installSafariCompatShims();
+  installAudioUnlock();
   const deviceProfile = getDeviceProfile();
   const tBootStart = performance.now();
   const bootSplash = document.getElementById('boot-splash');
@@ -81,9 +85,10 @@ function bootstrap() {
   const atlasDialog = document.getElementById('atlas-dialog');
   const parentDialog = document.getElementById('parent-dialog');
   const confirmResetDialog = document.getElementById('confirm-reset-dialog');
+  const multiplayerDialog = document.getElementById('multiplayer-dialog');
 
   // Safari / older-browser closedby="any" backdrop fallback & returnValue reset
-  [customizerDialog, questDialog, mapDialog, minigamesDialog, storyDialog, atlasDialog, parentDialog, confirmResetDialog].forEach(
+  [customizerDialog, questDialog, mapDialog, minigamesDialog, storyDialog, atlasDialog, parentDialog, confirmResetDialog, multiplayerDialog].forEach(
     attachDialogFallback
   );
 
@@ -127,6 +132,7 @@ function bootstrap() {
     const bond = gameState.getBondLevel().level;
     avatar.applyAppearance(s.appearance.avatar);
     unicorn.applyAppearance(s.appearance.unicorn, bond);
+    mpClient?.sendProfileUpdate?.();
   }
 
   function anyModalOpen() {
@@ -138,7 +144,8 @@ function bootstrap() {
         storyDialog?.open ||
         atlasDialog?.open ||
         parentDialog?.open ||
-        confirmResetDialog?.open
+        confirmResetDialog?.open ||
+        multiplayerDialog?.open
     );
   }
 
@@ -167,6 +174,9 @@ function bootstrap() {
   let miniGameHud;
   let storyModal;
   let cutsceneDirector;
+  let multiplayerModal;
+  let mpClient;
+  let remotePlayers;
   let atlas;
   let parent;
   let lastNearbyId = null;
@@ -1155,7 +1165,17 @@ function bootstrap() {
     onShowUnicornPower() {
       const uName = gameState.getState().unicornName || 'Starlight';
       controller.triggerPowerUpCelebration();
+      mpClient?.sendPowerBurst?.();
       hud.showBubble(`✨ ${uName} Magic Power Burst!`);
+    },
+    getMultiplayerStatus: () => mpClient?.getStatus() || { state: 'offline', peerCount: 0, peers: [] },
+    onOpenMultiplayer() {
+      multiplayerModal?.open();
+      updateInputState();
+    },
+    onSendEmote(emoji, text) {
+      mpClient?.sendEmote?.(emoji, text);
+      hud?.showBubble(`${emoji} ${text}`);
     },
     getGuideGoal: () => currentGuideGoal,
     isGuideVisible: () => controller.isGuideVisible(),
@@ -1336,6 +1356,7 @@ function bootstrap() {
         pendingPowerUpCelebration = null;
         const uName = gameState.getState().unicornName || 'Starlight';
         controller.triggerPowerUpCelebration();
+        mpClient?.sendPowerBurst?.();
         hud.showBubble(`✨ ${uName} Power Burst! ${p.perk}`);
         hud.showToast(`🌟 New Unicorn Power: ${p.perk}`);
         if (pendingStoryCelebration) {
@@ -1351,6 +1372,7 @@ function bootstrap() {
 
   map = initMapModal(mapDialog, {
     getPlayerPos: () => controller.getPlayerPos(),
+    getRemotePeers: () => remotePlayers?.getPeersList() || [],
     onFollowTrail(biome) {
       currentGuideGoal = {
         id: `trail_${biome.id}`,
@@ -1594,6 +1616,117 @@ function bootstrap() {
     },
   });
 
+  // Live 3D Remote Players & Cloudflare Durable Object Multiplayer Sync
+  remotePlayers = createRemotePlayersManager({
+    scene: sceneManager.scene,
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    spawnMagicPowerWave: sceneManager.spawnMagicPowerWave,
+  });
+
+  let lastLocalCtrlState = null;
+  mpClient = createMultiplayerClient({
+    getLocalProfile() {
+      const s = gameState.getState();
+      return {
+        name: s.playerName || 'Vaani',
+        unicornName: s.unicornName || 'Starlight',
+        bondLevel: gameState.getBondLevel().level,
+        appearance: s.appearance,
+      };
+    },
+    getLocalPose() {
+      const c = lastLocalCtrlState;
+      const p = c?.playerPos || controller.getPlayerPos();
+      return {
+        pos: { x: p.x, y: p.y, z: p.z },
+        yaw: c?.playerYaw || 0,
+        riding: Boolean(c?.isRiding),
+        moving: Boolean(c?.isMoving),
+        speedRatio: Number(c?.speedRatio || 0),
+        anim: c?.isRiding ? 'ride' : (c?.isMoving ? (c.speedRatio > 0.55 ? 'run' : 'walk') : 'idle'),
+        grounded: c ? c.isGrounded !== false : true,
+      };
+    },
+    onPeerJoin(peer) {
+      remotePlayers.upsertPeer(peer);
+      if (peer?.name) {
+        hud?.showToast(`🌈 ${peer.name} & ${peer.unicornName || 'Unicorn'} joined the island!`);
+      }
+      if (multiplayerDialog?.open) multiplayerModal?.render();
+    },
+    onPeerUpdate(peer) {
+      remotePlayers.upsertPeer(peer);
+      if (multiplayerDialog?.open) multiplayerModal?.render();
+    },
+    onPeerState(id, pose) {
+      remotePlayers.applyPeerState(id, pose);
+    },
+    onPeerEmote(id, emoji, text) {
+      remotePlayers.showEmote(id, emoji, text);
+    },
+    onPeerPowerBurst(id) {
+      remotePlayers.triggerPeerPowerBurst(id);
+    },
+    onPeerLeave(id) {
+      const list = remotePlayers.getPeersList();
+      const leaving = list.find((p) => p.id === id);
+      remotePlayers.removePeer(id);
+      if (leaving?.name) {
+        hud?.showToast(`👋 ${leaving.name} left the island.`);
+      }
+      if (multiplayerDialog?.open) multiplayerModal?.render();
+    },
+    onStatusChange() {
+      hud?.render();
+      if (multiplayerDialog?.open) multiplayerModal?.render();
+    },
+  });
+
+  multiplayerModal = initMultiplayerModal(multiplayerDialog, {
+    getStatus: () => mpClient.getStatus(),
+    getRemotePeers: () => remotePlayers.getPeersList(),
+    onJoinRoom(code) {
+      const clean = mpClient.connect(code);
+      hud?.showToast(`🌈 Joining ${clean === 'ISLAND' ? 'Public Island' : `Room ${clean}`}…`);
+    },
+    onLeaveRoom() {
+      mpClient.disconnect();
+      remotePlayers.clearAll();
+      hud?.showToast('🦄 Switched back to Solo mode.');
+    },
+    onTeleportToPeer(peer) {
+      if (!peer) return;
+      controller.teleportTo(peer.x + 1.6, peer.z + 1.2);
+      hud?.showBubble(`✨ Teleported next to ${peer.name}!`);
+    },
+    onSendEmote(emoji, text) {
+      mpClient.sendEmote(emoji, text);
+      hud?.showBubble(`${emoji} ${text}`);
+    },
+    onNotify(msg) {
+      hud?.showToast(msg);
+    },
+    onClose() {
+      updateInputState();
+      hud?.render();
+    },
+  });
+
+  // Auto-join room from ?room=CODE invite link once onboarding is complete
+  const inviteRoomParam = (() => {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('room');
+      return raw ? normalizeRoomCode(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (inviteRoomParam && gameState.getState().onboardingComplete) {
+    mpClient.connect(inviteRoomParam);
+    hud?.showToast(`🌈 Joining ${inviteRoomParam === 'ISLAND' ? 'Public Island' : `Room ${inviteRoomParam}`}…`);
+  }
+
   // Subscribe UI to state updates
   gameState.subscribe((state, reason) => {
     if (reason === 'option:skyMode') {
@@ -1659,6 +1792,11 @@ function bootstrap() {
 
     cutsceneDirector?.update(isPaused ? 0 : dt, elapsed);
     const ctrl = controller.update(isPaused ? 0 : dt, elapsed);
+    lastLocalCtrlState = ctrl;
+    if (!isPaused) {
+      remotePlayers?.update(dt, elapsed);
+      mpClient?.tick(dt);
+    }
     if (!isPaused && isRiding && ctrl.movedDelta > 0 && !anyModalOpen()) {
       rideDistAccum += ctrl.movedDelta;
       if (rideDistAccum >= 20) {
@@ -1802,6 +1940,9 @@ function bootstrap() {
     minigamesModal,
     storyModal,
     cutsceneDirector,
+    mpClient,
+    remotePlayers,
+    multiplayerModal,
     avatar,
     unicorn,
     state: gameState,
