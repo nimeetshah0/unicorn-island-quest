@@ -829,6 +829,12 @@ function bootstrap() {
       startMiniGame(it.gameId);
     } else if (it.kind === 'stableRest' || it.kind === 'campsiteRest') {
       handleCare('rest');
+    } else if (it.kind === 'stableFeed') {
+      playSound('munch');
+      handleCare('feed');
+    } else if (it.kind === 'stableBrush') {
+      playSound('shatter');
+      handleCare('brush');
     } else if (it.kind === 'bondMission') {
       startBondMission();
     } else if (it.kind === 'customizer') {
@@ -872,6 +878,48 @@ function bootstrap() {
       proximityRoot.hidden = false;
       return;
     }
+
+    const insideNow = isInsideStable();
+    if (insideNow && it?.kind !== 'stableFeed' && it?.kind !== 'stableBrush') {
+      const parked = Boolean(unicorn.isParkedInStall?.());
+      const stateKey = `__inside_stable__:${parked ? '1' : '0'}`;
+      if (lastNearbyId === stateKey) return;
+      lastNearbyId = stateKey;
+      proximityRoot.textContent = '';
+
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center;';
+
+      const parkBtn = document.createElement('button');
+      parkBtn.type = 'button';
+      parkBtn.className = 'proximity-btn';
+      parkBtn.textContent = parked ? '🦄 Call Unicorn' : '🦄 Park in Stall';
+      parkBtn.addEventListener('click', () => {
+        if (unicorn.isParkedInStall?.()) {
+          unicorn.setState('follow');
+          playSound('coin');
+          const uName = gameState.getState().unicornName || 'Starlight';
+          hud?.showBubble(`🦄 ${uName} is coming with you!`);
+        } else {
+          parkUnicornInStable();
+        }
+        lastNearbyId = '';
+      });
+
+      const sleepBtn = document.createElement('button');
+      sleepBtn.type = 'button';
+      sleepBtn.className = 'proximity-btn';
+      sleepBtn.textContent = '😴 Sleep (Stall + Camp)';
+      sleepBtn.addEventListener('click', () => {
+        handleCare('rest');
+      });
+
+      row.append(parkBtn, sleepBtn);
+      proximityRoot.appendChild(row);
+      proximityRoot.hidden = false;
+      return;
+    }
+
     const nextId = it ? it.id : null;
     if (nextId === lastNearbyId) return;
     lastNearbyId = nextId;
@@ -882,7 +930,9 @@ function bootstrap() {
     }
     let label = '✨ Interact';
     if (it.kind === 'minigame') label = `🎮 Play ${it.name}! (+Gems)`;
-    else if (it.kind === 'stableRest') label = '😴 Walk Unicorn into Stable & Sleep!';
+    else if (it.kind === 'stableFeed') label = '🍎 Feed Unicorn in Stable!';
+    else if (it.kind === 'stableBrush') label = '🪮 Brush Unicorn in Stable!';
+    else if (it.kind === 'stableRest') label = '🦄 Walk Inside or Sleep in Stable!';
     else if (it.kind === 'campsiteRest') label = '⛺ Sleep at Rider Campsite!';
     else if (it.kind === 'bondMission') label = '🌈 Start Bond Mission!';
     else if (it.kind === 'customizer') label = '🎨 Open Style Mirror!';
@@ -923,14 +973,53 @@ function bootstrap() {
   }
 
   // 3. Pet / Care helper
+  function isInsideStable() {
+    const info = sceneManager.biomes.stableInfo;
+    if (!info?.center) return false;
+    const pPos = avatar.group.position;
+    return Math.hypot(pPos.x - info.center.x, pPos.z - info.center.z) < (info.radius || 5.2) + 0.25;
+  }
+
+  function findBestStall() {
+    const stalls = sceneManager.biomes.stableInfo?.stalls || [];
+    const pos = unicorn.group.position;
+    let bestStall = stalls[0] || null;
+    let bestDist = Infinity;
+    for (const st of stalls) {
+      const d = Math.hypot(pos.x - st.x, pos.z - st.z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestStall = st;
+      }
+    }
+    return bestStall;
+  }
+
+  function parkUnicornInStable() {
+    const uName = gameState.getState().unicornName || 'Starlight';
+    if (isRiding) {
+      isRiding = false;
+      controller.setRiding(false);
+      hud?.setRidingState(false);
+      touchControls?.setRiding(false);
+      touchControls?.setGlideHint(false);
+    }
+    const stall = findBestStall();
+    if (!stall) return;
+    unicorn.parkInStall(stall);
+    playSound('coin');
+    sceneManager.spawnBurst({ x: stall.x, y: stall.y + 1.0, z: stall.z }, 0xf472b6, 16);
+    hud?.showBubble(`🦄 Parked ${uName} in Stall #${stall.num}! Feed, Brush, Pet, or Rest right here!`);
+  }
+
   function isNearStableOrCamp() {
     const stableC = sceneManager.biomes.stableInfo?.center;
     const campC = sceneManager.biomes.campsiteInfo?.center;
     const pPos = avatar.group.position;
     const uPos = unicorn.group.position;
     if (stableC) {
-      if (Math.hypot(pPos.x - stableC.x, pPos.z - stableC.z) <= 8.0) return true;
-      if (Math.hypot(uPos.x - stableC.x, uPos.z - stableC.z) <= 8.0) return true;
+      if (Math.hypot(pPos.x - stableC.x, pPos.z - stableC.z) <= 7.6) return true;
+      if (Math.hypot(uPos.x - stableC.x, uPos.z - stableC.z) <= 7.6) return true;
     }
     if (campC) {
       if (Math.hypot(pPos.x - campC.x, pPos.z - campC.z) <= 6.5) return true;
@@ -943,14 +1032,15 @@ function bootstrap() {
     const uName = gameState.getState().unicornName || 'Starlight';
     const pos = unicorn.group.position;
 
-    // Unicorns cannot sleep on the ground — riders must walk them to the 5-Stall Stable!
+    // Unicorns cannot sleep on the ground — riders must walk them to the Magic Unicorn Stable!
     if (type === 'rest') {
       if (!isNearStableOrCamp()) {
         playSound('tap');
-        const msg = `⛺ ${uName} can’t sleep on the ground! Walk ${uName} to the 5-Stall Stable — Pip will guide you!`;
+        const msg = `⛺ ${uName} can’t sleep on the ground! Walk through the Magic Stable door — Pip will guide you!`;
         hud.showBubble(msg);
         hud.showToast(msg);
-        controller.setGuideTarget({ x: 7.2, z: -3.2, label: '😴 5-Stall Stable' });
+        const door = sceneManager.biomes.stableInfo?.doorway || { x: 6.2, z: -2.6 };
+        controller.setGuideTarget({ x: door.x, z: door.z, label: '🦄 Magic Stable Door' });
         controller.summonGuide(12.0, { face: true });
         return;
       }
@@ -967,16 +1057,7 @@ function bootstrap() {
         touchControls?.setGlideHint(false);
       }
 
-      const stalls = sceneManager.biomes.stableInfo?.stalls || [];
-      let bestStall = stalls[0] || null;
-      let bestDist = Infinity;
-      for (const st of stalls) {
-        const d = Math.hypot(pos.x - st.x, pos.z - st.z);
-        if (d < bestDist) {
-          bestDist = d;
-          bestStall = st;
-        }
-      }
+      const bestStall = findBestStall();
       if (bestStall) {
         unicorn.sendToStableStall(bestStall);
         sceneManager.spawnBurst({ x: bestStall.x, y: bestStall.y + 0.9, z: bestStall.z }, 0xfde047, 16);
@@ -1061,6 +1142,14 @@ function bootstrap() {
       },
       onStableRest() {
         handleCare('rest');
+      },
+      onStableFeed() {
+        playSound('munch');
+        handleCare('feed');
+      },
+      onStableBrush() {
+        playSound('shatter');
+        handleCare('brush');
       },
       onCampsiteRest() {
         handleCare('rest');

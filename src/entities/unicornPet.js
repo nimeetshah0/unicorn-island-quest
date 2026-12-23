@@ -1485,6 +1485,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   let manualApple = null;
   let targetStall = null;
   let sleepingInStall = false;
+  let stallMode = 'sleep'; // 'sleep' | 'park'
   let blinkTimer = 2.1;
   let isBlinking = false;
   let gaitPhase = 0;
@@ -1789,9 +1790,10 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   function setState(name) {
     state = name;
     stateTimer = 0;
-    if (name !== 'walkToStall' && name !== 'rest') {
+    if (name !== 'walkToStall' && name !== 'rest' && name !== 'parked') {
       sleepingInStall = false;
       targetStall = null;
+      stallMode = 'sleep';
     }
   }
 
@@ -1799,6 +1801,16 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     if (!stall) return;
     targetStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0 };
     sleepingInStall = true;
+    stallMode = 'sleep';
+    state = 'walkToStall';
+    stateTimer = 0;
+  }
+
+  function parkInStall(stall) {
+    if (!stall) return;
+    targetStall = { x: stall.x, z: stall.z, yaw: stall.yaw ?? 0 };
+    sleepingInStall = false;
+    stallMode = 'park';
     state = 'walkToStall';
     stateTimer = 0;
   }
@@ -2031,7 +2043,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
 
     // Riding mode: controller drives position/heading; we animate continuous walk -> trot -> canter/gallop
     if (isRiding) {
-      if (state === 'rest' || state === 'walkToStall') setState('follow');
+      if (state === 'rest' || state === 'walkToStall' || state === 'parked') setState('follow');
       needBubbleSprite.visible = false;
       for (const zSp of zzzSprites) zSp.visible = false;
       idleStillTime = 0;
@@ -2123,8 +2135,14 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       stateTimer = 0;
     }
 
-    if (studioMode && (state === 'graze' || state === 'rest' || state === 'walkToStall')) {
+    if (studioMode && (state === 'graze' || state === 'rest' || state === 'walkToStall' || state === 'parked')) {
       setState('follow');
+    } else if (state === 'parked') {
+      const farOutside = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > 16.0;
+      if (targetStall) {
+        group.rotation.y = lerpAngle(group.rotation.y, targetStall.yaw, 1 - Math.exp(-6 * safeDt));
+      }
+      if (farOutside) setState('follow');
     } else if (state === 'rest') {
       const farFromPlayer = playerPos && Math.hypot(playerPos.x - group.position.x, playerPos.z - group.position.z) > (sleepingInStall ? 14.0 : 5.2);
       if (sleepingInStall) {
@@ -2224,8 +2242,13 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         followVelX = 0;
         followVelZ = 0;
         group.rotation.y = lerpAngle(group.rotation.y, targetStall.yaw, 1 - Math.exp(-10 * safeDt));
-        sleepingInStall = true;
-        state = 'rest';
+        if (stallMode === 'park') {
+          sleepingInStall = false;
+          state = 'parked';
+        } else {
+          sleepingInStall = true;
+          state = 'rest';
+        }
         stateTimer = 0;
       }
     } else if (state === 'seekApple' && apple) {
@@ -2477,6 +2500,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     setState,
     setTargetApple,
     sendToStableStall,
+    parkInStall,
+    isParkedInStall: () => Boolean(state === 'parked' || state === 'walkToStall' || (state === 'rest' && sleepingInStall)),
     triggerPowerBurst,
     update,
     getHeadWorldPos,

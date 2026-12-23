@@ -1344,146 +1344,534 @@ function buildCedarCabin(woodMat, stoneMat) {
 }
 
 /**
- * Helper: Build expanded 5-Stall Unicorn Stable right where the older stable stood.
- * Includes 5 numbered stalls with cedar dividers, straw bedding, hay bales,
- * warm hanging lanterns, shared animated water trough, and apple barrel.
+ * Procedural painted unicorn-magic mural texture lining the curved inside walls
+ * of the circular stable (prancing unicorns, rainbows, stars, moons & hearts).
+ */
+function createUnicornMagicWallTexture() {
+  const W = 1024;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Soft magical twilight-lavender upper wall gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, H * 0.72);
+  bg.addColorStop(0, '#312e81');
+  bg.addColorStop(0.55, '#6d28d9');
+  bg.addColorStop(1, '#c084fc');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H * 0.72);
+
+  // Warm honey cedar wainscoting along lower third
+  const woodGrad = ctx.createLinearGradient(0, H * 0.72, 0, H);
+  woodGrad.addColorStop(0, '#854d27');
+  woodGrad.addColorStop(1, '#5c341e');
+  ctx.fillStyle = woodGrad;
+  ctx.fillRect(0, H * 0.72, W, H * 0.28);
+  ctx.strokeStyle = '#3b2112';
+  ctx.lineWidth = 4;
+  for (let x = 0; x < W; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, H * 0.72);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  // Golden trim rail separating mural and wood
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(0, H * 0.705, W, 10);
+
+  // Flowing pastel aurora ribbons
+  const ribbonCols = ['rgba(45,212,191,0.34)', 'rgba(244,114,182,0.34)', 'rgba(253,224,71,0.28)'];
+  ribbonCols.forEach((col, ri) => {
+    ctx.beginPath();
+    ctx.moveTo(0, 90 + ri * 28);
+    ctx.bezierCurveTo(W * 0.28, 30 + ri * 24, W * 0.65, 165 + ri * 22, W, 90 + ri * 28);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 22;
+    ctx.stroke();
+  });
+
+  // Sweeping pastel rainbow arcs
+  const rbCols = ['#f43f5e', '#fb923c', '#facc15', '#34d399', '#38bdf8', '#a855f7'];
+  function drawRainbow(cx, cy, rBase) {
+    rbCols.forEach((col, i) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, rBase - i * 11, Math.PI, 0, false);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 10;
+      ctx.stroke();
+    });
+  }
+  drawRainbow(256, 355, 175);
+  drawRainbow(768, 355, 175);
+
+  // Glowing 4-point sparkle stars
+  function drawSparkle(x, y, r, col = '#fef08a') {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.quadraticCurveTo(x + r * 0.18, y - r * 0.18, x + r, y);
+    ctx.quadraticCurveTo(x + r * 0.18, y + r * 0.18, x, y + r);
+    ctx.quadraticCurveTo(x - r * 0.18, y + r * 0.18, x - r, y);
+    ctx.quadraticCurveTo(x - r * 0.18, y - r * 0.18, x, y - r);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const starPts = [
+    [68, 66, 22], [160, 118, 15], [340, 62, 20], [450, 130, 16],
+    [512, 72, 28], [600, 128, 16], [700, 60, 22], [860, 108, 18],
+    [955, 68, 22], [118, 210, 14], [412, 215, 14], [642, 212, 15], [910, 218, 14],
+  ];
+  starPts.forEach(([sx, sy, sr], idx) => drawSparkle(sx, sy, sr, idx % 3 === 0 ? '#fde047' : '#f8fafc'));
+
+  // Crescent moons
+  function drawMoon(mx, my, r) {
+    ctx.save();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4c1d95';
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.36, my - r * 0.12, r * 0.82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  drawMoon(512, 178, 34);
+
+  // Cute magical painted unicorn silhouettes with rainbow manes & glowing horns
+  function drawUnicornMural(ux, uy, flip = 1) {
+    ctx.save();
+    ctx.translate(ux, uy);
+    ctx.scale(flip, 1);
+
+    // Rainbow mane swirls
+    ['#f472b6', '#facc15', '#38bdf8', '#a855f7'].forEach((mc, i) => {
+      ctx.beginPath();
+      ctx.moveTo(22, -62 + i * 13);
+      ctx.quadraticCurveTo(-18, -56 + i * 12, -30, -32 + i * 14);
+      ctx.strokeStyle = mc;
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    });
+
+    // Flowing rainbow tail
+    ['#ec4899', '#fde047', '#2dd4bf'].forEach((tc, i) => {
+      ctx.beginPath();
+      ctx.moveTo(-58, -10 + i * 8);
+      ctx.quadraticCurveTo(-102, -4 + i * 14, -92, 48 + i * 8);
+      ctx.strokeStyle = tc;
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    });
+
+    // White prancing unicorn body + neck + head + legs
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 56, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Legs
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(32, 24); ctx.lineTo(48, 72);
+    ctx.moveTo(14, 28); ctx.lineTo(20, 74);
+    ctx.moveTo(-26, 26); ctx.lineTo(-42, 74);
+    ctx.moveTo(-40, 24); ctx.lineTo(-22, 72);
+    ctx.stroke();
+    // Golden hooves
+    ctx.fillStyle = '#facc15';
+    [[48, 74], [20, 76], [-42, 76], [-22, 74]].forEach(([hx, hy]) => {
+      ctx.beginPath();
+      ctx.arc(hx, hy, 8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // Neck & head
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(22, -4);
+    ctx.quadraticCurveTo(32, -58, 56, -72);
+    ctx.lineTo(74, -52);
+    ctx.quadraticCurveTo(54, -28, 46, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(68, -62, 24, 15, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    // Cute eye
+    ctx.fillStyle = '#312e81';
+    ctx.beginPath();
+    ctx.arc(70, -65, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    // Glowing golden spiral horn
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(64, -76);
+    ctx.lineTo(94, -124);
+    ctx.lineTo(76, -72);
+    ctx.closePath();
+    ctx.fill();
+    // Magic heart mark on flank
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath();
+    ctx.arc(-18, 6, 7, 0, Math.PI * 2);
+    ctx.arc(-8, 6, 7, 0, Math.PI * 2);
+    ctx.moveTo(-24, 9);
+    ctx.lineTo(-13, 22);
+    ctx.lineTo(-2, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  drawUnicornMural(256, 275, 1);
+  drawUnicornMural(768, 275, -1);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(2, 1);
+  return tex;
+}
+
+/**
+ * Procedural circular woven star-and-rainbow rug for inside the Magic Stable.
+ */
+function createStableRugTexture() {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  const cx = S / 2;
+  const cy = S / 2;
+
+  const rings = [
+    [252, '#7c3aed'],
+    [228, '#ec4899'],
+    [200, '#f472b6'],
+    [172, '#fde047'],
+    [142, '#5eead4'],
+    [110, '#c084fc'],
+    [72, '#fdf4ff'],
+  ];
+  rings.forEach(([r, col]) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Golden centerpiece star
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 54 : 24;
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Helper: Build a walkable Circular Magic Unicorn Stable right where the old stable stood.
+ * Features an arched auto-opening double door, cut-away conical roof, glowing unicorn magic
+ * wall murals, woven star rug, 5 radial numbered stalls, and indoor Feed/Brush stations.
  */
 function buildUnicornStable(woodMat) {
   const stable = new THREE.Group();
   stable.name = 'UnicornStable';
-  const sx = 7.6;
-  const sz = -6.2;
-  const rotY = -0.35;
+  const sx = 8.0;
+  const sz = -7.2;
+  const rotY = -0.38;
+  const radius = 5.2;
+  const wallH = 3.15;
+  const doorHalfAngle = 0.39; // ~44° opening -> ~3.9m wide arched doorway at +Z
   const sy = getTerrainHeight(sx, sz);
   stable.position.set(sx, sy, sz);
   stable.rotation.y = rotY;
 
-  const stallCount = 5;
-  const stallWidth = 2.08;
-  const floorW = stallCount * stallWidth + 0.8; // 11.2m
-  const floorD = 4.6;
+  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x4a2a18, roughness: 0.88 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.72, roughness: 0.24 });
+  const hayTex = createHayTexture();
+  const hayMat = new THREE.MeshStandardMaterial({ map: hayTex, roughness: 0.92 });
+  const strawBedMat = new THREE.MeshStandardMaterial({ color: 0xe6be5c, map: hayTex, roughness: 0.95 });
+  const muralTex = createUnicornMagicWallTexture();
+  const rugTex = createStableRugTexture();
 
-  // Raised timber floor pad
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(floorW, 0.16, floorD), woodMat);
+  // Circular cedar floor + woven magic star carpet
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(5.35, 5.45, 0.16, 36), woodMat);
   floor.position.y = 0.08;
   floor.receiveShadow = true;
   stable.add(floor);
 
-  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x4a2a18, roughness: 0.88 });
-  const hayTex = createHayTexture();
-  const hayMat = new THREE.MeshStandardMaterial({ map: hayTex, roughness: 0.92 });
-  const strawBedMat = new THREE.MeshStandardMaterial({ color: 0xe6be5c, map: hayTex, roughness: 0.95 });
-  const lanternGlassMat = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+  const rug = new THREE.Mesh(
+    new THREE.CircleGeometry(2.15, 32),
+    new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.9 })
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.y = 0.175;
+  rug.receiveShadow = true;
+  stable.add(rug);
 
-  // 6 front & 6 back timber posts framing the 5 stalls
-  const postXs = [-5.2, -3.12, -1.04, 1.04, 3.12, 5.2];
-  for (const px of postXs) {
-    for (const pz of [-1.9, 1.9]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.95, 0.22), darkTrimMat);
-      post.position.set(px, 1.475, pz);
-      post.castShadow = true;
-      stable.add(post);
+  // Outer cedar wall shell + inner glowing unicorn-magic mural wall
+  const thetaLen = Math.PI * 2 - doorHalfAngle * 2;
+  const outerWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius + 0.06, radius + 0.06, wallH, 28, 1, true, doorHalfAngle, thetaLen),
+    woodMat
+  );
+  outerWall.position.y = wallH * 0.5 + 0.12;
+  outerWall.castShadow = true;
+  outerWall.receiveShadow = true;
+  stable.add(outerWall);
+
+  const innerMuralMat = new THREE.MeshStandardMaterial({
+    map: muralTex,
+    emissive: 0xffffff,
+    emissiveMap: muralTex,
+    emissiveIntensity: 0.26,
+    roughness: 0.72,
+    side: THREE.BackSide,
+  });
+  const innerWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius - 0.14, radius - 0.14, wallH - 0.04, 28, 1, true, doorHalfAngle, thetaLen),
+    innerMuralMat
+  );
+  innerWall.position.y = wallH * 0.5 + 0.12;
+  stable.add(innerWall);
+
+  // Top timber rim cap so cut-away wall top looks finished when roof hides
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.16, radius + 0.08, 28, 1, doorHalfAngle, thetaLen),
+    darkTrimMat
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = wallH + 0.12;
+  stable.add(rim);
+
+  // Exterior pilasters + glowing star medallions around the circular wall
+  for (let i = 0; i < 6; i++) {
+    const a = doorHalfAngle + 0.35 + (i / 5) * (thetaLen - 0.7);
+    const px = Math.sin(a) * (radius + 0.12);
+    const pz = Math.cos(a) * (radius + 0.12);
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.24, wallH, 0.22), darkTrimMat);
+    pil.position.set(px, wallH * 0.5 + 0.12, pz);
+    pil.rotation.y = a;
+    pil.castShadow = true;
+    stable.add(pil);
+
+    if (i === 1 || i === 3 || i === 4) {
+      const med = new THREE.Mesh(
+        new THREE.CircleGeometry(0.56, 16),
+        new THREE.MeshBasicMaterial({ color: i === 3 ? 0xfde047 : 0xf472b6, side: THREE.DoubleSide })
+      );
+      med.position.set(Math.sin(a) * (radius + 0.16), 2.15, Math.cos(a) * (radius + 0.16));
+      med.rotation.y = a;
+      stable.add(med);
     }
   }
 
-  // Front lintel header beam across all 5 stalls
-  const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(floorW - 0.3, 0.26, 0.26), darkTrimMat);
-  headerBeam.position.set(0, 2.86, 1.9);
-  headerBeam.castShadow = true;
-  stable.add(headerBeam);
-
-  // Full cedar back wall + left & right end walls
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(10.6, 1.85, 0.18), woodMat);
-  backWall.position.set(0, 1.0, -1.9);
-  backWall.castShadow = true;
-  backWall.receiveShadow = true;
-  stable.add(backWall);
-
-  for (const sideX of [-5.2, 5.2]) {
-    const endWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.55, 3.8), woodMat);
-    endWall.position.set(sideX, 0.85, 0);
-    endWall.castShadow = true;
-    endWall.receiveShadow = true;
-    stable.add(endWall);
+  // Grand arched doorway frame at local +Z (angle 0)
+  const doorZ = radius * Math.cos(doorHalfAngle); // ~4.81
+  const doorHalfW = radius * Math.sin(doorHalfAngle); // ~1.98
+  for (const sxOff of [-doorHalfW, doorHalfW]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, wallH + 0.2, 0.36), darkTrimMat);
+    post.position.set(sxOff, wallH * 0.5 + 0.12, doorZ);
+    post.castShadow = true;
+    stable.add(post);
   }
+  const arch = new THREE.Mesh(
+    new THREE.TorusGeometry(doorHalfW, 0.2, 8, 22, Math.PI),
+    darkTrimMat
+  );
+  arch.position.set(0, 2.25, doorZ);
+  stable.add(arch);
 
-  // 4 interior cedar partition walls separating stalls 1–5
-  for (const divX of [-3.12, -1.04, 1.04, 3.12]) {
-    const divider = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 3.2), woodMat);
-    divider.position.set(divX, 0.72, -0.25);
-    divider.castShadow = true;
-    divider.receiveShadow = true;
-    stable.add(divider);
-  }
+  const apexStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), goldMat);
+  apexStar.position.set(0, 4.35, doorZ + 0.15);
+  stable.add(apexStar);
 
-  // Inside each of the 5 stalls: straw bedding pad, corner hay bale, numbered plaque (1–5)
+  // Two hinged auto-opening arched double doors
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.55 });
+  const doorLPivot = new THREE.Group();
+  doorLPivot.position.set(-doorHalfW + 0.14, 0.16, doorZ + 0.04);
+  const doorL = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW - 0.18, 2.08, 0.14), doorMat);
+  doorL.position.set((doorHalfW - 0.18) * 0.5, 1.04, 0);
+  doorL.castShadow = true;
+  const handleL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), goldMat);
+  handleL.position.set(doorHalfW - 0.36, 1.02, 0.1);
+  doorLPivot.add(doorL, handleL);
+  stable.add(doorLPivot);
+
+  const doorRPivot = new THREE.Group();
+  doorRPivot.position.set(doorHalfW - 0.14, 0.16, doorZ + 0.04);
+  const doorR = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW - 0.18, 2.08, 0.14), doorMat);
+  doorR.position.set(-(doorHalfW - 0.18) * 0.5, 1.04, 0);
+  doorR.castShadow = true;
+  const handleR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), goldMat);
+  handleR.position.set(-(doorHalfW - 0.36), 1.02, 0.1);
+  doorRPivot.add(doorR, handleR);
+  stable.add(doorRPivot);
+
+  // Cut-away Conical Barn Roof (hides automatically when player walks inside!)
+  const roofGroup = new THREE.Group();
+  roofGroup.name = 'StableCutawayRoof';
+  const roofCone = new THREE.Mesh(
+    new THREE.ConeGeometry(6.0, 2.85, 28),
+    new THREE.MeshStandardMaterial({ color: 0x5c341e, roughness: 0.85 })
+  );
+  roofCone.position.y = wallH + 1.48;
+  roofCone.castShadow = true;
+  roofGroup.add(roofCone);
+
+  const roofSnow = new THREE.Mesh(
+    new THREE.ConeGeometry(5.6, 2.35, 28),
+    new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.72 })
+  );
+  roofSnow.position.y = wallH + 1.85;
+  roofSnow.userData.isWinterSnow = true;
+  roofGroup.add(roofSnow);
+
+  const cupola = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.65, 0.72, 0.9, 12),
+    darkTrimMat
+  );
+  cupola.position.y = wallH + 2.85;
+  roofGroup.add(cupola);
+  const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), goldMat);
+  finial.position.y = wallH + 3.6;
+  roofGroup.add(finial);
+  stable.add(roofGroup);
+
+  // 5 Radial Numbered Unicorn Stalls arranged inside along the curved back wall
+  const stallAnglesDeg = [-106, -53, 0, 53, 106];
   const cosR = Math.cos(rotY);
   const sinR = Math.sin(rotY);
   const stalls = [];
-  for (let i = 0; i < stallCount; i++) {
-    const localX = (i - 2) * stallWidth; // -4.16, -2.08, 0, 2.08, 4.16
+  const dividerLocalBoxes = [];
 
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 2.2), strawBedMat);
-    bed.position.set(localX, 0.205, -0.15);
+  stallAnglesDeg.forEach((deg, idx) => {
+    const rad = (deg * Math.PI) / 180;
+    // Angle 0 points straight to -Z (back of barn)
+    const lx = Math.sin(rad) * 3.55;
+    const lz = -Math.cos(rad) * 3.55;
+    const stallGroup = new THREE.Group();
+    stallGroup.position.set(lx, 0.16, lz);
+    // Face inward toward the center star rug
+    stallGroup.rotation.y = -rad;
+
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.08, 2.05), strawBedMat);
+    bed.position.y = 0.04;
     bed.receiveShadow = true;
-    stable.add(bed);
+    stallGroup.add(bed);
 
-    const bale = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.56), hayMat);
-    bale.position.set(localX + (i % 2 === 0 ? -0.44 : 0.44), 0.37, -1.35);
-    bale.rotation.y = (i % 2 === 0 ? 0.14 : -0.14);
+    const bale = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.4, 0.52), hayMat);
+    bale.position.set(idx % 2 === 0 ? -0.45 : 0.45, 0.24, -0.78);
     bale.castShadow = true;
-    stable.add(bale);
+    stallGroup.add(bale);
 
-    const plaqueTex = createNumberTexture(String(i + 1));
+    const plaqueTex = createNumberTexture(String(idx + 1));
     const plaque = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.56, 0.56),
+      new THREE.PlaneGeometry(0.52, 0.52),
       new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.DoubleSide })
     );
-    plaque.position.set(localX, 2.86, 2.05);
-    stable.add(plaque);
+    plaque.position.set(0, 2.15, -1.25);
+    stallGroup.add(plaque);
+    stable.add(stallGroup);
 
-    const wx = sx + localX * cosR + -0.15 * sinR;
-    const wz = sz - localX * sinR + -0.15 * cosR;
+    const wx = sx + lx * cosR + lz * sinR;
+    const wz = sz - lx * sinR + lz * cosR;
+    const inwardYaw = rotY - rad;
     stalls.push({
-      index: i,
-      num: i + 1,
+      index: idx,
+      num: idx + 1,
       x: wx,
       y: getTerrainHeight(wx, wz),
       z: wz,
-      yaw: rotY,
+      yaw: inwardYaw,
     });
+  });
+
+  // 4 thin radial wooden divider rails between the 5 stalls
+  [-79.5, -26.5, 26.5, 79.5].forEach((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const dx = Math.sin(rad) * 3.65;
+    const dz = -Math.cos(rad) * 3.65;
+    const div = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 2.05), woodMat);
+    div.position.set(dx, 0.72, dz);
+    div.rotation.y = -rad;
+    div.castShadow = true;
+    stable.add(div);
+    dividerLocalBoxes.push({ x: dx, z: dz, rot: -rad });
+  });
+
+  // Indoor Care Stations: 🍎 Feed Station (left) & 🪮 Brush Station (right)
+  const feedStationGroup = new THREE.Group();
+  feedStationGroup.name = 'StableFeedStation';
+  feedStationGroup.position.set(-3.15, 0.16, 2.45);
+  const fTable = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.55, 0.72), woodMat);
+  fTable.position.y = 0.275;
+  fTable.castShadow = true;
+  feedStationGroup.add(fTable);
+  const appleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32 });
+  const appleGeo = new THREE.SphereGeometry(0.13, 10, 10);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const ap = new THREE.Mesh(appleGeo, appleMat);
+    ap.position.set(Math.cos(a) * 0.24, 0.64 + (i % 2) * 0.06, Math.sin(a) * 0.18);
+    feedStationGroup.add(ap);
   }
+  const feedSign = createFloatingSignSprite('🍎 Feed Here', '#dc2626');
+  feedSign.scale.set(2.1, 0.5, 1);
+  feedSign.position.set(0, 1.55, 0);
+  feedStationGroup.add(feedSign);
+  feedStationGroup.traverse((c) => {
+    c.userData.kind = 'stableFeed';
+    c.userData.biomeId = 'sanctuary';
+  });
+  stable.add(feedStationGroup);
 
-  // 3 warm hanging amber lanterns along front eaves
-  for (const lx of [-3.12, 0, 3.12]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lanternGlassMat);
-    lamp.position.set(lx, 2.58, 2.02);
-    stable.add(lamp);
-  }
-
-  // Wide slanted barn roof with matching winter snow cap
-  const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(11.8, 0.22, 5.0),
-    new THREE.MeshStandardMaterial({ color: 0x5c341e, roughness: 0.85 })
+  const brushStationGroup = new THREE.Group();
+  brushStationGroup.name = 'StableBrushStation';
+  brushStationGroup.position.set(3.15, 0.16, 2.45);
+  const bTable = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.55, 0.72), woodMat);
+  bTable.position.y = 0.275;
+  bTable.castShadow = true;
+  brushStationGroup.add(bTable);
+  const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 0.1), goldMat);
+  mirrorFrame.position.set(0, 1.0, -0.18);
+  const mirrorGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.68, 0.78),
+    new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide })
   );
-  roof.position.y = 3.05;
-  roof.rotation.x = 0.16;
-  roof.castShadow = true;
-  stable.add(roof);
+  mirrorGlass.position.set(0, 1.0, -0.12);
+  brushStationGroup.add(mirrorFrame, mirrorGlass);
+  const brushSign = createFloatingSignSprite('🪮 Brush Here', '#7c3aed');
+  brushSign.scale.set(2.1, 0.5, 1);
+  brushSign.position.set(0, 1.95, 0);
+  brushStationGroup.add(brushSign);
+  brushStationGroup.traverse((c) => {
+    c.userData.kind = 'stableBrush';
+    c.userData.biomeId = 'sanctuary';
+  });
+  stable.add(brushStationGroup);
 
-  const roofSnow = new THREE.Mesh(
-    new THREE.BoxGeometry(11.9, 0.2, 5.05),
-    new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.75 })
-  );
-  roofSnow.position.y = 3.21;
-  roofSnow.rotation.x = 0.16;
-  roofSnow.receiveShadow = true;
-  roofSnow.userData.isWinterSnow = true;
-  stable.add(roofSnow);
-
-  // Water trough & apple barrel neatly tucked on front apron (keeping all 5 stalls open!)
-  const trough = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.46, 0.62), woodMat);
-  trough.position.set(-4.2, 0.23, 2.65);
+  // Crystal Drinking Trough tucked cleanly inside left wall
+  const trough = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.44, 0.58), woodMat);
+  trough.position.set(-3.9, 0.36, 0.85);
+  trough.rotation.y = Math.PI / 2 - 0.25;
   trough.castShadow = true;
   stable.add(trough);
 
@@ -1494,33 +1882,38 @@ function buildUnicornStable(woodMat) {
     causticStrength: 0.35,
     rippleScale: 4.5,
   });
-  const troughWater = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.46), troughWaterMat);
+  const troughWater = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.42), troughWaterMat);
   troughWater.rotation.x = -Math.PI / 2;
-  troughWater.position.set(-4.2, 0.47, 2.65);
+  troughWater.rotation.z = -(Math.PI / 2 - 0.25);
+  troughWater.position.set(-3.9, 0.59, 0.85);
   stable.add(troughWater);
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.4, 0.85, 12), woodMat);
-  barrel.position.set(4.6, 0.425, 2.55);
-  barrel.castShadow = true;
-  stable.add(barrel);
-
-  const appleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32 });
-  const appleGeo = new THREE.SphereGeometry(0.14, 10, 10);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const apple = new THREE.Mesh(appleGeo, appleMat);
-    apple.position.set(4.6 + Math.cos(a) * 0.2, 0.88 + (i % 2) * 0.06, 2.55 + Math.sin(a) * 0.2);
-    stable.add(apple);
-  }
-
-  const stableSign = createFloatingSignSprite('😴 5-Stall Stable', '#0284c7');
-  stableSign.position.set(0, 3.95, 0.4);
+  // Main floating sign above entrance (always visible outside roofGroup)
+  const stableSign = createFloatingSignSprite('🦄 Magic Unicorn Stable', '#9333ea');
+  stableSign.position.set(0, 4.95, doorZ + 0.15);
   stable.add(stableSign);
+
+  const toWorld = (lx, lz) => new THREE.Vector3(
+    sx + lx * cosR + lz * sinR,
+    getTerrainHeight(sx + lx * cosR + lz * sinR, sz - lx * sinR + lz * cosR),
+    sz - lx * sinR + lz * cosR
+  );
 
   return {
     group: stable,
+    roofGroup,
+    doorLPivot,
+    doorRPivot,
     waterMat: troughWaterMat,
     center: new THREE.Vector3(sx, sy, sz),
+    doorway: toWorld(0, doorZ + 0.4),
+    feedPos: toWorld(-3.15, 2.45),
+    brushPos: toWorld(3.15, 2.45),
+    feedStationGroup,
+    brushStationGroup,
+    dividerLocalBoxes,
+    doorHalfAngle,
+    radius,
     rotY,
     stalls,
   };
@@ -1533,9 +1926,9 @@ function buildUnicornStable(woodMat) {
 function buildRiderCampsite(woodMat, boulderRockMat) {
   const camp = new THREE.Group();
   camp.name = 'RiderCampsite';
-  const cx = 14.4;
-  const cz = -7.8;
-  const rotY = -0.85;
+  const cx = 16.4;
+  const cz = -9.6;
+  const rotY = -0.82;
   const cy = getTerrainHeight(cx, cz);
   camp.position.set(cx, cy, cz);
   camp.rotation.y = rotY;
@@ -1847,8 +2240,10 @@ export function createBiomes(scene) {
 
   const stable = buildUnicornStable(woodMat);
   stable.group.traverse((c) => {
-    c.userData.kind = 'stableRest';
-    c.userData.biomeId = 'sanctuary';
+    if (!c.userData?.kind) {
+      c.userData.kind = 'stableRest';
+      c.userData.biomeId = 'sanctuary';
+    }
   });
   group.add(stable.group);
   interactableMeshes.push(stable.group);
@@ -1856,19 +2251,48 @@ export function createBiomes(scene) {
     id: 'stable-rest',
     kind: 'stableRest',
     biomeId: 'sanctuary',
-    name: '5-Stall Unicorn Stable',
-    position: new THREE.Vector3(7.0, getTerrainHeight(7.0, -3.5), -3.5),
-    radius: 6.4,
+    name: 'Magic Unicorn Stable',
+    position: stable.doorway.clone(),
+    radius: 4.0,
   });
-  // Walkable 5-Stall Stable colliders (back wall, end walls, thin stall dividers, apron props)
-  addLocalBox(stable.center.x, stable.center.z, stable.rotY, 0, -1.9, 5.3, 0.22);
-  addLocalBox(stable.center.x, stable.center.z, stable.rotY, -5.2, 0, 0.22, 1.95);
-  addLocalBox(stable.center.x, stable.center.z, stable.rotY, 5.2, 0, 0.22, 1.95);
-  for (const divX of [-3.12, -1.04, 1.04, 3.12]) {
-    addLocalBox(stable.center.x, stable.center.z, stable.rotY, divX, -0.35, 0.12, 1.45);
+  interactables.push({
+    id: 'stable-feed',
+    kind: 'stableFeed',
+    biomeId: 'sanctuary',
+    name: 'Stable Feed Station',
+    position: stable.feedPos.clone(),
+    radius: 2.3,
+  });
+  interactables.push({
+    id: 'stable-brush',
+    kind: 'stableBrush',
+    biomeId: 'sanctuary',
+    name: 'Stable Brush Station',
+    position: stable.brushPos.clone(),
+    radius: 2.3,
+  });
+  // Circular Stable perimeter wall colliders (leaving the ~3.9m front doorway 100% open!)
+  const wallStart = stable.doorHalfAngle + 0.14;
+  const wallEnd = Math.PI * 2 - stable.doorHalfAngle - 0.14;
+  for (let i = 0; i < 14; i++) {
+    const a = wallStart + (i / 13) * (wallEnd - wallStart);
+    addLocalCircle(
+      stable.center.x,
+      stable.center.z,
+      stable.rotY,
+      Math.sin(a) * (stable.radius - 0.05),
+      Math.cos(a) * (stable.radius - 0.05),
+      0.42
+    );
   }
-  addLocalBox(stable.center.x, stable.center.z, stable.rotY, -4.2, 2.65, 0.82, 0.38);
-  addLocalCircle(stable.center.x, stable.center.z, stable.rotY, 4.6, 2.55, 0.52);
+  // Thin radial stall dividers between stalls 1–5
+  const stCos = Math.cos(stable.rotY);
+  const stSin = Math.sin(stable.rotY);
+  stable.dividerLocalBoxes.forEach((d) => {
+    const wx = stable.center.x + d.x * stCos + d.z * stSin;
+    const wz = stable.center.z - d.x * stSin + d.z * stCos;
+    addBoxCollider(wx, wz, 0.1, 0.85, stable.rotY + d.rot);
+  });
 
   const fountain = buildCrystalFountain(stoneMat);
   const bondSign = createFloatingSignSprite('🌈 Bond Mission', '#9333ea');
@@ -2502,9 +2926,9 @@ export function createBiomes(scene) {
     // Blossom Rush Flower Garden
     { x: 18, z: 19, r: 11.2 },
     { x: 12, z: 16, r: 4.5 },
-    // 5-Stall Unicorn Stable & Adjacent Rider Campsite
-    { x: 7.6, z: -6.2, r: 7.6 },
-    { x: 14.4, z: -7.8, r: 5.2 },
+    // 5-Stall Circular Magic Stable & Adjacent Rider Campsite
+    { x: 8.0, z: -7.2, r: 6.8 },
+    { x: 16.4, z: -9.6, r: 5.0 },
   ];
 
   function isInsideMiniGameZone(x, z, pad = 0) {
@@ -2818,8 +3242,8 @@ export function createBiomes(scene) {
   // Sanctuary village flowering bushes (clearly visible on spawn, framing cabin/pond/stable/mirror)
   [
     [-8.0, -1.8, 1.08], [-7.4, 2.2, 0.96], [-8.2, 6.2, 1.05],
-    [-1.4, -7.8, 1.0], [1.6, -7.6, 0.92], [1.8, -4.6, 1.02],
-    [11.8, -1.4, 0.95], [8.6, 0.8, 1.02], [7.8, 4.6, 0.94],
+    [-1.4, -7.8, 1.0], [1.6, -7.6, 0.92], [1.2, -5.6, 1.02],
+    [11.8, -0.4, 0.95], [8.6, 0.8, 1.02], [7.8, 4.6, 0.94],
     [5.6, 7.6, 1.06], [-2.2, 8.2, 0.98], [-5.2, 8.0, 0.92],
     [2.6, 6.6, 0.88], [-6.8, -6.4, 1.04],
   ].forEach(([bx, bz, bs], idx) => tryAddBush(bx, bz, bs, idx * 1.17 + 0.3, true));
@@ -3212,7 +3636,18 @@ export function createBiomes(scene) {
     pondWaterDayCol.setHex(isSunny ? 0x1199b8 : 0x0c6f8a);
   }
 
-  function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0) {
+  function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0, playerPos = null) {
+    // Auto-open circular stable double doors & cut away roof when walking inside
+    if (playerPos) {
+      const distC = Math.hypot(playerPos.x - stable.center.x, playerPos.z - stable.center.z);
+      const distD = Math.hypot(playerPos.x - stable.doorway.x, playerPos.z - stable.doorway.z);
+      const isInside = distC < stable.radius + 0.15;
+      stable.roofGroup.visible = !isInside;
+      const doorTarget = (isInside || distD < 5.6) ? 1.85 : 0;
+      const dLerp = Math.min(1, Math.max(0.01, dt) * 6.5);
+      stable.doorLPivot.rotation.y += (-doorTarget - stable.doorLPivot.rotation.y) * dLerp;
+      stable.doorRPivot.rotation.y += (doorTarget - stable.doorRPivot.rotation.y) * dLerp;
+    }
     // Sync gate lock state smoothly
     Object.values(gates).forEach((gate) => {
       if (unlockedBiomes && unlockedBiomes.includes(gate.biomeId) && !gate.unlocked) {
@@ -3339,7 +3774,12 @@ export function createBiomes(scene) {
     interactables,
     interactableMeshes,
     colliders,
-    stableInfo: { center: stable.center, stalls: stable.stalls },
+    stableInfo: {
+      center: stable.center,
+      doorway: stable.doorway,
+      radius: stable.radius,
+      stalls: stable.stalls,
+    },
     campsiteInfo: { center: campsite.center, sleepSpots: campsite.sleepSpots },
     academyCrystalPos: { x: academyCrystal.position.x, z: academyCrystal.position.z },
     shrines,

@@ -85,7 +85,7 @@ export function getCoastRadius(angle) {
 }
 
 const BIOME_CLEARINGS = [
-  { id: 'sanctuary', x: 0, z: 0, targetH: 1.2, innerR: 17.5, outerR: 25.0 },
+  { id: 'sanctuary', x: 0, z: 0, targetH: 1.2, innerR: 20.5, outerR: 28.0 },
   { id: 'meadow', x: -54, z: 34, targetH: 2.3, innerR: 11.0, outerR: 20.5 },
   { id: 'woods', x: 56, z: 28, targetH: 3.1, innerR: 10.5, outerR: 19.5 },
   { id: 'tinker', x: -68, z: -14, targetH: 4.6, innerR: 10.0, outerR: 18.5 },

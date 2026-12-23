@@ -611,6 +611,12 @@ export function createWorldController(opts = {}) {
       if (ud.type === 'campsiteRest' || ud.kind === 'campsiteRest') {
         return { kind: 'campsiteRest', biomeId: ud.biomeId };
       }
+      if (ud.type === 'stableFeed' || ud.kind === 'stableFeed') {
+        return { kind: 'stableFeed', biomeId: ud.biomeId };
+      }
+      if (ud.type === 'stableBrush' || ud.kind === 'stableBrush') {
+        return { kind: 'stableBrush', biomeId: ud.biomeId };
+      }
       if (ud.type === 'customizer' || ud.kind === 'customizer' || ud.type === 'cabin' || ud.kind === 'cabin' || ud.type === 'stable' || ud.kind === 'stable') {
         return { kind: 'customizer' };
       }
@@ -668,6 +674,14 @@ export function createWorldController(opts = {}) {
         }
         if (meta.kind === 'campsiteRest') {
           callbacks.onCampsiteRest?.();
+          return;
+        }
+        if (meta.kind === 'stableFeed') {
+          callbacks.onStableFeed?.();
+          return;
+        }
+        if (meta.kind === 'stableBrush') {
+          callbacks.onStableBrush?.();
           return;
         }
         if (meta.kind === 'customizer') {
@@ -1536,10 +1550,18 @@ export function createWorldController(opts = {}) {
           }
         }
 
+        const stableC = world?.biomes?.stableInfo?.center;
+        const stableR = world?.biomes?.stableInfo?.radius || 5.2;
+        const insideStable = Boolean(
+          stableC && Math.hypot(playerPos.x - stableC.x, playerPos.z - stableC.z) < stableR + 0.25
+        );
         const gallopFactor = isRiding ? THREE.MathUtils.clamp((speedRatio - 0.35) / 0.75, 0, 1) : 0;
-        const activeDist = (isRiding ? Math.max(camDist, 8.2) : camDist) + gallopFactor * 0.55;
-        const horizDist = Math.cos(camPitch) * activeDist;
-        const vertDist = Math.sin(camPitch) * activeDist + (isRiding ? 1.15 : 0.75);
+        const activeDist = insideStable
+          ? Math.min(camDist, 5.6)
+          : (isRiding ? Math.max(camDist, 8.2) : camDist) + gallopFactor * 0.55;
+        const activePitch = insideStable ? Math.max(camPitch, 0.48) : camPitch;
+        const horizDist = Math.cos(activePitch) * activeDist;
+        const vertDist = Math.sin(activePitch) * activeDist + (isRiding ? 1.15 : 0.75);
         const cx = playerPos.x + Math.sin(camYaw) * horizDist;
         const cz = playerPos.z + Math.cos(camYaw) * horizDist;
         const midTerrainY = getTerrainHeight((playerPos.x + cx) * 0.5, (playerPos.z + cz) * 0.5) + 0.75;

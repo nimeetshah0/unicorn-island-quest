@@ -400,7 +400,7 @@ export function createSceneManager(hostEl) {
 
     // Update sky dome, water ripples, rainbow arch
     terrain.update(internalElapsed, currentSkyFactor, currentSunnyFactor);
-    biomes.update(internalElapsed, stepDt, unlockedBiomes, currentSkyFactor);
+    biomes.update(internalElapsed, stepDt, unlockedBiomes, currentSkyFactor, focusPos);
 
     // Update drifting snowfall (winter) or floating sunlit golden meadow motes (sunny)
     snowMat.color.lerpColors(winterParticleColor, sunnyParticleColor, currentSunnyFactor);
