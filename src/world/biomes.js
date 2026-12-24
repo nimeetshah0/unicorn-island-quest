@@ -20,6 +20,13 @@ import {
   createFastAlpineWaterMaterial,
 } from './shaders.js';
 import { getDeviceProfile, drawRoundedRect } from '../utils/device.js';
+import {
+  loadGLB,
+  createBoundGroup,
+  createBoundPart,
+  getPartGeometry,
+  stripBlenderSuffix,
+} from '../assets/modelLoader.js';
 
 /**
  * Procedural feathered snow-dusted BC spruce bough texture with jagged needle alpha edges.
@@ -584,6 +591,7 @@ function buildQuestShrine(biome, stoneMat) {
   plinth.position.y = 0.275;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
+  plinth.userData.isProceduralShrinePart = true;
   group.add(plinth);
 
   const collar = new THREE.Mesh(
@@ -596,6 +604,7 @@ function buildQuestShrine(biome, stoneMat) {
   );
   collar.position.y = 0.9;
   collar.castShadow = true;
+  collar.userData.isProceduralShrinePart = true;
   group.add(collar);
 
   const crystal = createQuartzCluster(biome.hex, 0.95, 0.52);
@@ -703,6 +712,7 @@ function buildAcademyQuestCrystal(stoneMat) {
   base.position.y = 0.25;
   base.castShadow = true;
   base.receiveShadow = true;
+  base.userData.isProceduralShrinePart = true;
   g.add(base);
 
   const crystal = createQuartzCluster(0xfbbf24, 0.92, 0.62);
@@ -1310,6 +1320,7 @@ function buildCedarCabin(woodMat, stoneMat) {
     const bulbMat = new THREE.MeshBasicMaterial({ color: lightColors[i % lightColors.length] });
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.set(lx, 2.98 - sag, 3.68);
+    bulb.userData.keepOnGLB = true;
     cabin.add(bulb);
     fairyLights.push({ mesh: bulb, phase: i * 0.9 });
   }
@@ -1336,6 +1347,7 @@ function buildCedarCabin(woodMat, stoneMat) {
     const puff = new THREE.Sprite(puffMat);
     puff.position.set(-1.7, 6.5 + i * 0.52, -1.2);
     puff.scale.setScalar(0.95);
+    puff.userData.keepOnGLB = true;
     cabin.add(puff);
     smokePuffs.push({ mesh: puff, offset: i / 7 });
   }
@@ -1624,6 +1636,7 @@ function buildUnicornStable(woodMat) {
   rug.rotation.x = -Math.PI / 2;
   rug.position.y = 0.175;
   rug.receiveShadow = true;
+  rug.userData.keepOnGLB = true;
   stable.add(rug);
 
   // Outer cedar wall shell + inner glowing unicorn-magic mural wall
@@ -1650,6 +1663,7 @@ function buildUnicornStable(woodMat) {
     innerMuralMat
   );
   innerWall.position.y = wallH * 0.5 + 0.12;
+  innerWall.userData.keepOnGLB = true;
   stable.add(innerWall);
 
   // Top timber rim cap so cut-away wall top looks finished when roof hides
@@ -1713,6 +1727,7 @@ function buildUnicornStable(woodMat) {
   const handleL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), goldMat);
   handleL.position.set(doorHalfW - 0.36, 1.02, 0.1);
   doorLPivot.add(doorL, handleL);
+  doorLPivot.userData.keepOnGLB = true;
   stable.add(doorLPivot);
 
   const doorRPivot = new THREE.Group();
@@ -1723,6 +1738,7 @@ function buildUnicornStable(woodMat) {
   const handleR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), goldMat);
   handleR.position.set(-(doorHalfW - 0.36), 1.02, 0.1);
   doorRPivot.add(doorR, handleR);
+  doorRPivot.userData.keepOnGLB = true;
   stable.add(doorRPivot);
 
   // Cut-away Conical Barn Roof (hides automatically when player walks inside!)
@@ -1753,6 +1769,7 @@ function buildUnicornStable(woodMat) {
   const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), goldMat);
   finial.position.y = wallH + 3.6;
   roofGroup.add(finial);
+  roofGroup.userData.keepOnGLB = true;
   stable.add(roofGroup);
 
   // 5 Radial Numbered Unicorn Stalls arranged inside along the curved back wall
@@ -1788,7 +1805,9 @@ function buildUnicornStable(woodMat) {
       new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.DoubleSide })
     );
     plaque.position.set(0, 2.15, -1.25);
+    plaque.userData.keepOnGLB = true;
     stallGroup.add(plaque);
+    stallGroup.userData.keepOnGLB = true;
     stable.add(stallGroup);
 
     const wx = sx + lx * cosR + lz * sinR;
@@ -1836,11 +1855,13 @@ function buildUnicornStable(woodMat) {
   const feedSign = createFloatingSignSprite('🍎 Feed Here', '#dc2626');
   feedSign.scale.set(2.1, 0.5, 1);
   feedSign.position.set(0, 1.55, 0);
+  feedSign.userData.keepOnGLB = true;
   feedStationGroup.add(feedSign);
   feedStationGroup.traverse((c) => {
     c.userData.kind = 'stableFeed';
     c.userData.biomeId = 'sanctuary';
   });
+  feedStationGroup.userData.keepOnGLB = true;
   stable.add(feedStationGroup);
 
   const brushStationGroup = new THREE.Group();
@@ -1861,11 +1882,13 @@ function buildUnicornStable(woodMat) {
   const brushSign = createFloatingSignSprite('🪮 Brush Here', '#7c3aed');
   brushSign.scale.set(2.1, 0.5, 1);
   brushSign.position.set(0, 1.95, 0);
+  brushSign.userData.keepOnGLB = true;
   brushStationGroup.add(brushSign);
   brushStationGroup.traverse((c) => {
     c.userData.kind = 'stableBrush';
     c.userData.biomeId = 'sanctuary';
   });
+  brushStationGroup.userData.keepOnGLB = true;
   stable.add(brushStationGroup);
 
   // Crystal Drinking Trough tucked cleanly inside left wall
@@ -1886,11 +1909,13 @@ function buildUnicornStable(woodMat) {
   troughWater.rotation.x = -Math.PI / 2;
   troughWater.rotation.z = -(Math.PI / 2 - 0.25);
   troughWater.position.set(-3.9, 0.59, 0.85);
+  troughWater.userData.keepOnGLB = true;
   stable.add(troughWater);
 
   // Main floating sign above entrance (always visible outside roofGroup)
   const stableSign = createFloatingSignSprite('🦄 Magic Unicorn Stable', '#9333ea');
   stableSign.position.set(0, 4.95, doorZ + 0.15);
+  stableSign.userData.keepOnGLB = true;
   stable.add(stableSign);
 
   const toWorld = (lx, lz) => new THREE.Vector3(
@@ -2145,6 +2170,7 @@ function buildWardrobeCrystal(stoneMat) {
   base.position.y = 0.225;
   base.castShadow = true;
   base.receiveShadow = true;
+  base.userData.isProceduralShrinePart = true;
   g.add(base);
 
   const mirror = createQuartzCluster(0xf472b6, 0.82, 0.48);
@@ -3145,6 +3171,7 @@ export function createBiomes(scene) {
     [tinkerBiome.x + 7.6, tinkerBiome.z + 5.4, 1.16, 13.5],
     [gladeBiome.x - 7.8, gladeBiome.z + 5.6, 1.12, 14.2],
   ];
+  const boulderRefs = [];
   boulderPlacements.forEach(([bx, bz, br, seed]) => {
     if (isInsideMiniGameZone(bx, bz, br * 0.6)) return;
     if (getTrailInfo(bx, bz).dist < 4.2) return;
@@ -3154,6 +3181,7 @@ export function createBiomes(scene) {
     boulder.position.set(bx, by + br * 0.28, bz);
     boulder.rotation.y = seed * 0.9;
     group.add(boulder);
+    boulderRefs.push({ group: boulder, radius: br, seed });
     addCircleCollider(bx, bz, br * 1.08);
   });
 
@@ -3287,6 +3315,13 @@ export function createBiomes(scene) {
     roughness: 0.42,
   });
 
+  let bushLeafInstRef = null;
+  let bushFlowerInstRef = null;
+  let bushCenterInstRef = null;
+  let bushSnowInstRef = null;
+  const bushLeafPalette = [0x1f6f43, 0x2a8450, 0x35965a, 0x1e5c39];
+  const bushBloomPalette = [0xf43f5e, 0xfacc15, 0xa855f7, 0x38bdf8, 0xfb7185, 0xfef3c7];
+
   if (bushPositions.length > 0) {
     const bushLeafGeo = new THREE.IcosahedronGeometry(0.56, 1);
     const bushFlowerGeo = new THREE.DodecahedronGeometry(0.13, 0);
@@ -3299,6 +3334,10 @@ export function createBiomes(scene) {
     const bushFlowerInst = new THREE.InstancedMesh(bushFlowerGeo, bushFlowerMat, bushPositions.length * flowersPerBush);
     const bushCenterInst = new THREE.InstancedMesh(bushCenterGeo, bushCenterMat, bushPositions.length * flowersPerBush);
     const bushSnowInst = new THREE.InstancedMesh(bushSnowGeo, snowPillowMat, bushPositions.length);
+    bushLeafInstRef = bushLeafInst;
+    bushFlowerInstRef = bushFlowerInst;
+    bushCenterInstRef = bushCenterInst;
+    bushSnowInstRef = bushSnowInst;
     bushLeafInst.castShadow = !getDeviceProfile().lowPowerTier;
     bushLeafInst.receiveShadow = true;
     bushSnowInst.receiveShadow = true;
@@ -3621,13 +3660,32 @@ export function createBiomes(scene) {
   const pondSunDayCol = new THREE.Color(0xfff2d2);
   const pondSunTwCol = new THREE.Color(0xa6cbff);
 
+  let currentSeason = 'winter';
   const winterSnowMeshes = [];
+  function registerWinterSnow(obj) {
+    if (!obj) return;
+    obj.userData.isWinterSnow = true;
+    if (!winterSnowMeshes.includes(obj)) winterSnowMeshes.push(obj);
+    obj.visible = currentSeason !== 'sunny';
+  }
   group.traverse((obj) => {
-    if (obj.userData?.isWinterSnow) winterSnowMeshes.push(obj);
+    if (obj.userData?.isWinterSnow) registerWinterSnow(obj);
+  });
+
+  const glbSpruceDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1f5637,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+  });
+  const glbSpruceMidMat = new THREE.MeshStandardMaterial({
+    color: 0x2b6e44,
+    roughness: 0.84,
+    side: THREE.DoubleSide,
   });
 
   function setSeason(season) {
-    const isSunny = season === 'sunny';
+    currentSeason = season === 'sunny' ? 'sunny' : 'winter';
+    const isSunny = currentSeason === 'sunny';
     for (let i = 0; i < winterSnowMeshes.length; i++) {
       winterSnowMeshes[i].visible = !isSunny;
     }
@@ -3635,8 +3693,269 @@ export function createBiomes(scene) {
     bushLeafMat.color.setHex(isSunny ? 0xc6f6c6 : 0x95c8a2);
     spruceDarkMat.color.setHex(isSunny ? 0x8ad68a : 0xbdd8c6);
     spruceMidMat.color.setHex(isSunny ? 0xb4eca4 : 0xd6eada);
+    glbSpruceDarkMat.color.setHex(isSunny ? 0x2d7a42 : 0x1f5637);
+    glbSpruceMidMat.color.setHex(isSunny ? 0x3b9652 : 0x2b6e44);
     pondWaterDayCol.setHex(isSunny ? 0x1199b8 : 0x0c6f8a);
   }
+
+  // --- PROGRESSIVE BLENDER GLB HYDRATION ---
+  // 1. Cedar Cabin (preserves fairyLights & smokePuffs)
+  loadGLB('./models/cedar_cabin.glb').then((gltf) => {
+    if (!gltf) return;
+    const toHide = [];
+    cabin.group.children.forEach((child) => {
+      if (!child.userData?.keepOnGLB) toHide.push(child);
+    });
+    const glbCabin = createBoundGroup(gltf, (obj) => obj.isMesh, null, {
+      castShadow: !getDeviceProfile().lowPowerTier,
+      receiveShadow: true,
+    });
+    if (glbCabin.children.length === 0) return;
+    glbCabin.name = 'Cabin_GLB';
+    glbCabin.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const clean = stripBlenderSuffix(obj.name);
+      if (clean.startsWith('WinterSnow_') || clean.endsWith('_WinterSnow')) {
+        registerWinterSnow(obj);
+      }
+    });
+    toHide.forEach((child) => {
+      child.visible = false;
+    });
+    cabin.group.add(glbCabin);
+  });
+
+  // 2. Circular Magic Unicorn Stable (preserves innerWall murals, rug, plaques, troughWater, signs, pivots & roof cutaway)
+  loadGLB('./models/unicorn_stable.glb').then((gltf) => {
+    if (!gltf) return;
+    const bodyGroup = createBoundGroup(
+      gltf,
+      (obj) => stripBlenderSuffix(obj.name).startsWith('Stable_Body_'),
+      null,
+      { castShadow: !getDeviceProfile().lowPowerTier, receiveShadow: true }
+    );
+    const doorLPart = createBoundPart(gltf, 'Stable_Door_L', null, { castShadow: true, receiveShadow: true });
+    const doorRPart = createBoundPart(gltf, 'Stable_Door_R', null, { castShadow: true, receiveShadow: true });
+    const roofGlb = createBoundGroup(
+      gltf,
+      (obj) => stripBlenderSuffix(obj.name).startsWith('Stable_Roof_'),
+      null,
+      { castShadow: !getDeviceProfile().lowPowerTier, receiveShadow: true }
+    );
+    if (bodyGroup.children.length === 0) return;
+
+    // Remove/hide procedural static parts while preserving murals, rug, plaques, signs & troughWater
+    stable.group.children.forEach((child) => {
+      if (!child.userData?.keepOnGLB) {
+        child.visible = false;
+      }
+    });
+    // Hide procedural straw beds & hay bales inside stallGroups while keeping number plaques visible
+    stable.group.children.forEach((child) => {
+      if (child.userData?.keepOnGLB && child.isGroup && child !== stable.roofGroup
+        && child !== stable.doorLPivot && child !== stable.doorRPivot
+        && child !== stable.feedStationGroup && child !== stable.brushStationGroup) {
+        child.children.forEach((sc) => {
+          if (!sc.userData?.keepOnGLB) sc.visible = false;
+        });
+      }
+    });
+    // Hide procedural table/mirror/apple meshes inside care stations while keeping floating signs
+    [stable.feedStationGroup, stable.brushStationGroup].forEach((stGrp) => {
+      stGrp.children.forEach((sc) => {
+        if (!sc.userData?.keepOnGLB) sc.visible = false;
+      });
+    });
+
+    bodyGroup.traverse((c) => {
+      c.userData.kind = 'stableRest';
+      c.userData.biomeId = 'sanctuary';
+    });
+    stable.group.add(bodyGroup);
+
+    if (doorLPart) {
+      stable.doorLPivot.children.forEach((c) => { c.visible = false; });
+      doorLPart.position.set(0, 0, 0);
+      doorLPart.traverse((c) => {
+        c.userData.kind = 'stableRest';
+        c.userData.biomeId = 'sanctuary';
+      });
+      stable.doorLPivot.add(doorLPart);
+    }
+    if (doorRPart) {
+      stable.doorRPivot.children.forEach((c) => { c.visible = false; });
+      doorRPart.position.set(0, 0, 0);
+      doorRPart.traverse((c) => {
+        c.userData.kind = 'stableRest';
+        c.userData.biomeId = 'sanctuary';
+      });
+      stable.doorRPivot.add(doorRPart);
+    }
+    if (roofGlb.children.length > 0) {
+      stable.roofGroup.children.forEach((c) => { c.visible = false; });
+      roofGlb.traverse((c) => {
+        c.userData.kind = 'stableRest';
+        c.userData.biomeId = 'sanctuary';
+        const clean = stripBlenderSuffix(c.name);
+        if (clean.startsWith('Stable_Roof_WinterSnow') || clean.startsWith('WinterSnow_') || clean.endsWith('_WinterSnow')) {
+          registerWinterSnow(c);
+        }
+      });
+      stable.roofGroup.add(roofGlb);
+    }
+  });
+
+  // 3. World Props (Spruce trees, Flowering bushes, Quest shrines & Academy Crystal, Granite boulders)
+  loadGLB('./models/world_props.glb').then((gltf) => {
+    if (!gltf) return;
+
+    // 3a. Instanced Spruce Forest (4 InstancedMesh layers)
+    const spTrunkGeo = getPartGeometry(gltf, 'Prop_Spruce_Trunk');
+    const spDarkGeo = getPartGeometry(gltf, 'Prop_Spruce_Needles_Dark');
+    const spMidGeo = getPartGeometry(gltf, 'Prop_Spruce_Needles_Mid');
+    const spSnowGeo = getPartGeometry(gltf, 'Prop_Spruce_WinterSnow');
+    if (spTrunkGeo && spDarkGeo && spMidGeo && spSnowGeo && pinePositions.length > 0) {
+      trunkInst.visible = false;
+      tierInsts.forEach((m) => { m.visible = false; });
+      pillowInsts.forEach((m) => { m.visible = false; });
+
+      const count = pinePositions.length;
+      const gTrunk = new THREE.InstancedMesh(spTrunkGeo, barkMat, count);
+      const gDark = new THREE.InstancedMesh(spDarkGeo, glbSpruceDarkMat, count);
+      const gMid = new THREE.InstancedMesh(spMidGeo, glbSpruceMidMat, count);
+      const gSnow = new THREE.InstancedMesh(spSnowGeo, snowPillowMat, count);
+      gTrunk.castShadow = castForestShadow;
+      gTrunk.receiveShadow = true;
+      gDark.castShadow = castForestShadow;
+      gDark.receiveShadow = true;
+      gMid.castShadow = castForestShadow;
+      gMid.receiveShadow = true;
+      gSnow.receiveShadow = true;
+      registerWinterSnow(gSnow);
+
+      const pDummy = new THREE.Object3D();
+      pinePositions.forEach((p, idx) => {
+        pDummy.position.set(p.x, p.y, p.z);
+        pDummy.rotation.set(0, p.phase, 0);
+        pDummy.scale.setScalar(p.scale);
+        pDummy.updateMatrix();
+        gTrunk.setMatrixAt(idx, pDummy.matrix);
+        gDark.setMatrixAt(idx, pDummy.matrix);
+        gMid.setMatrixAt(idx, pDummy.matrix);
+        gSnow.setMatrixAt(idx, pDummy.matrix);
+      });
+      group.add(gTrunk, gDark, gMid, gSnow);
+    }
+
+    // 3b. Instanced Flowering Bushes (preserves vibrant per-instance bloom palette!)
+    const bLeafGeo = getPartGeometry(gltf, 'Prop_Bush_Leaves');
+    const bPetalGeo = getPartGeometry(gltf, 'Prop_Bush_Petals');
+    const bCenterGeo = getPartGeometry(gltf, 'Prop_Bush_Centers');
+    const bSnowGeo = getPartGeometry(gltf, 'Prop_Bush_WinterSnow');
+    if (bLeafGeo && bPetalGeo && bCenterGeo && bSnowGeo && bushPositions.length > 0) {
+      if (bushLeafInstRef) bushLeafInstRef.visible = false;
+      if (bushFlowerInstRef) bushFlowerInstRef.visible = false;
+      if (bushCenterInstRef) bushCenterInstRef.visible = false;
+      if (bushSnowInstRef) bushSnowInstRef.visible = false;
+
+      const count = bushPositions.length;
+      const gBLeaf = new THREE.InstancedMesh(bLeafGeo, bushLeafMat, count);
+      const gBPetal = new THREE.InstancedMesh(bPetalGeo, bushFlowerMat, count);
+      const gBCenter = new THREE.InstancedMesh(bCenterGeo, bushCenterMat, count);
+      const gBSnow = new THREE.InstancedMesh(bSnowGeo, snowPillowMat, count);
+      gBLeaf.castShadow = !getDeviceProfile().lowPowerTier;
+      gBLeaf.receiveShadow = true;
+      gBSnow.receiveShadow = true;
+      registerWinterSnow(gBSnow);
+
+      const bd = new THREE.Object3D();
+      const bc = new THREE.Color();
+      bushPositions.forEach((bp, i) => {
+        bd.position.set(bp.x, bp.y, bp.z);
+        bd.rotation.set(0, bp.seed, 0);
+        bd.scale.setScalar(bp.s);
+        bd.updateMatrix();
+        gBLeaf.setMatrixAt(i, bd.matrix);
+        gBPetal.setMatrixAt(i, bd.matrix);
+        gBCenter.setMatrixAt(i, bd.matrix);
+        gBSnow.setMatrixAt(i, bd.matrix);
+        bc.setHex(bushLeafPalette[i % bushLeafPalette.length]);
+        gBLeaf.setColorAt(i, bc);
+        bc.setHex(bushBloomPalette[i % bushBloomPalette.length]);
+        gBPetal.setColorAt(i, bc);
+      });
+      if (gBLeaf.instanceColor) gBLeaf.instanceColor.needsUpdate = true;
+      if (gBPetal.instanceColor) gBPetal.instanceColor.needsUpdate = true;
+      group.add(gBLeaf, gBPetal, gBCenter, gBSnow);
+    }
+
+    // 3c. All 6 Biome Quest Shrines + Academy Quest Crystal
+    const shBaseGeo = getPartGeometry(gltf, 'Prop_Shrine_Base');
+    const shCrystalGeo = getPartGeometry(gltf, 'Prop_Shrine_Crystal');
+    if (shBaseGeo && shCrystalGeo) {
+      shrines.forEach((s) => {
+        const biomeMatch = BIOMES.find((b) => b.id === s.biomeId);
+        const hex = s.id === 'academy-quest-crystal' ? 0xfbbf24 : (biomeMatch?.hex || 0x38bdf8);
+        const emInt = s.id === 'academy-quest-crystal' ? 0.62 : 0.52;
+
+        // Hide procedural plinth/collar
+        s.group.children.forEach((c) => {
+          if (c.userData?.isProceduralShrinePart) c.visible = false;
+        });
+
+        const baseMesh = new THREE.Mesh(shBaseGeo, stoneMat);
+        baseMesh.castShadow = true;
+        baseMesh.receiveShadow = true;
+        baseMesh.userData.kind = 'shrine';
+        baseMesh.userData.biomeId = s.biomeId;
+        baseMesh.userData.subject = s.subject;
+        s.group.add(baseMesh);
+
+        // Replace procedural crystal cluster children while preserving spin/bob animation & tags
+        const crystalMat = new THREE.MeshStandardMaterial({
+          color: hex,
+          emissive: hex,
+          emissiveIntensity: emInt,
+          roughness: 0.08,
+          metalness: 0.22,
+          envMapIntensity: 1.5,
+          transparent: true,
+          opacity: 0.88,
+        });
+        s.crystal.children.forEach((c) => { c.visible = false; });
+        const glbCrystal = new THREE.Mesh(shCrystalGeo, crystalMat);
+        glbCrystal.castShadow = true;
+        glbCrystal.userData.kind = 'shrine';
+        glbCrystal.userData.biomeId = s.biomeId;
+        glbCrystal.userData.subject = s.subject;
+        if (s.id === 'academy-quest-crystal') {
+          glbCrystal.scale.setScalar(0.92);
+        }
+        s.crystal.add(glbCrystal);
+      });
+    }
+
+    // 3d. Island Granite Boulders
+    const rockGeo = getPartGeometry(gltf, 'Prop_Boulder_Rock');
+    const mossGeo = getPartGeometry(gltf, 'Prop_Boulder_Moss');
+    const bSnowGeo2 = getPartGeometry(gltf, 'Prop_Boulder_WinterSnow');
+    if (rockGeo && mossGeo && bSnowGeo2 && boulderRefs.length > 0) {
+      boulderRefs.forEach(({ group: bg, radius: br }) => {
+        bg.children.forEach((c) => { c.visible = false; });
+        const rMesh = new THREE.Mesh(rockGeo, boulderRockMat);
+        rMesh.scale.setScalar(br);
+        rMesh.castShadow = true;
+        rMesh.receiveShadow = true;
+        const mMesh = new THREE.Mesh(mossGeo, boulderMossMat);
+        mMesh.scale.setScalar(br);
+        const sMesh = new THREE.Mesh(bSnowGeo2, snowPillowMat);
+        sMesh.scale.setScalar(br);
+        sMesh.receiveShadow = true;
+        registerWinterSnow(sMesh);
+        bg.add(rMesh, mMesh, sMesh);
+      });
+    }
+  });
 
   function update(elapsed, dt, unlockedBiomes = [], skyFactor = 0, playerPos = null, cameraPos = null) {
     // Auto-open circular stable double doors & cut away roof when player or camera is inside

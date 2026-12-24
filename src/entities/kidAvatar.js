@@ -11,6 +11,7 @@ import {
   findCatalogItem,
 } from '../data/catalog.js';
 import { getDeviceProfile, createSafePBRMaterial } from '../utils/device.js';
+import { loadGLB, createBoundPart, stripBlenderSuffix } from '../assets/modelLoader.js';
 
 const RAINBOW_HEXES = [0xec4899, 0xf97316, 0xfacc15, 0x34d399, 0x38bdf8, 0xa855f7];
 
@@ -145,10 +146,17 @@ function makeMat(color, opts = {}) {
 
 function disposeGroup(root) {
   root.traverse((obj) => {
-    if (obj.geometry) obj.geometry.dispose();
+    if (obj.geometry && !obj.geometry.userData?.sharedAsset) {
+      obj.geometry.dispose();
+    }
     if (obj.material) {
-      if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-      else obj.material.dispose();
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach((m) => {
+          if (m && !m.userData?.sharedMaterial) m.dispose();
+        });
+      } else if (!obj.material.userData?.sharedMaterial) {
+        obj.material.dispose();
+      }
     }
   });
 }
@@ -395,6 +403,40 @@ export function createKidAvatar(initialAppearance = {}) {
   const sneakerMat = makeMat(0xf8fafc, { roughness: 0.42 });
   const sneakerTrimMat = makeMat(0xf59e0b, { roughness: 0.45 });
   const sockMat = makeMat(0xffffff, { roughness: 0.86 });
+
+  const sharedMaterials = {
+    Skin: skinMat,
+    Lips: lipMat,
+    Blush: blushMat,
+    Eyebrow: eyebrowMat,
+    Coat: coatMat,
+    CoatAccent: coatAccentMat,
+    Fur: furMat,
+    Brass: brassMat,
+    Pants: pantsMat,
+    Boot: bootMat,
+    BootSole: bootSoleMat,
+    Lace: laceMat,
+    SummerFabric: summerFabricMat,
+    SummerTrim: summerTrimMat,
+    SummerShorts: summerShortsMat,
+    Sock: sockMat,
+    Sneaker: sneakerMat,
+    SneakerTrim: sneakerTrimMat,
+  };
+  Object.values(sharedMaterials).forEach((m) => {
+    m.userData.sharedMaterial = true;
+  });
+  hairBaseMat.userData.sharedMaterial = true;
+
+  function resolveAvatarMaterial(matName, fallbackMat) {
+    const clean = stripBlenderSuffix(matName || '');
+    if (sharedMaterials[clean]) return sharedMaterials[clean];
+    if (fallbackMat && fallbackMat.isMaterial) {
+      fallbackMat.userData.sharedMaterial = true;
+    }
+    return fallbackMat;
+  }
 
   // -------------------------------------------------------------------
   // 2-Joint Articulated Legs: Winter Boots OR Summer Shorts + Sneakers (y = 0)
@@ -962,6 +1004,7 @@ export function createKidAvatar(initialAppearance = {}) {
   headPivot.add(eyeL, eyeR);
 
   // Expressive softly arched eyebrows
+  const proceduralBrows = [];
   [-1, 1].forEach((side) => {
     const browCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.042, 0.278, 0.195),
@@ -970,6 +1013,7 @@ export function createKidAvatar(initialAppearance = {}) {
     ]);
     const brow = new THREE.Mesh(new THREE.TubeGeometry(browCurve, 10, 0.0065, 6, false), eyebrowMat);
     headPivot.add(brow);
+    proceduralBrows.push(brow);
   });
 
   // Soft warm rosy cheeks (blended softly beneath eyes)
@@ -999,6 +1043,8 @@ export function createKidAvatar(initialAppearance = {}) {
   let fairyWingR = null;
   let capeMesh = null;
   let currentHairGroups = [];
+  let avatarGLB = null;
+  let disposed = false;
   let currentAppearance = {
     skinTone: 'skinHoney',
     hairStyle: 'braids',
@@ -1044,6 +1090,67 @@ export function createKidAvatar(initialAppearance = {}) {
     eyebrowMat.needsUpdate = true;
 
     const baseMat = hairBaseMat.clone();
+    baseMat.userData.sharedMaterial = false;
+
+    if (avatarGLB) {
+      const tipMats = [0, 1, 2].map((idx) => (isRainbow ? makeTipMaterial(true, idx, baseHex) : baseMat));
+      const hairResolver = (matName, fallbackMat) => {
+        const clean = stripBlenderSuffix(matName || '');
+        if (clean === 'HairRoot') return baseMat;
+        if (clean === 'HairTip_0') return tipMats[0];
+        if (clean === 'HairTip_1') return tipMats[1];
+        if (clean === 'HairTip_2') return tipMats[2];
+        if (fallbackMat && fallbackMat.isMaterial) fallbackMat.userData.sharedMaterial = true;
+        return fallbackMat;
+      };
+
+      const scalp = createBoundPart(avatarGLB, 'Avatar_Hair_Scalp', hairResolver, { castShadow: true, receiveShadow: true });
+      if (scalp) {
+        hairContainer.add(scalp);
+        if (styleId === 'braids') {
+          [['Avatar_Hair_Braids_L', -0.192, 0.18, -0.025, 0], ['Avatar_Hair_Braids_R', 0.192, 0.18, -0.025, 1.4]].forEach(([partName, px, py, pz, phase]) => {
+            const part = createBoundPart(avatarGLB, partName, hairResolver, { castShadow: true, receiveShadow: true });
+            if (part) {
+              const pivot = new THREE.Group();
+              pivot.position.set(px, py, pz);
+              part.position.set(-px, -py, -pz);
+              pivot.add(part);
+              hairContainer.add(pivot);
+              currentHairGroups.push({ pivot, phase });
+            }
+          });
+        } else if (styleId === 'pigtails') {
+          [['Avatar_Hair_Pigtails_L', -0.214, 0.29, -0.025, 0], ['Avatar_Hair_Pigtails_R', 0.214, 0.29, -0.025, 2.0]].forEach(([partName, px, py, pz, phase]) => {
+            const part = createBoundPart(avatarGLB, partName, hairResolver, { castShadow: true, receiveShadow: true });
+            if (part) {
+              const pivot = new THREE.Group();
+              pivot.position.set(px, py, pz);
+              part.position.set(-px, -py, -pz);
+              pivot.add(part);
+              hairContainer.add(pivot);
+              currentHairGroups.push({ pivot, phase });
+            }
+          });
+        } else if (styleId === 'long') {
+          const part = createBoundPart(avatarGLB, 'Avatar_Hair_Long', hairResolver, { castShadow: true, receiveShadow: true });
+          if (part) {
+            const pivot = new THREE.Group();
+            pivot.position.set(0, 0.24, -0.10);
+            part.position.set(0, -0.24, 0.10);
+            pivot.add(part);
+            hairContainer.add(pivot);
+            currentHairGroups.push({ pivot, phase: 0 });
+          }
+        } else if (styleId === 'curly') {
+          const part = createBoundPart(avatarGLB, 'Avatar_Hair_Curly', hairResolver, { castShadow: true, receiveShadow: true });
+          if (part) hairContainer.add(part);
+        } else if (styleId === 'bob') {
+          const part = createBoundPart(avatarGLB, 'Avatar_Hair_Bob', hairResolver, { castShadow: true, receiveShadow: true });
+          if (part) hairContainer.add(part);
+        }
+        return;
+      }
+    }
 
     // High-hairline crown cap sitting cleanly above forehead & eyebrows
     const cap = new THREE.Mesh(
@@ -1237,6 +1344,69 @@ export function createKidAvatar(initialAppearance = {}) {
     fairyWingL = null;
     fairyWingR = null;
     capeMesh = null;
+
+    if (avatarGLB) {
+      const accResolver = (matName, fallbackMat) => {
+        const clean = stripBlenderSuffix(matName || '');
+        if (sharedMaterials[clean]) return sharedMaterials[clean];
+        if (fallbackMat && fallbackMat.isMaterial) fallbackMat.userData.sharedMaterial = true;
+        return fallbackMat;
+      };
+
+      const headAccMap = {
+        knitBeanie: 'Avatar_Acc_Beanie',
+        starlightCrown: 'Avatar_Acc_Crown',
+        flowerGarland: 'Avatar_Acc_Garland',
+        strawSunHat: 'Avatar_Acc_StrawHat',
+        coolSunglasses: 'Avatar_Acc_Sunglasses',
+        rainbowVisor: 'Avatar_Acc_Visor',
+      };
+      if (headAccMap[accId]) {
+        const part = createBoundPart(avatarGLB, headAccMap[accId], accResolver, { castShadow: true, receiveShadow: true });
+        if (part) {
+          headAccContainer.add(part);
+          return;
+        }
+      } else if (accId === 'crystalCape') {
+        const part = createBoundPart(avatarGLB, 'Avatar_Acc_Cape', accResolver, { castShadow: false, receiveShadow: false });
+        if (part) {
+          part.traverse((child) => {
+            if (child.isMesh && child.material) {
+              child.material.side = THREE.DoubleSide;
+              child.material.transparent = true;
+              child.material.opacity = 0.82;
+            }
+          });
+          capeMesh = part;
+          backAccContainer.add(part);
+          return;
+        }
+      } else if (accId === 'fairyWings') {
+        const wL = createBoundPart(avatarGLB, 'Avatar_Acc_Wing_L', accResolver, { castShadow: false, receiveShadow: false });
+        const wR = createBoundPart(avatarGLB, 'Avatar_Acc_Wing_R', accResolver, { castShadow: false, receiveShadow: false });
+        if (wL && wR) {
+          [wL, wR].forEach((w) => {
+            w.traverse((child) => {
+              if (child.isMesh && child.material) {
+                child.material.side = THREE.DoubleSide;
+                child.material.transparent = true;
+                child.material.opacity = 0.78;
+              }
+            });
+          });
+          fairyWingL = new THREE.Group();
+          fairyWingL.position.set(-0.06, 0.14, -0.17);
+          fairyWingL.add(wL);
+          fairyWingR = new THREE.Group();
+          fairyWingR.position.set(0.06, 0.14, -0.17);
+          fairyWingR.add(wR);
+          backAccContainer.add(fairyWingL, fairyWingR);
+          return;
+        }
+      } else if (accId === 'none') {
+        return;
+      }
+    }
 
     if (accId === 'knitBeanie') {
       const beanieMat = createSafePBRMaterial(THREE, {
@@ -1775,13 +1945,99 @@ export function createKidAvatar(initialAppearance = {}) {
     headPivot.rotation.z += (headZ - headPivot.rotation.z) * lerp;
   }
 
+  function removeAndDisposeNode(node) {
+    if (!node) return;
+    if (node.parent) node.parent.remove(node);
+    disposeGroup(node);
+  }
+
+  function hydrateFromGLB(gltf) {
+    if (disposed || !gltf) return;
+    avatarGLB = gltf;
+
+    // 1. Head
+    const glbHead = createBoundPart(gltf, 'Avatar_Head', resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+    if (glbHead) {
+      [neck, head, earL, earR, upperLip, lowerLip, blushL, blushR, ...proceduralBrows].forEach(removeAndDisposeNode);
+      headPivot.add(glbHead);
+      // Ensure procedural eyes sit cleanly inside sculpted Blender sockets
+      eyeL.position.set(-0.078, 0.215, 0.186);
+      eyeR.position.set(0.078, 0.215, 0.186);
+    }
+
+    // 2. Torsos
+    const torsoSwap = [
+      [winterTorsoGroup, 'Avatar_Torso_Winter'],
+      [summerTeeGroup, 'Avatar_Torso_SummerTee'],
+      [summerDressGroup, 'Avatar_Torso_SummerDress'],
+    ];
+    for (const [targetGroup, partName] of torsoSwap) {
+      const part = createBoundPart(gltf, partName, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      if (part) {
+        clearContainer(targetGroup);
+        targetGroup.add(part);
+      }
+    }
+
+    // 3. Legs (preserve hip & knee pivots!)
+    const legConfigs = [
+      [legL, 'L'],
+      [legR, 'R'],
+    ];
+    for (const [leg, sideLabel] of legConfigs) {
+      const upW = createBoundPart(gltf, `Avatar_Leg${sideLabel}_Upper_Winter`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      const loW = createBoundPart(gltf, `Avatar_Leg${sideLabel}_Lower_Winter`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      const upS = createBoundPart(gltf, `Avatar_Leg${sideLabel}_Upper_Summer`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      const loS = createBoundPart(gltf, `Avatar_Leg${sideLabel}_Lower_Summer`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      if (upW && loW && upS && loS) {
+        leg.winterParts.forEach(removeAndDisposeNode);
+        leg.summerParts.forEach(removeAndDisposeNode);
+        leg.hip.add(upW, upS);
+        leg.knee.add(loW, loS);
+        leg.winterParts = [upW, loW];
+        leg.summerParts = [upS, loS];
+      }
+    }
+
+    // 4. Arms (preserve shoulder & elbow pivots!)
+    const armConfigs = [
+      [armL, 'L'],
+      [armR, 'R'],
+    ];
+    for (const [arm, sideLabel] of armConfigs) {
+      const upW = createBoundPart(gltf, `Avatar_Arm${sideLabel}_Upper_Winter`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      const loW = createBoundPart(gltf, `Avatar_Arm${sideLabel}_Lower_Winter`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      const upS = createBoundPart(gltf, `Avatar_Arm${sideLabel}_Upper_Summer`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      const loS = createBoundPart(gltf, `Avatar_Arm${sideLabel}_Lower_Summer`, resolveAvatarMaterial, { castShadow: true, receiveShadow: true });
+      if (upW && loW && upS && loS) {
+        arm.winterParts.forEach(removeAndDisposeNode);
+        arm.summerParts.forEach(removeAndDisposeNode);
+        arm.shoulder.add(upW, upS);
+        arm.elbow.add(loW, loS);
+        arm.winterParts = [upW, loW];
+        arm.summerParts = [upS, loS];
+      }
+    }
+
+    // Re-apply active appearance so outfits, hair & accessories render with Blender assets
+    applyAppearance(currentAppearance);
+  }
+
   function dispose() {
+    disposed = true;
     if (zzzTex) zzzTex.dispose();
     for (const zSp of zzzSprites) zSp.material.dispose();
     disposeGroup(group);
+    Object.values(sharedMaterials).forEach((m) => m.dispose());
+    hairBaseMat.dispose();
   }
 
   applyAppearance(currentAppearance);
+
+  loadGLB('./models/rider_avatar.glb').then((gltf) => {
+    if (disposed || !gltf) return;
+    hydrateFromGLB(gltf);
+  });
 
   return {
     group,

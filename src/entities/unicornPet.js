@@ -11,6 +11,7 @@ import {
   findCatalogItem,
 } from '../data/catalog.js';
 import { getDeviceProfile, createSafePBRMaterial } from '../utils/device.js';
+import { loadGLB, createBoundPart, getPartGeometry } from '../assets/modelLoader.js';
 
 const MANE_PALETTES = {
   rosePink: [0xdb2777, 0xec4899, 0xf472b6, 0xf9a8d4],
@@ -472,7 +473,9 @@ function tagEntity(obj, name) {
 
 function disposeGroup(root) {
   root.traverse((obj) => {
-    if (obj.geometry) obj.geometry.dispose();
+    if (obj.geometry && !obj.geometry.userData?.sharedAsset) {
+      obj.geometry.dispose();
+    }
     if (obj.material) {
       if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
       else obj.material.dispose();
@@ -960,8 +963,9 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     return geo;
   }
 
-  const tattooLeftGeo = makeFullBodyTattooShell(Math.PI * 0.28, Math.PI * 0.54, false);
-  const tattooRightGeo = makeFullBodyTattooShell(Math.PI * 1.18, Math.PI * 0.54, true);
+  let tattooLeftGeo = makeFullBodyTattooShell(Math.PI * 0.28, Math.PI * 0.54, false);
+  let tattooRightGeo = makeFullBodyTattooShell(Math.PI * 1.18, Math.PI * 0.54, true);
+  let usingGLBTattoo = false;
   let activeTattooMat = null;
 
   function buildTattoo(tattooId) {
@@ -989,11 +993,13 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       side: THREE.DoubleSide,
     });
     const rMesh = new THREE.Mesh(tattooRightGeo, activeTattooMat);
-    rMesh.position.set(0, 0.024, 0);
-    rMesh.scale.set(0.95, 1.015, 1.005);
     const lMesh = new THREE.Mesh(tattooLeftGeo, activeTattooMat);
-    lMesh.position.set(0, 0.024, 0);
-    lMesh.scale.set(0.95, 1.015, 1.005);
+    if (!usingGLBTattoo) {
+      rMesh.position.set(0, 0.024, 0);
+      rMesh.scale.set(0.95, 1.015, 1.005);
+      lMesh.position.set(0, 0.024, 0);
+      lMesh.scale.set(0.95, 1.015, 1.005);
+    }
     tattooContainer.add(rMesh, lMesh);
   }
 
@@ -1127,7 +1133,14 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     lowerPivot.add(anklet);
     anklets.push(anklet);
 
-    return { upper: upperPivot, lower: lowerPivot };
+    const upperBodyMeshes = [upperMesh];
+    const lowerBodyMeshes = [knee, cannon, fetlockJoint, pastern, hoof];
+    // Include feathered fetlock tufts so hydration cleanly replaces the entire lower leg
+    lowerPivot.children.forEach((ch) => {
+      if (ch !== anklet && !lowerBodyMeshes.includes(ch)) lowerBodyMeshes.push(ch);
+    });
+
+    return { upper: upperPivot, lower: lowerPivot, upperBodyMeshes, lowerBodyMeshes, anklet };
   }
 
   const legFL = buildLeg(-0.142, 0.30, false);
@@ -1215,12 +1228,14 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   headPivot.add(chin);
 
   // Sculpted flared nostrils
+  const nostrilMeshes = [];
   [-0.042, 0.042].forEach((nx) => {
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), nostrilMat);
     nostril.position.set(nx, -0.086, 0.412);
     nostril.scale.set(0.76, 1.28, 0.55);
     nostril.rotation.z = nx < 0 ? 0.32 : -0.32;
     headPivot.add(nostril);
+    nostrilMeshes.push(nostril);
   });
 
   // Gentle warm muzzle smile line
@@ -1231,6 +1246,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   ]);
   const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 12, 0.0048, 6, false), nostrilMat);
   headPivot.add(smile);
+  const headBodyMeshes = [cranium, snout, chin, ...nostrilMeshes, smile];
 
   // Sculpted hollowed cupped ears
   function buildEar(side) {
@@ -1478,6 +1494,9 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   let wingL = null;
   let wingR = null;
   let scarfTail = null;
+  let disposed = false;
+  let unicornGLTF = null;
+  let earBaseRotX = 0.18;
 
   let state = 'follow';
   let stateTimer = 0;
@@ -1527,6 +1546,23 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       emissiveIntensity: maneId === 'northernLights' || maneId === 'rainbowPrism' ? 0.18 : 0.04,
       envMapIntensity: 1.3,
     }));
+
+    if (unicornGLTF) {
+      let anyHair = false;
+      for (let i = 0; i < 4; i++) {
+        const part = createBoundPart(unicornGLTF, `Unicorn_Mane_${i}`, mats[i % mats.length]);
+        if (part) { maneContainer.add(part); anyHair = true; }
+      }
+      for (let i = 0; i < 3; i++) {
+        const part = createBoundPart(unicornGLTF, `Unicorn_Forelock_${i}`, mats[i % mats.length]);
+        if (part) { forelockContainer.add(part); anyHair = true; }
+      }
+      for (let i = 0; i < 4; i++) {
+        const part = createBoundPart(unicornGLTF, `Unicorn_Tail_${i}`, mats[i % mats.length]);
+        if (part) { tailPivot.add(part); anyHair = true; }
+      }
+      if (anyHair) return;
+    }
 
     // 20 fine silky layered elliptical mane ribbon locks draping organically along the neck crest
     const maneCount = 20;
@@ -1602,7 +1638,6 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const isRainbow = hornId === 'rainbowGem';
     const isHalo = hornId === 'starlightHalo';
 
-    const hornGeo = createSpiralHornGeometry(0.42, 0.042, 5.5, 3, isRainbow);
     const hornMat = createSafePBRMaterial(THREE, {
       color: isRainbow ? 0xffffff : hex,
       vertexColors: isRainbow,
@@ -1618,8 +1653,46 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       emissiveIntensity: isRainbow ? 0.28 : isHalo ? 0.36 : 0.14,
     });
 
-    const hornMesh = new THREE.Mesh(hornGeo, hornMat);
-    hornMesh.castShadow = true;
+    let hornMesh = null;
+    if (unicornGLTF) {
+      const srcHorn = createBoundPart(unicornGLTF, 'Unicorn_Horn', hornMat);
+      if (srcHorn) {
+        if (isRainbow) {
+          // Lightweight per-instance clone so we can paint vertex colors without mutating sharedAsset
+          const rainbowCols = MANE_PALETTES.rainbowPrism.map((h) => new THREE.Color(h));
+          const cTmp = new THREE.Color();
+          srcHorn.traverse((ch) => {
+            if (!ch.isMesh || !ch.geometry) return;
+            const g = ch.geometry.clone();
+            g.userData.sharedAsset = false;
+            const pos = g.attributes.position;
+            const cols = new Float32Array(pos.count * 3);
+            for (let i = 0; i < pos.count; i++) {
+              const px = pos.getX(i);
+              const py = pos.getY(i);
+              const pz = pos.getZ(i);
+              const t = Math.max(0, Math.min(1, py / 0.42));
+              const u = (Math.atan2(pz, px) / (Math.PI * 2) + 0.5);
+              const idxF = ((t * 2.5 + u * 0.5) % 1) * rainbowCols.length;
+              const i0 = Math.floor(idxF) % rainbowCols.length;
+              const i1 = (i0 + 1) % rainbowCols.length;
+              cTmp.lerpColors(rainbowCols[i0], rainbowCols[i1], idxF - Math.floor(idxF));
+              cols[i * 3] = cTmp.r;
+              cols[i * 3 + 1] = cTmp.g;
+              cols[i * 3 + 2] = cTmp.b;
+            }
+            g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+            ch.geometry = g;
+          });
+        }
+        hornMesh = srcHorn;
+      }
+    }
+    if (!hornMesh) {
+      const hornGeo = createSpiralHornGeometry(0.42, 0.042, 5.5, 3, isRainbow);
+      hornMesh = new THREE.Mesh(hornGeo, hornMat);
+      hornMesh.castShadow = true;
+    }
     hornContainer.add(hornMesh);
     activeHornMat = hornMat;
     activeHornBaseEmissive = hornMat.emissiveIntensity;
@@ -1651,23 +1724,33 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         roughness: 0.86,
       });
       const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.88 });
-      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.044, 12, 24), scarfMat);
-      loop.rotation.x = Math.PI / 2 - 0.32;
-      loop.position.set(0, 0.12, 0.08);
-      loop.castShadow = true;
-      neckAccContainer.add(loop);
+      const glbScarf = unicornGLTF
+        ? createBoundPart(unicornGLTF, 'Unicorn_Scarf', (matName) => (
+            matName.includes('Stripe') ? stripeMat : scarfMat
+          ))
+        : null;
+      if (glbScarf) {
+        neckAccContainer.add(glbScarf);
+        scarfTail = glbScarf;
+      } else {
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.044, 12, 24), scarfMat);
+        loop.rotation.x = Math.PI / 2 - 0.32;
+        loop.position.set(0, 0.12, 0.08);
+        loop.castShadow = true;
+        neckAccContainer.add(loop);
 
-      scarfTail = new THREE.Group();
-      scarfTail.position.set(0.14, 0.11, 0.16);
-      const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.27, 0.026), scarfMat);
-      tail1.position.set(0, -0.12, 0);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.036, 0.03), stripeMat);
-      stripe.position.set(0, -0.21, 0);
-      const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.19, 0.022), scarfMat);
-      tail2.position.set(-0.045, -0.09, -0.02);
-      tail2.rotation.z = -0.22;
-      scarfTail.add(tail1, stripe, tail2);
-      neckAccContainer.add(scarfTail);
+        scarfTail = new THREE.Group();
+        scarfTail.position.set(0.14, 0.11, 0.16);
+        const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.27, 0.026), scarfMat);
+        tail1.position.set(0, -0.12, 0);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.036, 0.03), stripeMat);
+        stripe.position.set(0, -0.21, 0);
+        const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.19, 0.022), scarfMat);
+        tail2.position.set(-0.045, -0.09, -0.02);
+        tail2.rotation.z = -0.22;
+        scarfTail.add(tail1, stripe, tail2);
+        neckAccContainer.add(scarfTail);
+      }
     } else if (accId === 'pegasusWings') {
       const wMat = new THREE.MeshStandardMaterial({
         color: 0xf8fafc,
@@ -1677,61 +1760,84 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
         metalness: 0.12,
         envMapIntensity: 1.25,
       });
-      const primaryGeo = createFeatherGeometry(0.56, 0.115);
-      const secondaryGeo = createFeatherGeometry(0.36, 0.095);
-      function makeWing(side) {
-        const pivot = new THREE.Group();
-        pivot.position.set(side * 0.20, 0.16, 0.12);
-        // Sculpted primary feathers
-        for (let i = 0; i < 6; i++) {
-          const feather = new THREE.Mesh(primaryGeo, wMat);
-          const fScale = 1.0 - i * 0.09;
-          feather.scale.set(fScale, fScale * 1.05, 1);
-          feather.position.set(side * (0.08 + i * 0.042), 0.04 - i * 0.048, -0.02 - i * 0.068);
-          feather.rotation.z = -side * (0.88 - i * 0.12);
-          feather.rotation.x = -0.18 - i * 0.09;
-          feather.rotation.y = side * 0.22;
-          feather.castShadow = true;
-          pivot.add(feather);
+      const glbWingL = unicornGLTF ? createBoundPart(unicornGLTF, 'Unicorn_Wing_L', wMat) : null;
+      const glbWingR = unicornGLTF ? createBoundPart(unicornGLTF, 'Unicorn_Wing_R', wMat) : null;
+      if (glbWingL && glbWingR) {
+        wingL = new THREE.Group();
+        wingL.position.set(-0.20, 0.16, 0.12);
+        wingL.add(glbWingL);
+        wingR = new THREE.Group();
+        wingR.position.set(0.20, 0.16, 0.12);
+        wingR.add(glbWingR);
+        bodyAccContainer.add(wingL, wingR);
+      } else {
+        const primaryGeo = createFeatherGeometry(0.56, 0.115);
+        const secondaryGeo = createFeatherGeometry(0.36, 0.095);
+        function makeWing(side) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.20, 0.16, 0.12);
+          // Sculpted primary feathers
+          for (let i = 0; i < 6; i++) {
+            const feather = new THREE.Mesh(primaryGeo, wMat);
+            const fScale = 1.0 - i * 0.09;
+            feather.scale.set(fScale, fScale * 1.05, 1);
+            feather.position.set(side * (0.08 + i * 0.042), 0.04 - i * 0.048, -0.02 - i * 0.068);
+            feather.rotation.z = -side * (0.88 - i * 0.12);
+            feather.rotation.x = -0.18 - i * 0.09;
+            feather.rotation.y = side * 0.22;
+            feather.castShadow = true;
+            pivot.add(feather);
+          }
+          // Overlapping soft covert feathers
+          for (let i = 0; i < 5; i++) {
+            const covert = new THREE.Mesh(secondaryGeo, wMat);
+            covert.position.set(side * (0.06 + i * 0.036), 0.02 - i * 0.032, 0.025 - i * 0.055);
+            covert.rotation.z = -side * (0.95 - i * 0.13);
+            covert.rotation.x = -0.14 - i * 0.07;
+            covert.rotation.y = side * 0.24;
+            covert.castShadow = true;
+            pivot.add(covert);
+          }
+          return pivot;
         }
-        // Overlapping soft covert feathers
-        for (let i = 0; i < 5; i++) {
-          const covert = new THREE.Mesh(secondaryGeo, wMat);
-          covert.position.set(side * (0.06 + i * 0.036), 0.02 - i * 0.032, 0.025 - i * 0.055);
-          covert.rotation.z = -side * (0.95 - i * 0.13);
-          covert.rotation.x = -0.14 - i * 0.07;
-          covert.rotation.y = side * 0.24;
-          covert.castShadow = true;
-          pivot.add(covert);
-        }
-        return pivot;
+        wingL = makeWing(-1);
+        wingR = makeWing(1);
+        bodyAccContainer.add(wingL, wingR);
       }
-      wingL = makeWing(-1);
-      wingR = makeWing(1);
-      bodyAccContainer.add(wingL, wingR);
     } else if (accId === 'rainbowSaddle') {
-      const blanket = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.268, 0.268, 0.40, 22, 1, true, Math.PI * 0.20, Math.PI * 0.60),
-        createSafePBRMaterial(THREE, {
-          color: 0x9333ea,
-          roughness: 0.62,
-          sheen: 0.7,
-          side: THREE.DoubleSide,
-        })
-      );
-      blanket.rotation.z = Math.PI / 2;
-      blanket.rotation.y = Math.PI / 2;
-      blanket.position.set(0, 0.025, 0.0);
-      bodyAccContainer.add(blanket);
-
-      [-0.18, 0.18].forEach((zOff) => {
-        const trim = new THREE.Mesh(
-          new THREE.TorusGeometry(0.272, 0.020, 8, 24, Math.PI),
-          new THREE.MeshStandardMaterial({ color: 0xfde047, metalness: 0.72, roughness: 0.24 })
-        );
-        trim.position.set(0, 0.025, zOff);
-        bodyAccContainer.add(trim);
+      const blanketMat = createSafePBRMaterial(THREE, {
+        color: 0x9333ea,
+        roughness: 0.62,
+        sheen: 0.7,
+        side: THREE.DoubleSide,
       });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xfde047, metalness: 0.72, roughness: 0.24 });
+      const glbSaddle = unicornGLTF
+        ? createBoundPart(unicornGLTF, 'Unicorn_Saddle', (matName) => (
+            matName.includes('Trim') ? trimMat : blanketMat
+          ))
+        : null;
+      if (glbSaddle) {
+        bodyAccContainer.add(glbSaddle);
+      } else {
+        const blanket = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.268, 0.268, 0.40, 22, 1, true, Math.PI * 0.20, Math.PI * 0.60),
+          blanketMat
+        );
+        blanket.rotation.z = Math.PI / 2;
+        blanket.rotation.y = Math.PI / 2;
+        blanket.position.set(0, 0.025, 0.0);
+        bodyAccContainer.add(blanket);
+
+        [-0.18, 0.18].forEach((zOff) => {
+          const trim = new THREE.Mesh(
+            new THREE.TorusGeometry(0.272, 0.020, 8, 24, Math.PI),
+            trimMat
+          );
+          trim.position.set(0, 0.025, zOff);
+          bodyAccContainer.add(trim);
+        });
+      }
     } else if (accId === 'flowerCrown') {
       const vine = new THREE.Mesh(
         new THREE.TorusGeometry(0.135, 0.012, 8, 24, Math.PI * 1.1),
@@ -1946,7 +2052,7 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       hornHaloMesh.position.y = 0.45 + Math.sin(elapsed * 4) * 0.02;
     }
 
-    if (scarfTail) {
+    if (scarfTail && scarfTail.name !== 'Unicorn_Scarf') {
       scarfTail.rotation.x = 0.14 + Math.sin(elapsed * 5.2) * 0.14 + Math.min(0.45, lastSpeed * 0.08);
     }
 
@@ -2071,8 +2177,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     const apple = activeApple || manualApple;
 
     // Subtle lifelike ear flick
-    earL.rotation.x = 0.18 + Math.sin(elapsed * 1.4) * 0.04;
-    earR.rotation.x = 0.18 + Math.sin(elapsed * 1.7 + 1.2) * 0.04;
+    earL.rotation.x = earBaseRotX + Math.sin(elapsed * 1.4) * 0.04;
+    earR.rotation.x = earBaseRotX + Math.sin(elapsed * 1.7 + 1.2) * 0.04;
 
     // Riding mode: controller drives position/heading; we animate continuous walk -> trot -> canter/gallop
     if (isRiding) {
@@ -2572,7 +2678,105 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
     }
   }
 
+  function hydrateFromGLB(gltf) {
+    if (!gltf || disposed) return;
+    unicornGLTF = gltf;
+
+    // 1. Torso
+    const glbTorso = createBoundPart(gltf, 'Unicorn_Torso', coatMat);
+    if (glbTorso) {
+      [torsoMesh, withers, chestFront, croup].forEach((m) => {
+        if (m.geometry && !m.geometry.userData?.sharedAsset) m.geometry.dispose();
+        bodyPivot.remove(m);
+      });
+      bodyPivot.add(glbTorso);
+    }
+
+    // 2. Conformal Tattoo Shells
+    const glbTatL = getPartGeometry(gltf, 'Unicorn_Tattoo_L');
+    const glbTatR = getPartGeometry(gltf, 'Unicorn_Tattoo_R');
+    if (glbTatL && glbTatR) {
+      if (!tattooLeftGeo.userData?.sharedAsset) tattooLeftGeo.dispose();
+      if (!tattooRightGeo.userData?.sharedAsset) tattooRightGeo.dispose();
+      tattooLeftGeo = glbTatL;
+      tattooRightGeo = glbTatR;
+      usingGLBTattoo = true;
+    }
+
+    // 3. Neck
+    const glbNeck = createBoundPart(gltf, 'Unicorn_Neck', coatMat);
+    if (glbNeck) {
+      if (neckMesh.geometry && !neckMesh.geometry.userData?.sharedAsset) neckMesh.geometry.dispose();
+      neckPivot.remove(neckMesh);
+      neckPivot.add(glbNeck);
+    }
+
+    // 4. Head (Coat + Snout + Nostril)
+    const headResolver = (matName) => {
+      if (matName.includes('Snout')) return snoutMat;
+      if (matName.includes('Nostril')) return nostrilMat;
+      return coatMat;
+    };
+    const glbHead = createBoundPart(gltf, 'Unicorn_Head', headResolver);
+    if (glbHead) {
+      headBodyMeshes.forEach((m) => {
+        if (m.geometry && !m.geometry.userData?.sharedAsset) m.geometry.dispose();
+        headPivot.remove(m);
+      });
+      headPivot.add(glbHead);
+    }
+
+    // 5. Ears (Coat + InnerEar; Blender bakes the rest pose rotation)
+    const earResolver = (matName) => (matName.includes('InnerEar') ? innerEarMat : coatMat);
+    const glbEarL = createBoundPart(gltf, 'Unicorn_Ear_L', earResolver);
+    const glbEarR = createBoundPart(gltf, 'Unicorn_Ear_R', earResolver);
+    if (glbEarL && glbEarR) {
+      [earL, earR].forEach((ear) => {
+        while (ear.children.length) {
+          const ch = ear.children[0];
+          if (ch.geometry && !ch.geometry.userData?.sharedAsset) ch.geometry.dispose();
+          ear.remove(ch);
+        }
+        ear.rotation.set(0, 0, 0);
+      });
+      earL.add(glbEarL);
+      earR.add(glbEarR);
+      earBaseRotX = 0.0;
+    }
+
+    // 6. Articulated Legs (Coat + Hoof)
+    const legResolver = (matName) => (matName.includes('Hoof') ? hoofMat : coatMat);
+    const legPairs = [
+      ['FL', legFL],
+      ['FR', legFR],
+      ['BL', legBL],
+      ['BR', legBR],
+    ];
+    legPairs.forEach(([tag, leg]) => {
+      const glbUpper = createBoundPart(gltf, `Unicorn_Leg${tag}_Upper`, legResolver);
+      if (glbUpper) {
+        leg.upperBodyMeshes.forEach((m) => {
+          if (m.geometry && !m.geometry.userData?.sharedAsset) m.geometry.dispose();
+          leg.upper.remove(m);
+        });
+        leg.upper.add(glbUpper);
+      }
+      const glbLower = createBoundPart(gltf, `Unicorn_Leg${tag}_Lower`, legResolver);
+      if (glbLower) {
+        leg.lowerBodyMeshes.forEach((m) => {
+          if (m.geometry && !m.geometry.userData?.sharedAsset) m.geometry.dispose();
+          leg.lower.remove(m);
+        });
+        leg.lower.add(glbLower);
+      }
+    });
+
+    // Re-apply Wardrobe selections (mane, forelock, tail, horn, accessories, tattoos)
+    applyAppearance(currentAppearance, bondLevel);
+  }
+
   function dispose() {
+    disposed = true;
     Object.values(needBubbleTexCache).forEach((t) => t?.dispose());
     needBubbleMat.dispose();
     if (zzzTex) zzzTex.dispose();
@@ -2581,8 +2785,8 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
       activeTattooMat.dispose();
       activeTattooMat = null;
     }
-    tattooRightGeo.dispose();
-    tattooLeftGeo.dispose();
+    if (tattooRightGeo && !tattooRightGeo.userData?.sharedAsset) tattooRightGeo.dispose();
+    if (tattooLeftGeo && !tattooLeftGeo.userData?.sharedAsset) tattooLeftGeo.dispose();
     hornFlareCoreGeo.dispose();
     hornFlareCoreMat.dispose();
     hornFlareRingGeo.dispose();
@@ -2597,6 +2801,11 @@ export function createUnicornPet(initialAppearance = {}, initialBondLevel = 1) {
   }
 
   applyAppearance(currentAppearance, initialBondLevel);
+
+  loadGLB('./models/unicorn.glb').then((gltf) => {
+    if (disposed || !gltf) return;
+    hydrateFromGLB(gltf);
+  });
 
   return {
     group,
