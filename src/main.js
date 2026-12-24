@@ -8,7 +8,7 @@ import { BIOMES } from './data/catalog.js';
 import { getDeviceProfile, installSafariCompatShims } from './utils/device.js';
 import * as gameState from './state/gameState.js';
 import { playSound, speakText, stopSpeaking, installAudioUnlock } from './audio/sound.js';
-import { EMOTE_LABELS, VOTE_STICKERS, getThemeById } from './data/coopPresets.js';
+import { THEME_DEFS, EMOTE_LABELS, VOTE_STICKERS, getThemeById } from './data/coopPresets.js';
 import { getRandomQuest, prepareDiegeticQuest } from './data/curriculum.js';
 import {
   resolveStationAnchor,
@@ -21,6 +21,9 @@ import { createObbyGates } from './world/obbyGates.js';
 import { createCluePedestals } from './world/cluePedestals.js';
 import { createStableSlots } from './world/stableSlots.js';
 import { createRunwayShow, RUNWAY_CENTER, RUNWAY_ENTRANCE } from './world/runwayShow.js';
+import { createDoorRunObby, DOOR_START_POS } from './world/doorRunObby.js';
+import { createTowerObby, TOWER_CENTER, TOWER_START_POS } from './world/towerObby.js';
+import { initRunwayDressUp } from './ui/runwayDressUp.js';
 import { initDiegeticPromptBanner } from './ui/diegeticPromptBanner.js';
 import { initHelperPad } from './ui/helperPad.js';
 import { createSceneManager } from './world/sceneManager.js';
@@ -90,6 +93,7 @@ function bootstrap() {
   const fairyEdgeRoot = document.getElementById('fairy-edge-root');
   const miniGameHudRoot = document.getElementById('minigame-hud-root');
   const diegeticBannerRoot = document.getElementById('diegetic-banner-root');
+  const runwayClosetRoot = document.getElementById('runway-closet-root');
   const helperPadRoot = document.getElementById('helper-pad-root');
   const webglRecoveryRoot = document.getElementById('webgl-recovery-root');
   const tutorialRoot = document.getElementById('tutorial-root');
@@ -114,6 +118,11 @@ function bootstrap() {
   let ctxRecoveryTimer = null;
   let obbyGates = null;
   let cluePedestals = null;
+  let doorRunObby = null;
+  let towerObby = null;
+  let runwayDressUp = null;
+  let activeRunwayScore = null;
+  let runwayHasTempLoan = false;
   let diegeticBanner = null;
   let helperPad = null;
 
@@ -198,6 +207,7 @@ function bootstrap() {
       hideWebGLRecovery();
       obbyGates?.markTexturesDirty?.();
       cluePedestals?.markTexturesDirty?.();
+      doorRunObby?.markTexturesDirty?.();
     },
   });
   const sceneBuildMs = Math.round(performance.now() - tBootStart);
@@ -354,7 +364,15 @@ function bootstrap() {
     onExit() {
       obbyGates?.clear?.();
       cluePedestals?.clear?.();
+      doorRunObby?.stop?.();
+      towerObby?.stop?.();
       runwayShow?.stop?.();
+      runwayDressUp?.close?.();
+      if (runwayHasTempLoan) {
+        runwayHasTempLoan = false;
+        syncEntitiesFromState();
+      }
+      activeRunwayScore = null;
       clearCometStickerTimers();
       activeFestivalMeta = null;
       stopSpeaking();
@@ -388,6 +406,10 @@ function bootstrap() {
     hud?.showBubble(res.why || msg);
     if (res.adoptedUnicorns?.length) {
       notifyAdoptedUnicorns(res.adoptedUnicorns);
+    }
+    if (runwayHasTempLoan && meta?.fromRunway) {
+      runwayHasTempLoan = false;
+      syncEntitiesFromState();
     }
     tutorial?.notifyQuestComplete?.();
     hud?.render();
@@ -425,6 +447,12 @@ function bootstrap() {
     },
   });
 
+  function triggerRunwayPose() {
+    poseTimer = 0.7;
+    controller.triggerMagicBurst();
+    playSound('coin');
+  }
+
   runwayShow = createRunwayShow(sceneManager.scene, {
     getTerrainHeight: sceneManager.getTerrainHeight,
     spawnBurst: sceneManager.spawnBurst,
@@ -435,11 +463,17 @@ function bootstrap() {
         hitCount,
         total,
         nextCue: hitCount < total ? `Nice! Next beat: ${label}` : 'Final Arts/PHE question!',
+        onPose: triggerRunwayPose,
       });
     },
     onRunwayWalkComplete({ theme, finishAnchor }) {
       playSound('levelup');
       controller.triggerMagicBurst();
+      const score = activeRunwayScore;
+      activeRunwayScore = null;
+      if (score && score.bonusGems > 0) {
+        gameState.collectGem(score.bonusGems);
+      }
       const mp = mpClient?.getStatus?.() || { state: 'offline', peers: [] };
       const helperPresent = Boolean(
         mp.state === 'online' &&
@@ -455,7 +489,7 @@ function bootstrap() {
       const s = gameState.getState();
       const rawQuest = getRandomQuest('artsPhe', s.gradeMode, null, s.topicStats, gameState.getSeenPrompts());
       const prepared = prepareDiegeticQuest(rawQuest, 3);
-      const anchor = finishAnchor || { x: RUNWAY_CENTER.x, z: RUNWAY_CENTER.z + 2, yaw: 0 };
+      const anchor = finishAnchor || { x: RUNWAY_CENTER.x, z: RUNWAY_CENTER.z + 4.2, yaw: 0 };
       const challengeId = `runway_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const meta = {
         subject: 'artsPhe',
@@ -477,16 +511,91 @@ function bootstrap() {
         cluePedestals.activateQuest('artsPhe_runway', prepared, meta);
         diegeticBanner.show(prepared, { mode: 'pedestal', storyText: prepared.story || '' });
       }
-      hud?.showToast(`${theme?.emoji || '✨'} Runway complete! Answer 1 Arts/PHE prompt for your stamp!`);
+      const scoreMsg = score
+        ? `⭐ ${score.stars.toFixed(1)}/5! ${score.praise} (+${score.bonusGems} ✨)`
+        : `${theme?.emoji || '✨'} Runway complete!`;
+      hud?.showToast(`${scoreMsg} Answer 1 Arts/PHE prompt for your stamp!`);
+      hud?.showBubble(scoreMsg);
+      hud?.render();
     },
   });
 
-  function startRunwayFinale({ themeId = null, teleport = false } = {}) {
+  runwayDressUp = initRunwayDressUp(runwayClosetRoot, {
+    onPreviewAppearance(look) {
+      const bond = gameState.getBondLevel().level;
+      if (look?.avatar) avatar.applyAppearance(look.avatar);
+      if (look?.unicorn) unicorn.applyAppearance(look.unicorn, bond);
+      runwayHasTempLoan = true;
+    },
+    onEquipOwned(target, patch) {
+      gameState.setAppearance(target, patch);
+    },
+    onFocusChange(focusKey) {
+      controller.setStudioFocus(focusKey);
+    },
+    onRotateSubject() {
+      controller.rotateStudioSubject(Math.PI / 2);
+    },
+    onWalkRunway({ theme, showLook, score }) {
+      activeRunwayScore = score;
+      controller.setStudioFocus('default');
+      controller.setStudioCamera(false);
+      hudRoot.hidden = false;
+      updateInputState();
+      const bond = gameState.getBondLevel().level;
+      if (showLook?.avatar) avatar.applyAppearance(showLook.avatar);
+      if (showLook?.unicorn) unicorn.applyAppearance(showLook.unicorn, bond);
+      startRunwayFinale({ themeId: theme?.id, teleport: true, keepLook: true });
+    },
+    onCancel() {
+      runwayHasTempLoan = false;
+      activeRunwayScore = null;
+      syncEntitiesFromState();
+      controller.setStudioFocus('default');
+      controller.setStudioCamera(false);
+      hudRoot.hidden = false;
+      updateInputState();
+      hud?.render();
+    },
+  });
+
+  function startRunwayDressUp({ themeId = null } = {}) {
     obbyGates.clear();
     cluePedestals.clear();
+    doorRunObby?.stop?.();
+    towerObby?.stop?.();
+    runwayShow?.stop?.();
     clearCometStickerTimers();
     activeFestivalMeta = null;
     stopSpeaking();
+    const resolvedTheme =
+      getThemeById(themeId || mpClient?.getStatus?.()?.coopState?.activeThemeId) ||
+      THEME_DEFS[Math.floor(Math.random() * THEME_DEFS.length)];
+    controller.teleportTo(RUNWAY_ENTRANCE.x, RUNWAY_ENTRANCE.z);
+    controller.facePoint(RUNWAY_CENTER.x, RUNWAY_CENTER.z);
+    hudRoot.hidden = true;
+    controller.setStudioCamera(true);
+    runwayDressUp.open({
+      theme: resolvedTheme,
+      savedAppearance: gameState.getState().appearance,
+    });
+    updateInputState();
+    playSound('go');
+    return resolvedTheme;
+  }
+
+  function startRunwayFinale({ themeId = null, teleport = false, keepLook = false } = {}) {
+    obbyGates.clear();
+    cluePedestals.clear();
+    doorRunObby?.stop?.();
+    towerObby?.stop?.();
+    clearCometStickerTimers();
+    activeFestivalMeta = null;
+    stopSpeaking();
+    if (!keepLook && runwayHasTempLoan) {
+      runwayHasTempLoan = false;
+      syncEntitiesFromState();
+    }
     const effectiveTheme = themeId || mpClient?.getStatus?.()?.coopState?.activeThemeId || null;
     const info = runwayShow.start(effectiveTheme);
     if (!info) return null;
@@ -498,7 +607,8 @@ function bootstrap() {
       theme: info.theme,
       hitCount: 0,
       total: 3,
-      nextCue: 'Cross all 3 glowing runway pads!',
+      nextCue: 'Strut, Jump & Pose across all 3 glowing pads!',
+      onPose: triggerRunwayPose,
     });
     controller.setGuideTarget({
       x: RUNWAY_CENTER.x,
@@ -508,16 +618,180 @@ function bootstrap() {
     });
     controller.summonGuide({ persistent: false });
     playSound('go');
-    hud?.showToast(`${info.theme.emoji} Theme: ${info.theme.label}! Trot, Jump & Pose down the runway!`);
+    hud?.showToast(`${info.theme.emoji} Theme: ${info.theme.label}! Walk & Pose down the catwalk!`);
+    return info;
+  }
+
+  doorRunObby = createDoorRunObby(sceneManager.scene, {
+    spawnBurst: sceneManager.spawnBurst,
+    onStageSolved(solvedQuest, stageIdx, totalStages, nextQuest, meta) {
+      playSound('success');
+      controller.setSpeedBoost(1.32, 1.25);
+      const res = gameState.completeDiegeticChallenge({
+        quest: solvedQuest,
+        biomeId: stageIdx === totalStages - 1 ? meta?.biomeId || null : null,
+        challengeId: `door_${meta?.runId || Date.now()}_${stageIdx}`,
+        gems: 10,
+        awardFestivalStamp: false,
+      });
+      if (nextQuest) {
+        diegeticBanner?.show(nextQuest, {
+          mode: 'door',
+          stageLabel: `Door ${stageIdx + 2}/${totalStages}`,
+        });
+        hud?.showToast(`🚪 Door ${stageIdx + 1} Open! +${res?.gemsEarned || 10} ✨ Gems — Run to Door ${stageIdx + 2}!`);
+      } else {
+        diegeticBanner?.show(
+          { ...solvedQuest, prompt: 'All 3 doors open! Grab the Golden Crown Trophy ahead!' },
+          { mode: 'door', stageLabel: '🏆 Finish!' }
+        );
+        hud?.showToast(`🎉 All 3 doors open! Sprint to the Golden Crown Trophy!`);
+      }
+      hud?.render();
+    },
+    onWrongDoor(hintText) {
+      playSound('retry');
+      diegeticBanner?.showHint(hintText);
+    },
+    onRunComplete(meta) {
+      diegeticBanner?.clear?.();
+      activeFestivalMeta = null;
+      stopSpeaking();
+      playSound('levelup');
+      controller.triggerMagicBurst();
+      gameState.collectGem(20);
+      const stampRes = meta?.awardFestivalStamp ? gameState.recordFestivalStamp(meta.subject) : null;
+      for (const biome of BIOMES) {
+        if (!biome.alwaysOpen && gameState.isBiomeUnlocked(biome.id)) {
+          sceneManager.biomes.shatterGate(biome.id);
+        }
+      }
+      if (stampRes?.adoptedUnicorns?.length) {
+        notifyAdoptedUnicorns(stampRes.adoptedUnicorns);
+      }
+      tutorial?.notifyQuestComplete?.();
+      const subj = getFestivalSubject(meta?.subject);
+      const label = subj ? `${subj.emoji} ${subj.label}` : 'Door Run';
+      const msg = stampRes?.festivalJustCompleted
+        ? `🎉 Festival Day 6/6 Complete! +${(stampRes.bonusGems || 0) + 20} ✨ Gems!`
+        : `🏆 ${label} Door Run Complete! +20 ✨ Trophy Gems!`;
+      hud?.showToast(msg);
+      hud?.showBubble(msg);
+      hud?.render();
+      updateGuideTarget();
+    },
+    onExit() {
+      diegeticBanner?.clear?.();
+      activeFestivalMeta = null;
+      stopSpeaking();
+    },
+  });
+
+  towerObby = createTowerObby(sceneManager.scene, {
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    onCheckpoint(cpIdx) {
+      playSound('coin');
+      hud?.showToast(`🚩 Checkpoint ${cpIdx}/3 saved!`);
+    },
+    onQuizGateOpen() {
+      const s = gameState.getState();
+      const q = prepareDiegeticQuest(
+        getRandomQuest('math', s.gradeMode, null, s.topicStats, gameState.getSeenPrompts()),
+        3
+      );
+      quest.open({
+        subject: q.subject,
+        topicId: q.topicId,
+        title: '🔓 Sky Gate Quiz — Unlock Stage 3!',
+        towerGateUnlock: true,
+      });
+    },
+    onFallRescue(cpIdx) {
+      playSound('hop');
+      hud?.showToast(`✨ Rescued back to Checkpoint ${cpIdx}!`);
+    },
+    onSummitComplete({ timeSec, gems }) {
+      diegeticBanner?.clear?.();
+      playSound('levelup');
+      controller.triggerPowerUpCelebration();
+      const rec = gameState.recordMiniGameResult('tower', { won: true, timeSec, gems });
+      const msg = rec.isNewBest
+        ? `👑 Summit Crown in ${timeSec}s (NEW BEST!) +${rec.gemsEarned} ✨ Gems!`
+        : `👑 Summit Crown in ${timeSec}s! +${rec.gemsEarned} ✨ Gems!`;
+      hud?.showToast(msg);
+      hud?.showBubble(msg);
+      hud?.render();
+    },
+  });
+
+  function startTowerObby() {
+    obbyGates.clear();
+    cluePedestals.clear();
+    doorRunObby.stop();
+    runwayShow?.stop?.();
+    runwayDressUp?.close?.();
+    clearCometStickerTimers();
+    activeFestivalMeta = null;
+    stopSpeaking();
+    const info = towerObby.startClimb();
+    controller.teleportTo(info.startPos.x, info.startPos.z, info.startPos.y);
+    controller.facePoint(TOWER_CENTER.x, TOWER_CENTER.z);
+    diegeticBanner.showTowerStatus({
+      stage: 1,
+      checkpoint: 0,
+      elapsedSec: 0,
+      onRespawn: () => towerObby.respawnAtCheckpoint(controller),
+    });
+    playSound('go');
+    hud?.showToast('🗼 Climb all 4 rainbow stages to reach the Golden Crown!');
     return info;
   }
 
   function startFestivalStation(subjectId, { teleport = false, biomeOverrideId = null, freeRoamGlade = false } = {}) {
     if (subjectId === 'artsPhe' && !freeRoamGlade) {
-      return startRunwayFinale({ teleport });
+      return startRunwayDressUp({});
     }
     runwayShow?.stop?.();
+    runwayDressUp?.close?.();
+    towerObby?.stop?.();
     clearCometStickerTimers();
+
+    // Launch the 3-Stage Roblox "Pick the Right Door!" Sky-Bridge for the 5 core BC subjects!
+    if (!freeRoamGlade && ['math', 'word', 'science', 'world', 'adst'].includes(subjectId)) {
+      obbyGates.clear();
+      cluePedestals.clear();
+      const s = gameState.getState();
+      const pickedPrompts = new Set(gameState.getSeenPrompts());
+      const quests = [];
+      for (let i = 0; i < 3; i++) {
+        const raw = getRandomQuest(subjectId, s.gradeMode, null, s.topicStats, [...pickedPrompts]);
+        if (raw?.prompt) pickedPrompts.add(raw.prompt);
+        quests.push(prepareDiegeticQuest(raw, 3));
+      }
+      const runId = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const subj = getFestivalSubject(subjectId);
+      const run = doorRunObby.startRun({
+        subject: subjectId,
+        subjectMeta: subj,
+        quests,
+        meta: {
+          runId,
+          subject: subjectId,
+          biomeId: biomeOverrideId || subj?.biomeId || null,
+          awardFestivalStamp: true,
+        },
+      });
+      activeFestivalMeta = { subject: subjectId, biomeId: biomeOverrideId || subj?.biomeId || null, mode: 'door' };
+      controller.teleportTo(run.startPos.x, run.startPos.z, run.startPos.y);
+      controller.facePoint(run.startPos.x + 12, run.startPos.z);
+      diegeticBanner.show(run.firstQuest, { mode: 'door', stageLabel: `Door 1/${run.totalStages}` });
+      playSound('go');
+      hud?.showToast(`🚪 ${subj?.emoji || '✨'} ${subj?.label || 'BC'} Door Run! Pick the right door ×3!`);
+      return { quests, run };
+    }
+
+    doorRunObby?.stop?.();
     const s = gameState.getState();
     const rawQuest = getRandomQuest(subjectId, s.gradeMode, null, s.topicStats, gameState.getSeenPrompts());
     const prepared = prepareDiegeticQuest(rawQuest, 3);
@@ -583,6 +857,8 @@ function bootstrap() {
         return { x: RUNWAY_CENTER.x, z: RUNWAY_CENTER.z, laneIdx: null };
       }
       if (targetKind === 'gate' && laneIdx !== null) {
+        const doorPos = doorRunObby?.getDoorWorldPos?.(laneIdx);
+        if (doorPos) return { x: doorPos.x, z: doorPos.z, laneIdx };
         const archPos = obbyGates?.getArchWorldPos?.(laneIdx) || cluePedestals?.getPadWorldPos?.(laneIdx);
         if (archPos) return { x: archPos.x, z: archPos.z, laneIdx };
       }
@@ -1194,6 +1470,10 @@ function bootstrap() {
   }
 
   function launchMiniGameNow(gameId, storyChId = null) {
+    if (gameId === 'tower') {
+      startTowerObby();
+      return;
+    }
     const meta = MINI_GAME_CATALOG.find((m) => m.id === gameId);
     if (!meta) return;
     activeMiniGameStoryChapterId = storyChId || null;
@@ -1896,6 +2176,13 @@ function bootstrap() {
     },
   });
 
+  // Register elevated 3D platform providers & dynamic solid wall colliders
+  controller.addPlatformProvider(runwayShow.getPlatformAt);
+  controller.addPlatformProvider(doorRunObby.getPlatformAt);
+  controller.addPlatformProvider(towerObby.getPlatformAt);
+  controller.addExtraColliderProvider(doorRunObby.getColliders);
+  controller.addExtraColliderProvider(towerObby.getColliders);
+
   // 5. Confirm Reset Dialog
   function renderConfirmReset() {
     const body = document.getElementById('confirm-reset-dialog-body');
@@ -2017,6 +2304,7 @@ function bootstrap() {
     onStartFlowerQuest() {
       startMiniGame('flowers');
     },
+    onStartTowerObby: startTowerObby,
     onShowUnicornPower() {
       const uName = gameState.getState().unicornName || 'Starlight';
       controller.triggerPowerUpCelebration();
@@ -2185,6 +2473,10 @@ function bootstrap() {
       });
     },
     onQuestComplete(rewardInfo) {
+      if (towerObby?.isActive?.() && towerObby.getHudSnapshot().quizGateLocked) {
+        towerObby.unlockSkyGate();
+        hud.showToast('🌈 Sky Quiz Barrier shattered! Keep climbing to the Golden Crown!');
+      }
       syncEntitiesFromState();
       controller.triggerMagicBurst();
       for (const biome of BIOMES) {
@@ -2703,6 +2995,7 @@ function bootstrap() {
   // Main Animation Loop (clamping dt <= 0.05)
   let lastTime = null;
   let elapsed = 0;
+  let towerHudSec = -1;
   let lastGuideVisible = false;
   let lastMiniGameActive = false;
   const saddleTmpVec = new THREE.Vector3();
@@ -2739,6 +3032,22 @@ function bootstrap() {
       mpClient?.tick(dt);
       obbyGates?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, ctrl.isRiding, controller.applyImpulse);
       cluePedestals?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, controller.applyImpulse);
+      doorRunObby?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, ctrl.isRiding, controller.applyImpulse);
+      towerObby?.update(dt, elapsed, ctrl.studioMode ? null : ctrl.playerPos, controller);
+      if (towerObby?.isActive?.()) {
+        const snap = towerObby.getHudSnapshot();
+        if (snap.elapsedSec !== towerHudSec && !questDialog?.open) {
+          towerHudSec = snap.elapsedSec;
+          diegeticBanner?.showTowerStatus?.({
+            stage: snap.stage,
+            checkpoint: snap.checkpoint,
+            elapsedSec: snap.elapsedSec,
+            onRespawn: () => towerObby.respawnAtCheckpoint(controller),
+          });
+        }
+      } else {
+        towerHudSec = -1;
+      }
       stableSlots.update(ctrl.studioMode ? null : ctrl.playerPos);
       if (poseTimer > 0) poseTimer = Math.max(0, poseTimer - dt);
       runwayShow?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, {
@@ -2845,7 +3154,10 @@ function bootstrap() {
       landingDip: ctrl.landingDip,
       studioMode: ctrl.studioMode,
       careState: gameState.getState().care,
-      getTerrainHeight: sceneManager.getTerrainHeight,
+      getTerrainHeight: (ux, uz) =>
+        (doorRunObby?.isActive?.() || runwayShow?.isActive?.()
+          ? controller.getSupportHeight(ux, uz, ctrl.playerPos.y)
+          : sceneManager.getTerrainHeight(ux, uz)),
       colliders: sceneManager.biomes.colliders,
       resolveCollisions: controller.resolveCollisions,
       stableInfo: sceneManager.biomes.stableInfo,
@@ -2914,7 +3226,12 @@ function bootstrap() {
     cluePedestals,
     stableSlots,
     runwayShow,
+    runwayDressUp,
+    doorRunObby,
+    towerObby,
+    startRunwayDressUp,
     startRunwayFinale,
+    startTowerObby,
     diegeticBanner,
     helperPad,
     startFestivalStation,

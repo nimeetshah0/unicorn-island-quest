@@ -2231,3 +2231,177 @@ html.is-ios-safari .theme-challenge-pill {
     font-size: 0.84rem;
   }
 }
+
+/* =====================================================================
+   Dress-to-Impress Runway Dressing Room & Tower Obby Chip Styles
+   ===================================================================== */
+.subject-chip-tower {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(56, 189, 248, 0.18));
+  border-color: rgba(124, 58, 237, 0.55);
+  color: #4c1d95;
+}
+
+#runway-closet-root {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 42;
+  display: flex;
+  pointer-events: none;
+}
+
+#runway-closet-root[hidden] {
+  display: none;
+}
+
+.runway-closet-card {
+  pointer-events: auto;
+  width: min(390px, calc(100vw - 24px));
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--surface-glass-strong, rgba(255, 255, 255, 0.94));
+  border: 2px solid rgba(219, 39, 119, 0.45);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.25);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+html.is-ios-safari .runway-closet-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.runway-closet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.runway-theme-title {
+  font-weight: 900;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.runway-theme-tip {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.25;
+}
+
+.runway-timer-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(236, 72, 153, 0.14);
+  border: 1.5px solid rgba(236, 72, 153, 0.4);
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #9d174d;
+  white-space: nowrap;
+}
+
+.runway-star-meter {
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(254, 249, 195, 0.7), rgba(252, 231, 243, 0.75));
+  border: 1.5px solid rgba(245, 158, 11, 0.4);
+  text-align: center;
+}
+
+.runway-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.runway-closet-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.runway-sec-title {
+  font-size: 0.76rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+
+.runway-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.runway-item-btn {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  row-gap: 1px;
+  align-items: center;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  min-height: 46px;
+  font: 700 0.76rem/1.15 var(--font-ui);
+  color: var(--ink);
+}
+
+.runway-item-btn.is-match {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(254, 249, 195, 0.55);
+}
+
+.runway-item-btn.is-selected {
+  border-color: #db2777;
+  box-shadow: 0 0 0 2px rgba(219, 39, 119, 0.25);
+  background: rgba(253, 242, 248, 0.98);
+}
+
+.runway-item-swatch {
+  grid-row: 1 / 3;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.2);
+}
+
+.runway-item-name {
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runway-item-badges {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.runway-closet-footer {
+  padding-top: 4px;
+}
+
+.runway-walk-btn {
+  width: 100%;
+  min-height: 50px;
+  font-size: 1.02rem;
+  font-weight: 900;
+}

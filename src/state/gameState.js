@@ -130,6 +130,8 @@ function createDefaultState() {
       melodyBestRound: 0,
       flowersBest: 0,
       flowersBestSec: null,
+      towerBestSec: null,
+      towerWins: 0,
       totalPlayed: 0,
     },
     story: {
@@ -314,6 +316,11 @@ function mergeWithDefaults(parsed) {
         typeof parsed.miniGames?.flowersBestSec === 'number' && Number.isFinite(parsed.miniGames.flowersBestSec)
           ? parsed.miniGames.flowersBestSec
           : null,
+      towerBestSec:
+        typeof parsed.miniGames?.towerBestSec === 'number' && Number.isFinite(parsed.miniGames.towerBestSec)
+          ? parsed.miniGames.towerBestSec
+          : null,
+      towerWins: Math.max(0, Math.round(Number(parsed.miniGames?.towerWins) || 0)),
       totalPlayed: Math.max(0, Math.round(Number(parsed.miniGames?.totalPlayed) || 0)),
     },
     story: {
@@ -1074,6 +1081,15 @@ export function recordMiniGameResult(gameId, { score = 0, timeSec = null, won = 
       const rounded = Math.round(timeSec * 10) / 10;
       if (mg.flowersBestSec === null || rounded < mg.flowersBestSec) {
         mg.flowersBestSec = rounded;
+        isNewBest = true;
+      }
+    }
+  } else if (gameId === 'tower') {
+    if (won) mg.towerWins = (mg.towerWins || 0) + 1;
+    if (won && typeof timeSec === 'number' && Number.isFinite(timeSec) && timeSec > 0) {
+      const rounded = Math.round(timeSec * 10) / 10;
+      if (mg.towerBestSec === null || rounded < mg.towerBestSec) {
+        mg.towerBestSec = rounded;
         isNewBest = true;
       }
     }

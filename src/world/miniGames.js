@@ -71,6 +71,18 @@ export const MINI_GAME_CATALOG = [
     desc: 'Pick all 12 glowing meadow flowers before the 45s timer runs out!',
     rewardLabel: '+12 to +30 Gems',
   },
+  {
+    id: 'tower',
+    name: 'Rainbow Tower Obby',
+    shortName: 'Tower Obby',
+    emoji: '🗼',
+    color: '#a855f7',
+    start: { x: 9.5, z: 37.6 },
+    firstTarget: { x: 9.5, z: 45 },
+    requiresMount: false,
+    desc: 'Climb 4 rainbow sky stages with moving clouds, trampolines & checkpoints!',
+    rewardLabel: '+30 Gems',
+  },
 ];
 
 const FLOWER_CENTER = { x: 18, z: 19 };

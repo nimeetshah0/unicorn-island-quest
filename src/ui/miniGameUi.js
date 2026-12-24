@@ -41,6 +41,9 @@ function formatBest(gameId, mg) {
     if (mg.flowersBestSec !== null) return `🏆 Best: 12/12 in ${mg.flowersBestSec}s`;
     return mg.flowersBest > 0 ? `🏆 Best: ${mg.flowersBest}/12 flowers` : '🌸 Pick all 12 in 45s!';
   }
+  if (gameId === 'tower') {
+    return mg.towerBestSec !== null ? `🏆 Best: ${mg.towerBestSec}s · ${mg.towerWins || 0} climbs` : '🗼 Reach the golden crown!';
+  }
   return 'Ready to play!';
 }
 

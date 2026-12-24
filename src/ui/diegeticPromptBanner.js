@@ -28,6 +28,8 @@ function el(tag, attrs = {}, children = []) {
 export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationMuted } = {}) {
   let currentQuest = null;
   let currentRunway = null;
+  let currentTower = null;
+  let currentStageLabel = '';
   let currentMode = 'kinetic';
   let currentHint = '';
   let currentStory = '';
@@ -35,13 +37,49 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
   function render() {
     if (!hostEl) return;
     hostEl.textContent = '';
-    if (!currentQuest && !currentRunway) {
+    if (!currentQuest && !currentRunway && !currentTower) {
       hostEl.hidden = true;
       return;
     }
 
+    if (currentTower && !currentQuest) {
+      const { stage = 1, checkpoint = 0, elapsedSec = 0, onRespawn } = currentTower;
+      const respBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm diegetic-action-btn',
+        'aria-label': 'Respawn at checkpoint',
+        text: '🚩 Checkpoint',
+      });
+      respBtn.addEventListener('click', () => onRespawn?.());
+      const exitBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm diegetic-action-btn',
+        'aria-label': 'Exit tower climb',
+        text: '✕ Exit',
+      });
+      exitBtn.addEventListener('click', () => {
+        clear();
+        onExit?.();
+      });
+      const card = el(
+        'div',
+        { className: 'diegetic-banner-card', role: 'region', 'aria-label': 'Rainbow Tower Obby' },
+        [
+          el('div', { className: 'diegetic-header' }, [
+            el('span', { className: 'diegetic-subj-pill', text: `🗼 Tower · Stage ${stage}/4` }),
+            el('span', { className: 'diegetic-mode-pill', text: `CP ${checkpoint}/3 · ${elapsedSec}s` }),
+            el('div', { className: 'diegetic-prompt-text', text: 'Jump up the rainbow spiral to the Golden Crown!' }),
+            el('div', { className: 'diegetic-controls' }, [respBtn, exitBtn]),
+          ]),
+        ]
+      );
+      hostEl.appendChild(card);
+      hostEl.hidden = false;
+      return;
+    }
+
     if (currentRunway && !currentQuest) {
-      const { theme, hitCount = 0, total = 3, nextCue = 'Trot, Jump & Pose!' } = currentRunway;
+      const { theme, hitCount = 0, total = 3, nextCue = 'Trot, Jump & Pose!', onPose } = currentRunway;
       const themePill = el('span', {
         className: 'diegetic-subj-pill',
         text: `${theme?.emoji || '✨'} ${theme?.label || 'Runway Show'}`,
@@ -50,6 +88,17 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
         className: 'diegetic-mode-pill',
         text: `Beats ${hitCount}/${total}`,
       });
+      const controls = [];
+      if (typeof onPose === 'function') {
+        const poseBtn = el('button', {
+          type: 'button',
+          className: 'ui-btn ui-btn-primary ui-btn-sm diegetic-action-btn',
+          'aria-label': 'Strike a runway pose',
+          text: '🌟 Pose!',
+        });
+        poseBtn.addEventListener('click', () => onPose());
+        controls.push(poseBtn);
+      }
       const exitBtn = el('button', {
         type: 'button',
         className: 'ui-btn ui-btn-sm diegetic-action-btn',
@@ -60,11 +109,12 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
         clear();
         onExit?.();
       });
+      controls.push(exitBtn);
       const headerRow = el('div', { className: 'diegetic-header' }, [
         themePill,
         beatPill,
         el('div', { className: 'diegetic-prompt-text', text: nextCue }),
-        el('div', { className: 'diegetic-controls' }, [exitBtn]),
+        el('div', { className: 'diegetic-controls' }, controls),
       ]);
       const card = el(
         'div',
@@ -84,7 +134,7 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
 
     const modeBadge = el('span', {
       className: 'diegetic-mode-pill',
-      text: currentMode === 'pedestal' ? 'Step on Pad' : 'Ride Through Arch',
+      text: currentStageLabel || (currentMode === 'pedestal' ? 'Step on Pad' : currentMode === 'door' ? 'Pick Door' : 'Ride Through Arch'),
     });
 
     const speakMuted = Boolean(isNarrationMuted?.());
@@ -156,8 +206,10 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
     hostEl.hidden = false;
   }
 
-  function show(quest, { mode = 'kinetic', hintText = '', storyText = '' } = {}) {
+  function show(quest, { mode = 'kinetic', stageLabel = '', hintText = '', storyText = '' } = {}) {
     currentRunway = null;
+    currentTower = null;
+    currentStageLabel = stageLabel || '';
     currentQuest = quest || null;
     currentMode = mode || quest?.mode || 'kinetic';
     currentHint = hintText || '';
@@ -165,11 +217,23 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
     render();
   }
 
-  function showRunwayStatus({ theme, hitCount = 0, total = 3, nextCue = 'Trot, Jump & Pose!' } = {}) {
+  function showRunwayStatus({ theme, hitCount = 0, total = 3, nextCue = 'Trot, Jump & Pose!', onPose = null } = {}) {
     currentQuest = null;
+    currentTower = null;
+    currentStageLabel = '';
     currentHint = '';
     currentStory = '';
-    currentRunway = { theme, hitCount, total, nextCue };
+    currentRunway = { theme, hitCount, total, nextCue, onPose };
+    render();
+  }
+
+  function showTowerStatus({ stage = 1, checkpoint = 0, elapsedSec = 0, onRespawn = null } = {}) {
+    currentQuest = null;
+    currentRunway = null;
+    currentStageLabel = '';
+    currentHint = '';
+    currentStory = '';
+    currentTower = { stage, checkpoint, elapsedSec, onRespawn };
     render();
   }
 
@@ -180,12 +244,14 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
   }
 
   function refreshMuteState() {
-    if (currentQuest || currentRunway) render();
+    if (currentQuest || currentRunway || currentTower) render();
   }
 
   function clear() {
     currentQuest = null;
     currentRunway = null;
+    currentTower = null;
+    currentStageLabel = '';
     currentHint = '';
     currentStory = '';
     if (hostEl) {
@@ -197,9 +263,10 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
   return {
     show,
     showRunwayStatus,
+    showTowerStatus,
     showHint,
     refreshMuteState,
     clear,
-    isVisible: () => Boolean((currentQuest || currentRunway) && hostEl && !hostEl.hidden),
+    isVisible: () => Boolean((currentQuest || currentRunway || currentTower) && hostEl && !hostEl.hidden),
   };
 }

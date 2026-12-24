@@ -453,6 +453,18 @@ export function initHud(rootEl, callbacks = {}) {
       });
       subjectRow.appendChild(chip);
     }
+    const towerObbyBtn = el('button', {
+      type: 'button',
+      className: 'subject-chip subject-chip-tower',
+      title: 'Climb the 4-stage Rainbow Sky-Tower Obby!',
+      text: '🗼 Tower Obby',
+    });
+    towerObbyBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onStartTowerObby?.();
+    });
+    subjectRow.appendChild(towerObbyBtn);
+
     const flowerQuestBtn = el('button', {
       type: 'button',
       className: 'subject-chip',

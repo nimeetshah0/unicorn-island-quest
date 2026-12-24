@@ -2957,6 +2957,12 @@ export function createBiomes(scene) {
     // 5-Stall Circular Magic Stable & Adjacent Rider Campsite
     { x: 8.0, z: -7.2, r: 6.8 },
     { x: 16.4, z: -9.6, r: 5.0 },
+    // Dress-to-Impress Runway Stage, Rainbow Sky-Tower Obby & Door-Run Sky-Bridge
+    { x: -5, z: 44, r: 9.5 },
+    { x: 9.5, z: 45, r: 8.5 },
+    { x: -10, z: 72, r: 8.0 },
+    { x: 0, z: 72, r: 8.0 },
+    { x: 10, z: 72, r: 8.0 },
   ];
 
   function isInsideMiniGameZone(x, z, pad = 0) {

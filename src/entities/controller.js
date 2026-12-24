@@ -151,6 +151,65 @@ export function createWorldController(opts = {}) {
     return biomeId === 'sanctuary' || biomeId === 'meadow';
   };
 
+  const platformProviders = [];
+  const extraColliderProviders = [];
+  let activePlatformDx = 0;
+  let activePlatformDz = 0;
+  let activeOnPlatform = false;
+
+  function sampleSupport(x, z, feetY) {
+    let best = { topY: getTerrainHeight(x, z), dx: 0, dz: 0, onPlatform: false };
+    for (let i = 0; i < platformProviders.length; i++) {
+      const fn = platformProviders[i];
+      if (typeof fn !== 'function') continue;
+      const hit = fn(x, z, feetY);
+      if (hit && Number.isFinite(hit.topY) && hit.topY <= feetY + 0.72 && hit.topY > best.topY) {
+        best = {
+          topY: hit.topY,
+          dx: Number.isFinite(hit.dx) ? hit.dx : 0,
+          dz: Number.isFinite(hit.dz) ? hit.dz : 0,
+          onPlatform: true,
+        };
+      }
+    }
+    return best;
+  }
+
+  function getAllColliders() {
+    if (extraColliderProviders.length === 0) return world?.biomes?.colliders || [];
+    let merged = null;
+    for (let i = 0; i < extraColliderProviders.length; i++) {
+      const fn = extraColliderProviders[i];
+      if (typeof fn !== 'function') continue;
+      const list = fn();
+      if (Array.isArray(list) && list.length > 0) {
+        if (!merged) merged = [...(world?.biomes?.colliders || [])];
+        for (let j = 0; j < list.length; j++) merged.push(list[j]);
+      }
+    }
+    return merged || world?.biomes?.colliders || [];
+  }
+
+  function addPlatformProvider(fn) {
+    if (typeof fn === 'function' && !platformProviders.includes(fn)) {
+      platformProviders.push(fn);
+    }
+    return () => {
+      const idx = platformProviders.indexOf(fn);
+      if (idx !== -1) platformProviders.splice(idx, 1);
+    };
+  }
+
+  function addExtraColliderProvider(fn) {
+    if (typeof fn === 'function' && !extraColliderProviders.includes(fn)) {
+      extraColliderProviders.push(fn);
+    }
+    return () => {
+      const idx = extraColliderProviders.indexOf(fn);
+      if (idx !== -1) extraColliderProviders.splice(idx, 1);
+    };
+  }
+
   // Player position & kinematics
   const playerPos = new THREE.Vector3(0, getTerrainHeight(0, 6.5), 6.5);
   let playerYaw = Math.PI; // Facing -Z away from 3rd-person camera toward cabin & island
@@ -1263,12 +1322,16 @@ export function createWorldController(opts = {}) {
     }
   }
 
-  function teleportTo(x, z) {
+  function teleportTo(x, z, yOverride = null) {
     const clamped = clampToIsland(x, z);
     const safe = resolveCollisions(clamped.x, clamped.z, isRiding ? 0.68 : 0.45, world?.biomes?.colliders);
-    const groundY = getTerrainHeight(safe.x, safe.z);
+    const hasYOverride = typeof yOverride === 'number' && Number.isFinite(yOverride);
+    const groundY = hasYOverride ? yOverride : getTerrainHeight(safe.x, safe.z);
     playerPos.set(safe.x, groundY, safe.z);
     visualY = groundY;
+    activePlatformDx = 0;
+    activePlatformDz = 0;
+    activeOnPlatform = hasYOverride;
     velX = 0;
     velZ = 0;
     turnBank = 0;
@@ -1280,7 +1343,8 @@ export function createWorldController(opts = {}) {
     avatar?.group.position.copy(playerPos);
     if (unicorn?.group && !unicorn.isParkedInStall?.()) {
       const safeU = resolveCollisions(safe.x + 1.55, safe.z - 0.5, 0.58, world?.biomes?.colliders, safe.x, safe.z);
-      unicorn.group.position.set(safeU.x, getTerrainHeight(safeU.x, safeU.z), safeU.z);
+      const uY = hasYOverride ? yOverride : getTerrainHeight(safeU.x, safeU.z);
+      unicorn.group.position.set(safeU.x, uY, safeU.z);
     }
     world?.spawnBurst?.(new THREE.Vector3(safe.x, groundY + 1.0, safe.z), 0xa855f7, 18);
   }
@@ -1451,10 +1515,15 @@ export function createWorldController(opts = {}) {
       const totalStep = Math.hypot(totalDx, totalDz);
       const maxStep = 0.22;
       const subSteps = Math.max(1, Math.min(8, Math.ceil(totalStep / maxStep)));
+      const activeColliders = getAllColliders();
       const subDx = totalDx / subSteps;
       const subDz = totalDz / subSteps;
       let curX = prevX;
       let curZ = prevZ;
+      if (isGrounded && activeOnPlatform && (activePlatformDx || activePlatformDz)) {
+        curX += activePlatformDx;
+        curZ += activePlatformDz;
+      }
       for (let s = 0; s < subSteps; s++) {
         const stepPrevX = curX;
         const stepPrevZ = curZ;
@@ -1464,7 +1533,7 @@ export function createWorldController(opts = {}) {
           checked.x,
           checked.z,
           actorR,
-          world?.biomes?.colliders,
+          activeColliders,
           stepPrevX,
           stepPrevZ
         );
@@ -1473,7 +1542,9 @@ export function createWorldController(opts = {}) {
       }
 
       // Gentle slope/cliff & coastline water-edge deflection so players follow carved trails & passes
+      // (skip terrain steep/wet check when supported by an elevated sky-bridge, tower, or stage!)
       const isSteepOrWet = (cx, cz) => {
+        if (activeOnPlatform) return false;
         const cy = getTerrainHeight(cx, cz);
         if (cy < 0.25) return true;
         const stepDist = Math.hypot(cx - prevX, cz - prevZ);
@@ -1487,12 +1558,12 @@ export function createWorldController(opts = {}) {
         playerPos.x = curX;
         playerPos.z = curZ;
       } else if (!isSteepOrWet(curX, prevZ)) {
-        const slideX = resolveCollisions(curX, prevZ, actorR, world?.biomes?.colliders, prevX, prevZ);
+        const slideX = resolveCollisions(curX, prevZ, actorR, activeColliders, prevX, prevZ);
         playerPos.x = slideX.x;
         playerPos.z = slideX.z;
         velZ *= 0.25;
       } else if (!isSteepOrWet(prevX, curZ)) {
-        const slideZ = resolveCollisions(prevX, curZ, actorR, world?.biomes?.colliders, prevX, prevZ);
+        const slideZ = resolveCollisions(prevX, curZ, actorR, activeColliders, prevX, prevZ);
         playerPos.x = slideZ.x;
         playerPos.z = slideZ.z;
         velX *= 0.25;
@@ -1543,8 +1614,16 @@ export function createWorldController(opts = {}) {
     const movedDelta = Math.hypot(playerPos.x - prevX, playerPos.z - prevZ);
     const effectiveMoving = currentSpeed > 0.12;
 
-    // Vertical physics + coyote time + jump buffer + landing cushion + Bond Lv 3+ Wing Glide
-    const groundY = getTerrainHeight(playerPos.x, playerPos.z);
+    // Vertical physics + elevated platform support + coyote time + jump buffer + landing cushion + Bond Lv 3+ Wing Glide
+    const support = sampleSupport(playerPos.x, playerPos.z, playerPos.y);
+    const groundY = support.topY;
+    activePlatformDx = support.onPlatform ? support.dx : 0;
+    activePlatformDz = support.onPlatform ? support.dz : 0;
+    activeOnPlatform = support.onPlatform;
+    if (isGrounded && playerPos.y > groundY + 0.45) {
+      isGrounded = false;
+      coyoteTimer = 0.14;
+    }
     const wasGrounded = isGrounded;
     if (!isGrounded) {
       if (coyoteTimer > 0) coyoteTimer = Math.max(0, coyoteTimer - clampedDt);
@@ -2105,6 +2184,9 @@ export function createWorldController(opts = {}) {
     setSpeedBoost,
     applyImpulse,
     triggerSuperJump,
+    addPlatformProvider,
+    addExtraColliderProvider,
+    getSupportHeight: (x, z, feetY = 0) => sampleSupport(x, z, feetY).topY,
     resolveCollisions,
     teleportTo,
     triggerJump,
