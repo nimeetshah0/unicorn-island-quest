@@ -1909,7 +1909,27 @@ html.is-ios-safari .mp-emote-bar {
   min-height: 42px;
   padding: 0 10px;
   font-size: 0.8rem;
-  border-color: rgba(124, 58, 237, 0.45);
+  border-color: rgba(217, 70, 239, 0.55);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(253, 242, 248, 0.92));
+}
+
+.herd-hud-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  border-color: rgba(14, 165, 233, 0.45);
+}
+
+.subject-chip.is-stamped {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(5, 150, 105, 0.55);
+  color: #065f46;
+}
+
+.subject-chip-runway {
+  background: linear-gradient(135deg, rgba(244, 114, 182, 0.22), rgba(192, 132, 252, 0.22));
+  border-color: rgba(219, 39, 119, 0.55);
+  color: #831843;
 }
 
 .festival-dots {

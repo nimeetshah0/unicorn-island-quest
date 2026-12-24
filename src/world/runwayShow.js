@@ -11,12 +11,12 @@ import { THEME_DEFS, getThemeById } from '../data/coopPresets.js';
 import { createUnicornPet } from '../entities/unicornPet.js';
 import { loadGLB } from '../assets/modelLoader.js';
 
-export const RUNWAY_CENTER = { x: -10, z: 16 };
-export const RUNWAY_ENTRANCE = { x: -10, z: 9.4 };
+export const RUNWAY_CENTER = { x: -11.5, z: 17.5 };
+export const RUNWAY_ENTRANCE = { x: -11.5, z: 10.9 };
 export const RUNWAY_BEATS = [
-  { x: -10, z: 12, label: 'Trot!' },
-  { x: -10, z: 16, label: 'Jump!' },
-  { x: -10, z: 20, label: 'Pose!' },
+  { x: -11.5, z: 13.5, label: 'Trot!' },
+  { x: -11.5, z: 17.5, label: 'Jump!' },
+  { x: -11.5, z: 21.5, label: 'Pose!' },
 ];
 
 const DEFAULT_CARPET_COLOR = 0x9d174d;
@@ -193,6 +193,52 @@ export function createRunwayShow(
   const crownOrb = makeNoShadowMesh(orbGeo, archGlowMat, 'RunwayArchOrbCrown');
   crownOrb.position.set(0, pillarHeight + archRadius, -0.05);
   archGroup.add(leftOrb, rightOrb, crownOrb);
+
+  // Floating 3D sky sign so the Runway landmark is obvious from Sanctuary Plaza
+  let signTex = null;
+  let signMat = null;
+  if (typeof document !== 'undefined') {
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 112;
+    const sCtx = signCanvas.getContext('2d');
+    if (sCtx) {
+      sCtx.clearRect(0, 0, 512, 112);
+      const pad = 10;
+      const sw = 512 - pad * 2;
+      const sh = 112 - pad * 2;
+      const sr = sh / 2;
+      sCtx.beginPath();
+      sCtx.moveTo(pad + sr, pad);
+      sCtx.lineTo(pad + sw - sr, pad);
+      sCtx.arc(pad + sw - sr, pad + sr, sr, -Math.PI / 2, Math.PI / 2);
+      sCtx.lineTo(pad + sr, pad + sh);
+      sCtx.arc(pad + sr, pad + sr, sr, Math.PI / 2, -Math.PI / 2);
+      sCtx.closePath();
+      const grad = sCtx.createLinearGradient(0, 0, 512, 0);
+      grad.addColorStop(0, '#9d174d');
+      grad.addColorStop(0.5, '#7c3aed');
+      grad.addColorStop(1, '#db2777');
+      sCtx.fillStyle = grad;
+      sCtx.fill();
+      sCtx.lineWidth = 6;
+      sCtx.strokeStyle = '#fde047';
+      sCtx.stroke();
+      sCtx.font = 'bold 31px "Nunito", "Quicksand", system-ui, -apple-system, sans-serif';
+      sCtx.textAlign = 'center';
+      sCtx.textBaseline = 'middle';
+      sCtx.fillStyle = '#ffffff';
+      sCtx.fillText('✨ Dress-to-Impress Runway ✨', 256, 58);
+      signTex = new THREE.CanvasTexture(signCanvas);
+      signTex.colorSpace = THREE.SRGBColorSpace;
+      signMat = new THREE.SpriteMaterial({ map: signTex, transparent: true, depthWrite: false });
+      const signSprite = new THREE.Sprite(signMat);
+      signSprite.name = 'RunwaySkySign';
+      signSprite.position.set(0, pillarHeight + archRadius + 0.95, 0);
+      signSprite.scale.set(4.6, 1.0, 1);
+      archGroup.add(signSprite);
+    }
+  }
 
   // --- 3 floor beat rings (hidden when inactive) ---
   const beatGroup = new THREE.Group();
@@ -454,6 +500,8 @@ export function createRunwayShow(
     disposed = true;
     active = false;
     comet.dispose();
+    signTex?.dispose?.();
+    signMat?.dispose?.();
     for (let i = 0; i < ownedGeometries.length; i++) {
       ownedGeometries[i]?.dispose?.();
     }

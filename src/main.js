@@ -13,6 +13,7 @@ import { getRandomQuest, prepareDiegeticQuest } from './data/curriculum.js';
 import {
   resolveStationAnchor,
   computeArchAnchors,
+  getFestivalStampCount,
   getNextUnstampedSubject,
   getFestivalSubject,
 } from './state/festivalLoop.js';
@@ -388,6 +389,7 @@ function bootstrap() {
     if (res.adoptedUnicorns?.length) {
       notifyAdoptedUnicorns(res.adoptedUnicorns);
     }
+    tutorial?.notifyQuestComplete?.();
     hud?.render();
     updateGuideTarget();
   }
@@ -956,7 +958,39 @@ function bootstrap() {
   function buildGuideCandidates() {
     const s = gameState.getState();
     const bond = gameState.getBondLevel();
+    const card = gameState.getSessionFestival();
+    const nextFestivalSubj = getNextUnstampedSubject(card);
+    const stampedCount = getFestivalStampCount(card);
+    let festivalCandidate = null;
+    if (nextFestivalSubj) {
+      if (nextFestivalSubj === 'artsPhe') {
+        festivalCandidate = {
+          id: 'festival_artsPhe',
+          kind: 'festival',
+          subject: 'artsPhe',
+          biomeId: null,
+          x: RUNWAY_CENTER.x,
+          z: RUNWAY_CENTER.z,
+          label: '✨ Dress-to-Impress Runway',
+          cardText: `🎪 Festival Day (${stampedCount}/6) — Walk the ✨ Runway Finale!`,
+        };
+      } else {
+        const anchor = resolveStationAnchor(nextFestivalSubj, s.unlockedBiomes);
+        festivalCandidate = {
+          id: `festival_${nextFestivalSubj}`,
+          kind: 'festival',
+          subject: nextFestivalSubj,
+          biomeId: anchor.inClearing ? null : anchor.biomeId,
+          x: anchor.x,
+          z: anchor.z,
+          label: `${anchor.emoji} Festival ${anchor.label}`,
+          cardText: `🎪 Festival Day (${stampedCount}/6) — Play 3D ${anchor.emoji} ${anchor.label}!`,
+        };
+      }
+    }
+
     if (tutorial?.getStep() === 'quest' || s.questsCompleted === 0) {
+      if (festivalCandidate) return [festivalCandidate];
       const activeStory = getActiveChapter(s);
       const storyGoal = activeStory ? getStoryGuideGoal(activeStory) : null;
       if (storyGoal) return [storyGoal];
@@ -1008,13 +1042,17 @@ function bootstrap() {
       return a.order - b.order;
     });
 
-    // ALWAYS keep the next uncompleted Story Mission at priority #1
+    // Keep the next uncompleted Story Mission right behind active Festival Day
     const activeStory = getActiveChapter(s);
     const storyGoal = activeStory ? getStoryGuideGoal(activeStory) : null;
     if (storyGoal) {
       const dupIdx = candidates.findIndex((c) => c.id === storyGoal.id);
       if (dupIdx !== -1) candidates.splice(dupIdx, 1);
       candidates.unshift(storyGoal);
+    }
+
+    if (festivalCandidate) {
+      candidates.unshift(festivalCandidate);
     }
 
     const bondCandidate =
@@ -1114,6 +1152,13 @@ function bootstrap() {
   function launchCurrentGuideGoal() {
     if (!currentGuideGoal) {
       startRecommendedQuest();
+      return;
+    }
+    if (currentGuideGoal.kind === 'festival' && currentGuideGoal.subject) {
+      startFestivalStation(currentGuideGoal.subject, {
+        teleport: true,
+        biomeOverrideId: currentGuideGoal.biomeId || null,
+      });
       return;
     }
     if (currentGuideGoal.storyChapterId) {
@@ -1290,21 +1335,22 @@ function bootstrap() {
       customizer.open('avatar');
     } else if (it.kind === 'shrine') {
       if (it.subject === 'next') {
-        startRecommendedQuest();
+        const nextSubj = getNextUnstampedSubject(gameState.getSessionFestival()) || getNextRecommendedSubject();
+        startFestivalStation(nextSubj, { teleport: true });
+      } else if (it.biomeId === 'glade') {
+        startFestivalStation('artsPhe', { teleport: false, biomeOverrideId: 'glade', freeRoamGlade: true });
       } else {
         const b = BIOMES.find((item) => item.id === it.biomeId);
-        openQuestWithBriefing({
-          biomeId: it.biomeId,
-          subject: it.subject || b?.subject || 'math',
-          title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
+        startFestivalStation(it.subject || b?.subject || 'math', {
+          teleport: false,
+          biomeOverrideId: it.biomeId,
         });
       }
     } else if (it.kind === 'gate' && it.biomeId && !gameState.isBiomeUnlocked(it.biomeId)) {
       const b = BIOMES.find((item) => item.id === it.biomeId);
-      openQuestWithBriefing({
-        biomeId: it.biomeId,
-        subject: b?.subject || 'math',
-        title: `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
+      startFestivalStation(b?.subject || 'math', {
+        teleport: false,
+        biomeOverrideId: it.biomeId,
       });
     }
   }
@@ -1801,23 +1847,18 @@ function bootstrap() {
       },
       onOpenShrine(biomeId, subject) {
         if (subject === 'next') {
-          startRecommendedQuest();
+          const nextSubj = getNextUnstampedSubject(gameState.getSessionFestival()) || getNextRecommendedSubject();
+          startFestivalStation(nextSubj, { teleport: true });
           return;
         }
-        if (!gameState.isBiomeUnlocked(biomeId)) {
-          const b = BIOMES.find((item) => item.id === biomeId);
-          openQuestWithBriefing({
-            biomeId,
-            subject: b?.subject || subject || 'math',
-            title: `Unlock ${b?.name || 'New Land'}`,
-          });
+        if (biomeId === 'glade') {
+          startFestivalStation('artsPhe', { teleport: false, biomeOverrideId: 'glade', freeRoamGlade: true });
           return;
         }
         const b = BIOMES.find((item) => item.id === biomeId);
-        openQuestWithBriefing({
-          biomeId,
-          subject: subject || b?.subject || 'math',
-          title: `${b?.emoji || '✨'} ${b?.name || 'Crystal'} Quest`,
+        startFestivalStation(subject || b?.subject || 'math', {
+          teleport: false,
+          biomeOverrideId: biomeId,
         });
       },
       onStartBondMission: startBondMission,
@@ -1826,11 +1867,10 @@ function bootstrap() {
       onBlockedGate(biomeId) {
         const b = BIOMES.find((item) => item.id === biomeId);
         playSound('retry');
-        hud.showToast(`🔒 ${b?.name || 'Gate'} is sealed! Solve 1 quest to shatter it open!`);
-        openQuestWithBriefing({
-          biomeId,
-          subject: b?.subject || 'math',
-          title: `Unlock ${b?.emoji || '🌈'} ${b?.name || 'New Land'}`,
+        hud.showToast(`🔒 ${b?.name || 'Gate'} is sealed! Solve the 3D challenge to shatter it open!`);
+        startFestivalStation(b?.subject || 'math', {
+          teleport: false,
+          biomeOverrideId: biomeId,
         });
       },
       onOpenCustomizer() {
@@ -2004,6 +2044,26 @@ function bootstrap() {
       const card = gameState.getSessionFestival();
       const nextSubj = getNextUnstampedSubject(card) || 'math';
       startFestivalStation(nextSubj, { teleport: true });
+    },
+    onOpenHerd() {
+      const s = gameState.getState();
+      const parked = Array.isArray(s.parkedStables) ? s.parkedStables : [];
+      const totalHerd = 1 + parked.length;
+      const nextMilestone = gameState.MILESTONE_UNICORNS.find(
+        (m) => m.id !== s.activeUnicornId && !parked.some((p) => p.id === m.id)
+      );
+      const stableInfo = sceneManager.biomes.stableInfo;
+      const door = stableInfo?.doorway || { x: 6.2, z: -2.2 };
+      controller.teleportTo(door.x, door.z);
+      if (stableInfo?.center) {
+        controller.facePoint(stableInfo.center.x, stableInfo.center.z);
+      }
+      playSound('coin');
+      if (parked.length > 0) {
+        hud?.showToast(`🦄 Stable Herd (${totalHerd}/5)! Walk inside to swap & ride your parked unicorns!`);
+      } else {
+        hud?.showToast(`🦄 Stable Herd (1/5) — Finish Festival Day 6/6 to welcome ${nextMilestone?.name || 'Maple'} into Stall #2!`);
+      }
     },
     getGuideGoal: () => currentGuideGoal,
     isGuideVisible: () => controller.isGuideVisible(),
@@ -2626,6 +2686,8 @@ function bootstrap() {
       tutorial.start();
     }
     updateGuideTarget();
+    const bootDone = getFestivalStampCount(gameState.getSessionFestival());
+    hud.showToast(`🎪 Festival Day (${bootDone}/6) ready! Tap 🎪 Play 3D! or ✨ Runway to jump right in!`);
   } else {
     controller.setStudioCamera(true);
     hudRoot.hidden = true;

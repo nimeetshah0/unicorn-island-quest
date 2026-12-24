@@ -312,11 +312,25 @@ export function initHud(rootEl, callbacks = {}) {
       ? el('span', { className: 'helper-active-pill', text: '🧭 Helper' })
       : null;
 
+    const parkedCountForTop = Array.isArray(state.parkedStables) ? state.parkedStables.length : 0;
+    const herdPill = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm herd-hud-pill',
+      title: 'Visit the 5-stall Magic Stable to view or swap your unicorn herd!',
+      'aria-label': `Stable Herd ${1 + parkedCountForTop} of 5 unicorns`,
+      text: `🦄 Herd ${1 + parkedCountForTop}/5`,
+    });
+    herdPill.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenHerd?.();
+    });
+
     const topLeft = el('div', { className: 'hud-pill-row' }, [
       explorerBadge,
       gemBadge,
       bondPill,
       festivalPill,
+      herdPill,
       storyBtn,
       mpBtn,
       helperPill,
@@ -394,11 +408,13 @@ export function initHud(rootEl, callbacks = {}) {
       className: 'ui-btn ui-btn-primary ui-btn-sm',
       style: { minHeight: '42px', padding: '0 12px', fontSize: '0.85rem' },
       text:
-        activeGoal?.kind === 'bondMission'
-          ? '🌈 Bond!'
-          : activeGoal?.kind === 'minigame'
-            ? '🎮 Play!'
-            : '✨ Go!',
+        activeGoal?.kind === 'festival'
+          ? (activeGoal.subject === 'artsPhe' ? '✨ Runway!' : '🎪 Play 3D!')
+          : activeGoal?.kind === 'bondMission'
+            ? '🌈 Bond!'
+            : activeGoal?.kind === 'minigame'
+              ? '🎮 Play!'
+              : '✨ Go!',
     });
     goGoalBtn.addEventListener('click', () => {
       playSound('tap');
@@ -419,13 +435,17 @@ export function initHud(rootEl, callbacks = {}) {
     ];
     const subjectRow = el('div', { className: 'subject-chip-row', 'aria-label': 'BC curriculum subjects' });
     for (const s of subjectDefs) {
-      const unlocked = isBiomeUnlocked(s.biomeId);
-      const count = state.stats?.[s.id] || 0;
+      const stamped = Boolean(festivalCard.stamps?.[s.id]);
+      const isRunway = s.id === 'artsPhe';
       const chip = el('button', {
         type: 'button',
-        className: `subject-chip${unlocked ? '' : ' is-locked'}`,
-        title: unlocked ? `Open Grade ${state.gradeMode} ${s.label} Quest` : `Unlock ${s.label} Land`,
-        text: unlocked ? `${s.emoji} ${s.label} ${count}` : `🔒 ${s.label}`,
+        className: `subject-chip${isRunway ? ' subject-chip-runway' : ''}${stamped ? ' is-stamped' : ''}`,
+        title: isRunway
+          ? 'Launch the Sanctuary Plaza Dress-to-Impress Runway Finale!'
+          : `Play 3D Festival Day ${s.label} challenge!`,
+        text: isRunway
+          ? (stamped ? '✅ Runway' : '✨ Runway')
+          : `${stamped ? '✅' : s.emoji} ${s.label}`,
       });
       chip.addEventListener('click', () => {
         playSound('tap');

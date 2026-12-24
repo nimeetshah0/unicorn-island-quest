@@ -207,7 +207,7 @@ Instead of adding a separate bridge file wrapping existing store mutators, `comp
 Reads existing `sceneManager.biomes.stableInfo` (`center`, `stalls`) directly with zero edits to `src/world/biomes.js`. Reuses `createUnicornPet(entry.appearance, 1)` (preserving the `'./models/unicorn.glb'` cache key and full coat/mane/horn/accessory/tattoo hydration) with shadows disabled and skips `update()` while parked/culled. Applies enter/exit distance-culling hysteresis around the circular barn (`show: 10 m`, `hide: 13 m`) so parked stalls incur zero draw calls from Sanctuary Plaza `(0, 0)` (10.76 m away) and across the open world.
 
 #### 3. Sanctuary Dress-to-Impress Runway Finale (`src/world/runwayShow.js`)
-Builds a `12 m × 4 m` glowing runway strip and spotlight arch centered at `{ x: -10, z: 16 }` (clear of the default boot spawn at `(0, 6.5)`) using procedural primitives and `createSafePBRMaterial()` (zero new Blender GLBs). Uses `activeThemeId` from `coopState` when an adult helper sets one, or rolls from `THEME_DEFS` in `src/data/coopPresets.js` in solo mode (with `Comet` as judge). Crossing 3 beat markers at `z = 12, 16, 20` with trot, jump, or pose inputs pairs with 1 quick `artsPhe` prompt completed via `completeDiegeticChallenge(..., { awardFestivalStamp: true })` so `stats.artsPhe`, `topicStats`, and `seenPrompts` update on every Runway show. Once Slice 2 launches, Rainbow Wellness Glade switches to free-roam practice only (`awardFestivalStamp: false`).
+Builds a `12 m × 4 m` glowing runway strip and spotlight arch centered at `{ x: -11.5, z: 17.5 }` (clear of the default boot spawn at `(0, 6.5)` and signpost at `(-8.2, 7.8)`) using procedural primitives and `createSafePBRMaterial()` (zero new Blender GLBs). Uses `activeThemeId` from `coopState` when an adult helper sets one, or rolls from `THEME_DEFS` in `src/data/coopPresets.js` in solo mode (with `Comet` as judge). Crossing 3 beat markers at `z = 13.5, 17.5, 21.5` with trot, jump, or pose inputs pairs with 1 quick `artsPhe` prompt completed via `completeDiegeticChallenge(..., { awardFestivalStamp: true })` so `stats.artsPhe`, `topicStats`, and `seenPrompts` update on every Runway show. Once Slice 2 launches, Rainbow Wellness Glade switches to free-roam practice only (`awardFestivalStamp: false`).
 
 ## Alternatives Considered
 
@@ -443,7 +443,7 @@ Changes are split into **Slice 1** (shipped and verified end-to-end first) and *
 *   **Proposed Changes**:
     *   Mount inside `#helper-pad-root`; visible only when connected in a private room with `role === 'helper'`.
     *   Export `initHelperPad(hostEl, { onSelectTheme, onSendPing, onSendVote, getTargetCoords })` returning `{ setVisible(bool), setActiveTheme(themeId) }`.
-    *   `getTargetCoords(targetKind)` maps `'gate'` / `'pedestal'` to the active station anchor + lane offset (`0 | 1 | 2`), `'station'` to the adult's current `{ x, z }`, and `'runway'` to `{ x: -10, z: 16, laneIdx: null }`.
+    *   `getTargetCoords(targetKind)` maps `'gate'` / `'pedestal'` to the active station anchor + lane offset (`0 | 1 | 2`), `'station'` to the adult's current `{ x, z }`, and `'runway'` to `{ x: -11.5, z: 17.5, laneIdx: null }`.
     *   Controls: 6 preset theme buttons, 4 Scout Beacon buttons, 3 preset sticker buttons (`🌟`, `💖`, `👑`). Zero free-text inputs.
 
 ##### 17. `src/world/sceneManager.js` (Modify)
@@ -498,10 +498,10 @@ Changes are split into **Slice 1** (shipped and verified end-to-end first) and *
 ##### 22. `src/world/runwayShow.js` (Create)
 *   **Type / Scope**: Sanctuary Plaza Dress-to-Impress Runway Finale
 *   **Proposed Changes**:
-    *   Build a `12 m × 4 m` runway strip + spotlight arch at `{ x: -10, z: 16 }` using procedural primitives and `createSafePBRMaterial()` (zero new Blender GLBs).
-    *   Export `createRunwayShow(scene, { center: { x: -10, z: 16 }, length: 12, width: 4.0 })` returning `{ start(themeId), update(dt, playerPos, playerState), stop(), isActive(), isNearEntrance(playerPos, radius), getCenter(), getActiveTheme(), getProgress(), dispose() }`.
+    *   Build a `12 m × 4 m` runway strip + spotlight arch at `{ x: -11.5, z: 17.5 }` using procedural primitives and `createSafePBRMaterial()` (zero new Blender GLBs).
+    *   Export `createRunwayShow(scene, { center: { x: -11.5, z: 17.5 }, length: 12, width: 4.0 })` returning `{ start(themeId), update(dt, playerPos, playerState), stop(), isActive(), isNearEntrance(playerPos, radius), getCenter(), getActiveTheme(), getProgress(), dispose() }`.
     *   Use `activeThemeId` from `coopState` when set, or roll from `THEME_DEFS` in solo mode (with `Comet` as judge).
-    *   Place 3 beat markers at `(-10, 12)`, `(-10, 16)`, `(-10, 20)` (`radius = 1.8 m`) satisfied by crossing with trot (`moving`), jump (`!grounded`), or pose (`celebrate` / jump). Completion pairs with 1 `artsPhe` prompt recorded via `completeDiegeticChallenge(..., { awardFestivalStamp: true })`, plays celebration sparkles and preset stickers, and checks the next `adoptUnicorn` milestone. Replaces Rainbow Wellness Glade as the primary daily `artsPhe` stamp station.
+    *   Place 3 beat markers at `(-11.5, 13.5)`, `(-11.5, 17.5)`, `(-11.5, 21.5)` (`radius = 1.8 m`) satisfied by crossing with trot (`moving`), jump (`!grounded`), or pose (`celebrate` / jump). Completion pairs with 1 `artsPhe` prompt recorded via `completeDiegeticChallenge(..., { awardFestivalStamp: true })`, plays celebration sparkles and preset stickers, and checks the next `adoptUnicorn` milestone. Replaces Rainbow Wellness Glade as the primary daily `artsPhe` stamp station.
 
 ##### 23. `src/main.js` (Modify — Slice 2) & `tests/stableSwap.test.mjs` (Create)
 *   **Type / Scope**: Wiring & Slice 2 Unit Tests
