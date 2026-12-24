@@ -8,14 +8,12 @@ import { MISSION_BRIEFINGS, getStoryChapterForMission } from '../data/story.js';
 import { getRandomQuest } from '../data/curriculum.js';
 import {
   getState,
-  awardQuestWin,
+  completeDiegeticChallenge,
   completeBondMission,
-  unlockBiome,
   getBondLevel,
   isBiomeUnlocked,
   isItemUnlocked,
   hasClearedShrine,
-  markShrineCleared,
   recordSeenPrompt,
 } from '../state/gameState.js';
 import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
@@ -127,53 +125,25 @@ export function initQuestModal(dialogEl, callbacks = {}) {
       return;
     }
 
-    // ── Regular single BC Curriculum quest ─────────────────────────────
+    // ── Regular single BC Curriculum quest (delegates to unified helper, no Festival stamp) ──
     playSound('success');
-    const gemsEarned = context.unlockItem ? 8 : 12;
+    const gemsBase = context.unlockItem ? 8 : 12;
     const targetItemId = context.unlockItem?.id || null;
 
-    const win = awardQuestWin(currentQuest.subject, gemsEarned, 0, targetItemId, currentQuest.topicId || null);
-    const shrineClear = context.biomeId
-      ? markShrineCleared(context.biomeId, 10)
-      : { newlyCleared: false, bonusGems: 0 };
+    const win = completeDiegeticChallenge({
+      quest: currentQuest,
+      biomeId: context.biomeId || null,
+      unlockItemId: targetItemId,
+      gems: gemsBase,
+      storyChapterId: context.storyChapterId || null,
+      awardFestivalStamp: false,
+    });
 
-    const unlockedBiomeNames = [];
-    if (context.biomeId) {
-      const opened = unlockBiome(context.biomeId);
-      if (opened) {
-        const b = BIOMES.find((item) => item.id === context.biomeId);
-        if (b) unlockedBiomeNames.push(`${b.emoji} ${b.name}`);
-      }
-    }
-    for (const bid of win.newlyUnlockedBiomes || []) {
-      const b = BIOMES.find((item) => item.id === bid);
-      const label = b ? `${b.emoji} ${b.name}` : bid;
-      if (!unlockedBiomeNames.includes(label)) {
-        unlockedBiomeNames.push(label);
-      }
-    }
-
-    if (win.unlockedItem || unlockedBiomeNames.length > 0 || win.masteredTopicId || shrineClear.newlyCleared) {
+    if (win.unlockedItem || (win.unlockedBiomeNames?.length || 0) > 0 || win.masteredTopicId || (win.shrineFirstClearBonus || 0) > 0) {
       playSound('levelup');
     }
 
-    rewardInfo = {
-      isBondMission: false,
-      gemsEarned: gemsEarned + (win.bonusGems || 0) + (shrineClear.bonusGems || 0),
-      bonusGems: win.bonusGems || 0,
-      shrineFirstClearBonus: shrineClear.bonusGems || 0,
-      masteredTopicId: win.masteredTopicId || null,
-      xpEarned: 0,
-      why: currentQuest.why || 'Awesome thinking!',
-      unlockedItem: win.unlockedItem ? context.unlockItem : null,
-      unlockedBiomeNames,
-      leveledUp: false,
-      newBondLevel: win.newBondLevel,
-      subject: currentQuest.subject,
-      topicName: currentQuest.topicName,
-      storyChapterId: context.storyChapterId || null,
-      biomeId: context.biomeId || null,
-    };
+    rewardInfo = win;
 
     render();
     callbacks.onQuestComplete?.(rewardInfo);

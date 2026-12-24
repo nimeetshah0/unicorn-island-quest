@@ -7,6 +7,7 @@
 const DEFAULT_RELAY_URL = 'wss://unicorn-island-mp.nimeetshah.workers.dev/ws';
 const SESSION_ROOM_KEY = 'unicorn_island_active_room';
 const LOCAL_ROOM_KEY = 'unicorn_island_last_room';
+const ROLE_STORAGE_KEY = 'unicorn_island_mp_role';
 const CLIENT_ID_KEY = 'unicorn_island_mp_client_id';
 
 export function normalizeRoomCode(raw) {
@@ -81,15 +82,52 @@ export function persistActiveRoom(roomCode) {
   return clean;
 }
 
+export function persistActiveRole(role, roomCode = null) {
+  const cleanRole = roomCode === 'ISLAND' ? 'explorer' : (role === 'helper' ? 'helper' : 'explorer');
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(ROLE_STORAGE_KEY, cleanRole);
+    } catch {
+      // ignore
+    }
+    try {
+      window.localStorage?.setItem(ROLE_STORAGE_KEY, cleanRole);
+    } catch {
+      // ignore
+    }
+  }
+  return cleanRole;
+}
+
+export function getRestoredRole(roomCode = null) {
+  if (roomCode === 'ISLAND') return 'explorer';
+  if (typeof window === 'undefined') return 'explorer';
+  try {
+    const rawSession = window.sessionStorage?.getItem(ROLE_STORAGE_KEY);
+    if (rawSession === 'helper' || rawSession === 'explorer') return rawSession;
+  } catch {
+    // ignore
+  }
+  try {
+    const rawLocal = window.localStorage?.getItem(ROLE_STORAGE_KEY);
+    if (rawLocal === 'helper' || rawLocal === 'explorer') return rawLocal;
+  } catch {
+    // ignore
+  }
+  return 'explorer';
+}
+
 export function clearPersistedRoom() {
   if (typeof window === 'undefined') return;
   try {
     window.sessionStorage?.removeItem(SESSION_ROOM_KEY);
+    window.sessionStorage?.removeItem(ROLE_STORAGE_KEY);
   } catch {
     // ignore
   }
   try {
     window.localStorage?.removeItem(LOCAL_ROOM_KEY);
+    window.localStorage?.removeItem(ROLE_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -144,6 +182,8 @@ export function createMultiplayerClient({
   onPeerState,
   onPeerEmote,
   onPeerPowerBurst,
+  onCoopState,
+  onPeerVote,
   onPeerLeave,
   onStatusChange,
 } = {}) {
@@ -153,6 +193,8 @@ export function createMultiplayerClient({
   let ws = null;
   let state = 'offline'; // 'offline' | 'connecting' | 'online'
   let room = null;
+  let role = 'explorer';
+  let coopState = { activeThemeId: null, activePing: null, activePingExpiresAt: 0 };
   let selfId = null;
   let wantsConnected = false;
   let isUnloading = false;
@@ -195,6 +237,8 @@ export function createMultiplayerClient({
     return {
       state,
       room,
+      role,
+      coopState,
       selfId,
       peerCount: peersMap.size,
       peers: [...peersMap.values()],
@@ -232,6 +276,7 @@ export function createMultiplayerClient({
     sendJson({
       type: 'hello',
       clientId,
+      role: room === 'ISLAND' ? 'explorer' : role,
       name: profile.name || 'Explorer',
       unicornName: profile.unicornName || 'Starlight',
       bondLevel: profile.bondLevel || 1,
@@ -304,6 +349,14 @@ export function createMultiplayerClient({
       if (msg.type === 'welcome') {
         selfId = msg.selfId || null;
         room = msg.room || targetRoom;
+        if (room === 'ISLAND') role = 'explorer';
+        coopState = msg.coopState && typeof msg.coopState === 'object'
+          ? {
+              activeThemeId: msg.coopState.activeThemeId || null,
+              activePing: msg.coopState.activePing || null,
+              activePingExpiresAt: Number(msg.coopState.activePingExpiresAt) || 0,
+            }
+          : { activeThemeId: null, activePing: null, activePingExpiresAt: 0 };
         state = 'online';
         clearPeersAndNotify();
         const incoming = Array.isArray(msg.peers) ? msg.peers : [];
@@ -312,6 +365,7 @@ export function createMultiplayerClient({
           peersMap.set(p.id, p);
           onPeerJoin?.(p);
         }
+        onCoopState?.(coopState);
         emitStatus();
       } else if (msg.type === 'peer_join' && msg.peer?.id && msg.peer.id !== selfId) {
         peersMap.set(msg.peer.id, msg.peer);
@@ -326,9 +380,19 @@ export function createMultiplayerClient({
         if (existing) existing.pose = msg.pose;
         onPeerState?.(msg.id, msg.pose);
       } else if (msg.type === 'peer_emote' && msg.id && msg.id !== selfId) {
-        onPeerEmote?.(msg.id, msg.emoji, msg.text || '');
+        onPeerEmote?.(msg.id, msg.emoji);
       } else if (msg.type === 'peer_powerburst' && msg.id && msg.id !== selfId) {
         onPeerPowerBurst?.(msg.id);
+      } else if (msg.type === 'coop_state' && msg.coopState) {
+        coopState = {
+          activeThemeId: msg.coopState.activeThemeId || null,
+          activePing: msg.coopState.activePing || null,
+          activePingExpiresAt: Number(msg.coopState.activePingExpiresAt) || 0,
+        };
+        onCoopState?.(coopState);
+        emitStatus();
+      } else if (msg.type === 'peer_vote' && msg.voteId) {
+        onPeerVote?.(msg.id, msg.voteId);
       } else if (msg.type === 'peer_leave' && msg.id) {
         if (peersMap.delete(msg.id)) {
           onPeerLeave?.(msg.id);
@@ -363,8 +427,13 @@ export function createMultiplayerClient({
     });
   }
 
-  function connect(roomCode = 'ISLAND') {
+  function connect(roomCode = 'ISLAND', requestedRole = null) {
     const clean = persistActiveRoom(roomCode);
+    const resolvedRole =
+      requestedRole === 'helper' || requestedRole === 'explorer'
+        ? requestedRole
+        : getRestoredRole(clean);
+    role = persistActiveRole(resolvedRole, clean);
     wantsConnected = true;
     isUnloading = false;
     reconnectAttempt = 0;
@@ -392,6 +461,8 @@ export function createMultiplayerClient({
     clearPeersAndNotify();
     state = 'offline';
     room = null;
+    role = 'explorer';
+    coopState = { activeThemeId: null, activePing: null, activePingExpiresAt: 0 };
     selfId = null;
     lastSentPose = null;
     emitStatus();
@@ -403,9 +474,24 @@ export function createMultiplayerClient({
     }
   }
 
-  function sendEmote(emoji, text = '') {
+  function sendEmote(emoji) {
     if (state !== 'online') return false;
-    return sendJson({ type: 'emote', emoji, text });
+    return sendJson({ type: 'emote', emoji });
+  }
+
+  function sendRunwayTheme(themeId) {
+    if (state !== 'online' || room === 'ISLAND' || role !== 'helper') return false;
+    return sendJson({ type: 'runway_theme', themeId });
+  }
+
+  function sendCoopPing({ targetKind, x, z, laneIdx = null } = {}) {
+    if (state !== 'online' || room === 'ISLAND' || role !== 'helper') return false;
+    return sendJson({ type: 'coop_ping', targetKind, x, z, laneIdx });
+  }
+
+  function sendRunwayVote(voteId) {
+    if (state !== 'online' || room === 'ISLAND' || role !== 'helper') return false;
+    return sendJson({ type: 'runway_vote', voteId });
   }
 
   function sendPowerBurst() {
@@ -454,6 +540,9 @@ export function createMultiplayerClient({
     disconnect,
     sendProfileUpdate,
     sendEmote,
+    sendRunwayTheme,
+    sendCoopPing,
+    sendRunwayVote,
     sendPowerBurst,
     getStatus,
     tick,

@@ -95,7 +95,7 @@ const FLOWER_SPOTS = [
 
 const STARS_CENTER = { x: 0, z: -38 };
 
-const RACE_WAYPOINTS = [
+export const RACE_WAYPOINTS = [
   { x: 14, z: 32 },
   { x: 21, z: 44 },
   { x: 13, z: 56 },
@@ -112,7 +112,7 @@ const RACE_BOOST_PADS = [
   { x: -18, z: 50 },
 ];
 
-const HOOP_WAYPOINTS = [
+export const HOOP_WAYPOINTS = [
   { x: -42, z: 36, h: 1.45, pad: false },
   { x: -50, z: 47, h: 1.95, pad: true },
   { x: -62, z: 46, h: 1.6, pad: false },
@@ -123,7 +123,7 @@ const HOOP_WAYPOINTS = [
   { x: -36, z: 29, h: 1.85, pad: true },
 ];
 
-const MELODY_CENTER = { x: 22, z: -3 };
+export const MELODY_CENTER = { x: 22, z: -3 };
 const MELODY_PADS = [
   { idx: 0, note: 'C4', freq: 261.63, color: 0xef4444, glow: 0xfca5a5, label: 'Do' },
   { idx: 1, note: 'D4', freq: 293.66, color: 0xf97316, glow: 0xfdba74, label: 'Re' },

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createKidAvatar } from './kidAvatar.js';
 import { createUnicornPet } from './unicornPet.js';
+import { EMOTE_LABELS } from '../data/coopPresets.js';
 import { getDeviceProfile } from '../utils/device.js';
 
 function createNameplateSprite(name = 'Explorer') {
@@ -180,6 +181,7 @@ export function createRemotePlayersManager({
       name: peerData.name || 'Explorer',
       unicornName: peerData.unicornName || 'Starlight',
       bondLevel: peerData.bondLevel || 1,
+      role: peerData.role === 'helper' ? 'helper' : 'explorer',
       avatar,
       unicorn,
       nameplate,
@@ -219,11 +221,13 @@ export function createRemotePlayersManager({
     entry.grounded = pose.grounded !== false;
   }
 
-  function showEmote(id, emoji, text = '') {
+  function showEmote(id, emoji) {
     const entry = peers.get(id);
     if (!entry) return;
+    const safeEmoji = Object.prototype.hasOwnProperty.call(EMOTE_LABELS, emoji) ? emoji : '👋';
+    const localLabel = EMOTE_LABELS[safeEmoji] || '';
     if (entry.emoteMat.map) entry.emoteMat.map.dispose();
-    entry.emoteMat.map = createEmoteBubbleTexture(emoji, text);
+    entry.emoteMat.map = createEmoteBubbleTexture(safeEmoji, localLabel);
     entry.emoteMat.needsUpdate = true;
     entry.emoteSprite.visible = true;
     entry.emoteTimer = 3.8;

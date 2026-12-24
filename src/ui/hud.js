@@ -4,7 +4,9 @@
    ===================================================================== */
 
 import { BIOMES } from '../data/catalog.js';
-import { getState, getBondLevel, isBiomeUnlocked } from '../state/gameState.js';
+import { getThemeById } from '../data/coopPresets.js';
+import { FESTIVAL_SUBJECT_IDS, getFestivalStampCount } from '../state/festivalLoop.js';
+import { getState, getBondLevel, getSessionFestival, isBiomeUnlocked } from '../state/gameState.js';
 import { playSound, speakText } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -201,6 +203,20 @@ export function initHud(rootEl, callbacks = {}) {
       render();
     });
 
+    const voiceMuted = Boolean(state.narrationMuted);
+    const voiceBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      'aria-pressed': String(!voiceMuted),
+      'aria-label': voiceMuted ? 'Turn voice narration on' : 'Mute voice narration',
+      title: voiceMuted ? 'Voice Off (sound effects stay on)' : 'Voice On (tap to mute during FaceTime)',
+      text: voiceMuted ? '🔇 Voice Off' : '🗣️ Voice',
+    });
+    voiceBtn.addEventListener('click', () => {
+      callbacks.onToggleNarration?.();
+      render();
+    });
+
     const pauseBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-sm',
@@ -257,15 +273,58 @@ export function initHud(rootEl, callbacks = {}) {
       callbacks.onOpenMultiplayer?.();
     });
 
+    const festivalCard = getSessionFestival();
+    const festivalDone = getFestivalStampCount(festivalCard);
+    const festivalPill = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm festival-day-pill',
+      title: 'Festival Day: finish all 6 BC subjects for +40 bonus gems!',
+      'aria-label': `Festival Day progress ${festivalDone} of 6 subjects`,
+    }, [
+      el('span', { text: `🎪 ${festivalDone}/6` }),
+      el(
+        'span',
+        { className: 'festival-dots', 'aria-hidden': 'true' },
+        FESTIVAL_SUBJECT_IDS.map((sid) =>
+          el('span', { className: `festival-dot${festivalCard.stamps?.[sid] ? ' is-stamped' : ''}` })
+        )
+      ),
+    ]);
+    festivalPill.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onLaunchFestivalNext?.();
+    });
+
+    const activeTheme = mpStatus.coopState?.activeThemeId ? getThemeById(mpStatus.coopState.activeThemeId) : null;
+    const themePill = activeTheme
+      ? el('span', {
+          className: 'theme-challenge-pill',
+          'aria-label': `Active theme: ${activeTheme.label}`,
+          text: `${activeTheme.emoji} ${activeTheme.label}`,
+        })
+      : null;
+
+    const helperPresent = Boolean(
+      mpStatus.state === 'online' &&
+      (mpStatus.role === 'helper' || (Array.isArray(mpStatus.peers) && mpStatus.peers.some((p) => p?.role === 'helper')))
+    );
+    const helperPill = helperPresent
+      ? el('span', { className: 'helper-active-pill', text: '🧭 Helper' })
+      : null;
+
     const topLeft = el('div', { className: 'hud-pill-row' }, [
       explorerBadge,
       gemBadge,
       bondPill,
+      festivalPill,
       storyBtn,
       mpBtn,
+      helperPill,
+      themePill,
     ]);
 
     const topRight = el('div', { className: 'hud-pill-row' }, [
+      voiceBtn,
       soundBtn,
       pauseBtn,
       parentBtn,
@@ -425,7 +484,7 @@ export function initHud(rootEl, callbacks = {}) {
             });
             eb.addEventListener('click', () => {
               playSound('coin');
-              callbacks.onSendEmote?.(em.emoji, em.text);
+              callbacks.onSendEmote?.(em.emoji);
             });
             return eb;
           }))

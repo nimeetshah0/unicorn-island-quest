@@ -5,6 +5,13 @@
 
 import { BIOMES, BOND_LEVELS, findCatalogItem, getAllCatalogItems } from '../data/catalog.js';
 import { getNextExplorerName } from '../data/names.js';
+import {
+  createEmptyFestivalCard,
+  getLocalDateKey,
+  isFestivalComplete,
+  isValidFestivalSubject,
+  normalizeFestivalCard,
+} from './festivalLoop.js';
 
 const STORAGE_KEY = 'unicorn_academy_3d_v1';
 
@@ -19,6 +26,9 @@ function createDefaultState() {
     skyMode: 'day', // 'day' | 'sunset' | 'aurora'
     worldSeason: 'winter', // 'winter' | 'sunny'
     muted: false,
+    narrationMuted: false,
+    sessionFestival: createEmptyFestivalCard(getLocalDateKey()),
+    festivalDaysCompleted: 0,
     gems: 20,
     bondLevel: 1,
     bondXp: 0,
@@ -127,6 +137,9 @@ function mergeWithDefaults(parsed) {
     bondLevel: safeBondLevel,
     tutorialComplete: safeTutorialComplete,
     worldSeason: parsed.worldSeason === 'sunny' ? 'sunny' : 'winter',
+    narrationMuted: Boolean(parsed.narrationMuted),
+    sessionFestival: normalizeFestivalCard(parsed.sessionFestival, getLocalDateKey()),
+    festivalDaysCompleted: Math.max(0, Math.round(Number(parsed.festivalDaysCompleted) || 0)),
     stats: { ...def.stats, ...(parsed.stats || {}) },
     topicStats: { ...(parsed.topicStats || {}) },
     seenPrompts: Array.isArray(parsed.seenPrompts)
@@ -201,11 +214,13 @@ function loadState() {
 let _state = loadState();
 const _listeners = new Set();
 
-function persist() {
+export function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(_state));
+    return true;
   } catch {
     // Ignore storage quota or private browsing errors gracefully.
+    return false;
   }
 }
 
@@ -512,6 +527,7 @@ export function setOption(key, val) {
     'skyMode',
     'worldSeason',
     'muted',
+    'narrationMuted',
   ]);
   if (!allowed.has(key)) return false;
   if (key === 'playerName') {
@@ -521,11 +537,140 @@ export function setOption(key, val) {
   } else if (key === 'unicornName') {
     const clean = typeof val === 'string' ? val.trim().slice(0, 24) : '';
     _state.unicornName = clean || 'Starlight';
+  } else if (key === 'narrationMuted') {
+    _state.narrationMuted = Boolean(val);
   } else {
     _state[key] = val;
   }
   notify(`option:${key}`);
   return true;
+}
+
+const _completedChallenges = new Set();
+const MAX_COMPLETED_CHALLENGES = 64;
+
+export function getSessionFestival(now = new Date()) {
+  const todayKey = getLocalDateKey(now);
+  if (!_state.sessionFestival || _state.sessionFestival.dateKey !== todayKey) {
+    _state.sessionFestival = createEmptyFestivalCard(todayKey);
+    persist();
+  }
+  return _state.sessionFestival;
+}
+
+export function recordFestivalStamp(subject, now = new Date()) {
+  const card = getSessionFestival(now);
+  if (!isValidFestivalSubject(subject)) {
+    return {
+      festivalCard: card,
+      newlyStamped: false,
+      festivalJustCompleted: false,
+      bonusGems: 0,
+    };
+  }
+  const newlyStamped = !card.stamps[subject];
+  card.stamps[subject] = true;
+  let festivalJustCompleted = false;
+  let bonusGems = 0;
+
+  if (isFestivalComplete(card) && !card.bonusClaimed) {
+    card.bonusClaimed = true;
+    _state.festivalDaysCompleted = Math.max(0, Math.round(Number(_state.festivalDaysCompleted) || 0)) + 1;
+    bonusGems = 40;
+    _state.gems += bonusGems;
+    festivalJustCompleted = true;
+    notify('festival-complete');
+  } else if (newlyStamped) {
+    notify('festival-stamp');
+  }
+
+  return {
+    festivalCard: card,
+    newlyStamped,
+    festivalJustCompleted,
+    bonusGems,
+  };
+}
+
+/**
+ * Unified single-quest completion path shared by diegetic 3D stations
+ * (awardFestivalStamp: true) and manual Atlas quizzes (awardFestivalStamp: false).
+ * Deduplicates rapid double-triggers when a non-null challengeId is supplied.
+ */
+export function completeDiegeticChallenge({
+  quest,
+  biomeId = null,
+  unlockItemId = null,
+  gems = null,
+  storyChapterId = null,
+  challengeId = null,
+  awardFestivalStamp = false,
+} = {}) {
+  if (!quest || typeof quest !== 'object') {
+    return { duplicate: true, festivalCard: getSessionFestival(), festivalJustCompleted: false };
+  }
+  if (challengeId !== null && challengeId !== undefined) {
+    const cid = String(challengeId);
+    if (_completedChallenges.has(cid)) {
+      return {
+        duplicate: true,
+        festivalCard: getSessionFestival(),
+        festivalJustCompleted: false,
+        newlyStamped: false,
+      };
+    }
+    _completedChallenges.add(cid);
+    while (_completedChallenges.size > MAX_COMPLETED_CHALLENGES) {
+      const oldest = _completedChallenges.values().next().value;
+      _completedChallenges.delete(oldest);
+    }
+  }
+
+  if (quest.prompt) {
+    recordSeenPrompt(quest.prompt);
+  }
+  const baseGems = gems !== null && gems !== undefined ? Math.max(0, Math.round(Number(gems))) : (unlockItemId ? 8 : 12);
+  const win = awardQuestWin(quest.subject, baseGems, 0, unlockItemId, quest.topicId || null);
+  const shrineClear = biomeId ? markShrineCleared(biomeId, 10) : { newlyCleared: false, bonusGems: 0 };
+
+  const unlockedBiomeNames = [];
+  if (biomeId) {
+    const opened = unlockBiome(biomeId);
+    if (opened) {
+      const b = BIOMES.find((item) => item.id === biomeId);
+      if (b) unlockedBiomeNames.push(`${b.emoji} ${b.name}`);
+    }
+  }
+  for (const bid of win.newlyUnlockedBiomes || []) {
+    const b = BIOMES.find((item) => item.id === bid);
+    const label = b ? `${b.emoji} ${b.name}` : bid;
+    if (!unlockedBiomeNames.includes(label)) unlockedBiomeNames.push(label);
+  }
+
+  const stampRes = awardFestivalStamp ? recordFestivalStamp(quest.subject) : null;
+  const resolvedItem = win.unlockedItem ? findCatalogItem(win.unlockedItem) : null;
+
+  return {
+    duplicate: false,
+    isBondMission: false,
+    gemsEarned: baseGems + (win.bonusGems || 0) + (shrineClear.bonusGems || 0) + (stampRes?.bonusGems || 0),
+    bonusGems: (win.bonusGems || 0) + (stampRes?.bonusGems || 0),
+    shrineFirstClearBonus: shrineClear.bonusGems || 0,
+    leveledUp: false,
+    newBondLevel: win.newBondLevel,
+    unlockedItem: resolvedItem,
+    unlockedBiomeNames,
+    masteredTopicId: win.masteredTopicId || null,
+    xpEarned: 0,
+    why: quest.why || 'Awesome thinking!',
+    subject: quest.subject,
+    topicName: quest.topicName,
+    storyChapterId,
+    biomeId,
+    festivalCard: stampRes?.festivalCard || getSessionFestival(),
+    festivalJustCompleted: Boolean(stampRes?.festivalJustCompleted),
+    newlyStamped: Boolean(stampRes?.newlyStamped),
+  };
 }
 
 export function resetAll() {

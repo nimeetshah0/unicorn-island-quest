@@ -7,13 +7,25 @@ import * as THREE from 'three';
 import { BIOMES } from './data/catalog.js';
 import { getDeviceProfile, installSafariCompatShims } from './utils/device.js';
 import * as gameState from './state/gameState.js';
-import { playSound, stopSpeaking, installAudioUnlock } from './audio/sound.js';
+import { playSound, speakText, stopSpeaking, installAudioUnlock } from './audio/sound.js';
+import { EMOTE_LABELS, VOTE_STICKERS, getThemeById } from './data/coopPresets.js';
+import { getRandomQuest, prepareDiegeticQuest } from './data/curriculum.js';
+import {
+  resolveStationAnchor,
+  computeArchAnchors,
+  getNextUnstampedSubject,
+  getFestivalSubject,
+} from './state/festivalLoop.js';
+import { createObbyGates } from './world/obbyGates.js';
+import { createCluePedestals } from './world/cluePedestals.js';
+import { initDiegeticPromptBanner } from './ui/diegeticPromptBanner.js';
+import { initHelperPad } from './ui/helperPad.js';
 import { createSceneManager } from './world/sceneManager.js';
 import { createKidAvatar } from './entities/kidAvatar.js';
 import { createUnicornPet } from './entities/unicornPet.js';
 import { createWorldController } from './entities/controller.js';
 import { createRemotePlayersManager } from './entities/remotePlayers.js';
-import { createMultiplayerClient, getRestoredRoom } from './net/multiplayerClient.js';
+import { createMultiplayerClient, getRestoredRoom, getRestoredRole } from './net/multiplayerClient.js';
 import { initMultiplayerModal } from './ui/multiplayerModal.js';
 import { initOnboardingStudio } from './ui/onboardingStudio.js';
 import { initHud } from './ui/hud.js';
@@ -74,6 +86,9 @@ function bootstrap() {
   const proximityRoot = document.getElementById('proximity-root');
   const fairyEdgeRoot = document.getElementById('fairy-edge-root');
   const miniGameHudRoot = document.getElementById('minigame-hud-root');
+  const diegeticBannerRoot = document.getElementById('diegetic-banner-root');
+  const helperPadRoot = document.getElementById('helper-pad-root');
+  const webglRecoveryRoot = document.getElementById('webgl-recovery-root');
   const tutorialRoot = document.getElementById('tutorial-root');
   const cutsceneRoot = document.getElementById('cutscene-root');
   const onboardingRoot = document.getElementById('onboarding-root');
@@ -92,8 +107,96 @@ function bootstrap() {
     attachDialogFallback
   );
 
-  // 1. Initialize Three.js WebGL2 PBR Scene Manager
-  const sceneManager = createSceneManager(canvasHost);
+  // 1. Initialize Three.js WebGL2 PBR Scene Manager (with context-loss recovery)
+  let ctxRecoveryTimer = null;
+  let obbyGates = null;
+  let cluePedestals = null;
+  let diegeticBanner = null;
+  let helperPad = null;
+
+  function showWebGLRecovery(showReloadBtn = false) {
+    if (!webglRecoveryRoot) return;
+    webglRecoveryRoot.textContent = '';
+    const card = document.createElement('div');
+    card.className = 'webgl-recovery-card';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-weight:900;font-size:1.15rem;';
+    title.textContent = '✨ Restoring Island Magic…';
+    const sub = document.createElement('p');
+    sub.style.cssText = 'margin:0;font-size:0.9rem;color:var(--ink-muted);font-weight:700;';
+    sub.textContent = showReloadBtn
+      ? 'Your saved progress and room code are safe. Tap below to reload the island.'
+      : 'Freeing up graphics memory on your device…';
+    card.append(title, sub);
+    if (showReloadBtn) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ui-btn ui-btn-primary';
+      btn.style.minHeight = '48px';
+      btn.textContent = 'Resume Island';
+      btn.addEventListener('click', () => {
+        try {
+          gameState.persist();
+        } catch {
+          // ignore
+        }
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('ipadSafe') !== '1') {
+          url.searchParams.set('ipadSafe', '1');
+        }
+        try {
+          const reloads = Number(window.sessionStorage?.getItem('unicorn_webgl_reloads') || 0);
+          window.sessionStorage?.setItem('unicorn_webgl_reloads', String(reloads + 1));
+        } catch {
+          // ignore
+        }
+        window.location.href = url.toString();
+      });
+      card.appendChild(btn);
+    }
+    webglRecoveryRoot.appendChild(card);
+    webglRecoveryRoot.hidden = false;
+  }
+
+  function hideWebGLRecovery() {
+    if (ctxRecoveryTimer) {
+      window.clearTimeout(ctxRecoveryTimer);
+      ctxRecoveryTimer = null;
+    }
+    if (webglRecoveryRoot) {
+      webglRecoveryRoot.textContent = '';
+      webglRecoveryRoot.hidden = true;
+    }
+  }
+
+  const sceneManager = createSceneManager(canvasHost, {
+    onContextLost() {
+      try {
+        gameState.persist();
+      } catch {
+        // ignore
+      }
+      showWebGLRecovery(false);
+      if (ctxRecoveryTimer) window.clearTimeout(ctxRecoveryTimer);
+      let priorReloads = 0;
+      try {
+        priorReloads = Number(window.sessionStorage?.getItem('unicorn_webgl_reloads') || 0);
+      } catch {
+        priorReloads = 0;
+      }
+      ctxRecoveryTimer = window.setTimeout(() => {
+        ctxRecoveryTimer = null;
+        if (sceneManager?.isContextLost?.()) {
+          showWebGLRecovery(priorReloads < 3);
+        }
+      }, 4000);
+    },
+    onContextRestored() {
+      hideWebGLRecovery();
+      obbyGates?.markTexturesDirty?.();
+      cluePedestals?.markTexturesDirty?.();
+    },
+  });
   const sceneBuildMs = Math.round(performance.now() - tBootStart);
   const initialState = gameState.getState();
   sceneManager.setSkyMode(initialState.skyMode || 'day');
@@ -161,6 +264,209 @@ function bootstrap() {
       touchControls.setGlideHint(isRiding && gameState.getBondLevel().level >= 3);
     }
   }
+
+  let activeFestivalMeta = null;
+  let activeBeaconExpiresAt = 0;
+  const floatingVotes = [];
+
+  // Lightweight 3D Scout Beacon ring for adult helper coop_ping
+  const beaconGeo = new THREE.RingGeometry(1.1, 1.55, 28);
+  beaconGeo.rotateX(-Math.PI / 2);
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: 0x2dd4bf,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const scoutBeaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
+  scoutBeaconMesh.visible = false;
+  sceneManager.scene.add(scoutBeaconMesh);
+
+  function showScoutBeacon(ping, expiresAtMs = 0) {
+    if (!ping) {
+      scoutBeaconMesh.visible = false;
+      activeBeaconExpiresAt = 0;
+      return;
+    }
+    const bx = Number(ping.x) || 0;
+    const bz = Number(ping.z) || 0;
+    const by = sceneManager.getTerrainHeight(bx, bz) + 0.16;
+    scoutBeaconMesh.position.set(bx, by, bz);
+    scoutBeaconMesh.visible = true;
+    activeBeaconExpiresAt = expiresAtMs || Date.now() + 30000;
+    sceneManager.spawnBurst(new THREE.Vector3(bx, by + 0.8, bz), 0x2dd4bf, 12);
+  }
+
+  function spawnFloatingVoteSticker(voteId) {
+    const sticker = VOTE_STICKERS[voteId];
+    if (!sticker) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    ctx.font = '112px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sticker.emoji, 80, 86);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sprite = new THREE.Sprite(mat);
+    const p = controller.getPlayerPos();
+    sprite.position.set(p.x + (Math.random() - 0.5) * 1.4, p.y + 2.4, p.z + (Math.random() - 0.5) * 1.4);
+    sprite.scale.set(1.25, 1.25, 1);
+    sceneManager.scene.add(sprite);
+    floatingVotes.push({ sprite, tex, mat, life: 2.2, maxLife: 2.2 });
+    hud?.showToast(`${sticker.emoji} Judge Stamp: ${sticker.label}`);
+  }
+
+  diegeticBanner = initDiegeticPromptBanner(diegeticBannerRoot, {
+    isNarrationMuted: () => Boolean(gameState.getState().muted || gameState.getState().narrationMuted),
+    onSpeak(text) {
+      speakText(text);
+    },
+    onExit() {
+      obbyGates?.clear?.();
+      cluePedestals?.clear?.();
+      activeFestivalMeta = null;
+      stopSpeaking();
+    },
+  });
+
+  function handleDiegeticComplete(completedQuest, meta) {
+    diegeticBanner?.clear?.();
+    activeFestivalMeta = null;
+    stopSpeaking();
+    const res = gameState.completeDiegeticChallenge({
+      quest: completedQuest,
+      biomeId: meta?.biomeId || null,
+      challengeId: meta?.challengeId || null,
+      awardFestivalStamp: Boolean(meta?.awardFestivalStamp),
+    });
+    if (res?.duplicate) return;
+    playSound(res.festivalJustCompleted ? 'levelup' : 'success');
+    controller.triggerMagicBurst();
+    for (const biome of BIOMES) {
+      if (!biome.alwaysOpen && gameState.isBiomeUnlocked(biome.id)) {
+        sceneManager.biomes.shatterGate(biome.id);
+      }
+    }
+    const subj = getFestivalSubject(completedQuest.subject);
+    const label = subj ? `${subj.emoji} ${subj.label}` : 'BC Quest';
+    const msg = res.festivalJustCompleted
+      ? `🎉 Festival Day 6/6 Complete! +${res.gemsEarned} ✨ Gems!`
+      : `✅ ${label} stamped! +${res.gemsEarned} ✨ Gems`;
+    hud?.showToast(msg);
+    hud?.showBubble(res.why || msg);
+    hud?.render();
+    updateGuideTarget();
+  }
+
+  obbyGates = createObbyGates(sceneManager.scene, {
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    onCorrect: handleDiegeticComplete,
+    onWrong(hintText) {
+      playSound('retry');
+      diegeticBanner?.showHint(hintText);
+    },
+    onExit() {
+      diegeticBanner?.clear?.();
+      activeFestivalMeta = null;
+    },
+  });
+
+  cluePedestals = createCluePedestals(sceneManager.scene, {
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    onEnter(q) {
+      diegeticBanner?.show(q, { mode: 'pedestal', storyText: q.story || '' });
+    },
+    onExit() {
+      diegeticBanner?.clear?.();
+      activeFestivalMeta = null;
+    },
+    onCorrect: handleDiegeticComplete,
+    onWrong(hintText) {
+      playSound('retry');
+      diegeticBanner?.showHint(hintText);
+    },
+  });
+
+  function startFestivalStation(subjectId, { teleport = false, biomeOverrideId = null } = {}) {
+    const s = gameState.getState();
+    const rawQuest = getRandomQuest(subjectId, s.gradeMode, null, s.topicStats, gameState.getSeenPrompts());
+    const prepared = prepareDiegeticQuest(rawQuest, 3);
+    const anchor = resolveStationAnchor(subjectId, s.unlockedBiomes);
+    const challengeId = `fest_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const meta = {
+      subject: subjectId,
+      biomeId: biomeOverrideId || (anchor.inClearing ? null : anchor.biomeId),
+      anchor,
+      challengeId,
+      awardFestivalStamp: true,
+    };
+    activeFestivalMeta = meta;
+    obbyGates.clear();
+    cluePedestals.clear();
+    cluePedestals.setStations([{ id: subjectId, subject: subjectId, biomeId: anchor.biomeId, x: anchor.x, z: anchor.z, yaw: anchor.yaw }]);
+
+    if (prepared.mode === 'kinetic') {
+      const archAnchors = computeArchAnchors(anchor, 4.2);
+      obbyGates.mountForQuest(prepared, archAnchors, meta);
+      diegeticBanner.show(prepared, { mode: 'kinetic' });
+      if (teleport) {
+        const backX = anchor.x + Math.sin(anchor.yaw) * 8.5;
+        const backZ = anchor.z + Math.cos(anchor.yaw) * 8.5;
+        controller.teleportTo(backX, backZ);
+        controller.facePoint(anchor.x, anchor.z);
+      }
+    } else {
+      cluePedestals.activateQuest(subjectId, prepared, meta);
+      if (teleport) {
+        const frontX = anchor.x + Math.sin(anchor.yaw) * 6.8;
+        const frontZ = anchor.z + Math.cos(anchor.yaw) * 6.8;
+        controller.teleportTo(frontX, frontZ);
+        controller.facePoint(anchor.x, anchor.z);
+      }
+    }
+    const subjLabel = `${anchor.emoji} ${anchor.label}`;
+    hud?.showToast(
+      anchor.inClearing
+        ? `${subjLabel} station ready at Festival Clearing!`
+        : `${subjLabel} Festival station ready!`
+    );
+    controller.setGuideTarget({ x: anchor.x, z: anchor.z, label: subjLabel, cardText: `${subjLabel} Challenge` });
+    controller.summonGuide({ persistent: false });
+    playSound('go');
+    return { quest: prepared, anchor, meta };
+  }
+
+  helperPad = initHelperPad(helperPadRoot, {
+    onSelectTheme(themeId) {
+      mpClient?.sendRunwayTheme?.(themeId);
+      const t = getThemeById(themeId);
+      if (t) hud?.showToast(`${t.emoji} Theme sent: ${t.label}`);
+    },
+    onSendPing(payload) {
+      mpClient?.sendCoopPing?.(payload);
+    },
+    onSendVote(voteId) {
+      mpClient?.sendRunwayVote?.(voteId);
+    },
+    getTargetCoords(targetKind, laneIdx) {
+      if (targetKind === 'gate' && laneIdx !== null) {
+        const archPos = obbyGates?.getArchWorldPos?.(laneIdx) || cluePedestals?.getPadWorldPos?.(laneIdx);
+        if (archPos) return { x: archPos.x, z: archPos.z, laneIdx };
+      }
+      if (activeFestivalMeta?.anchor) {
+        return { x: activeFestivalMeta.anchor.x, z: activeFestivalMeta.anchor.z, laneIdx };
+      }
+      const p = controller.getPlayerPos();
+      return { x: p.x, z: p.z, laneIdx };
+    },
+  });
 
   // Forward-declared modal handles
   let hud;
@@ -1485,9 +1791,22 @@ function bootstrap() {
       multiplayerModal?.open();
       updateInputState();
     },
-    onSendEmote(emoji, text) {
-      mpClient?.sendEmote?.(emoji, text);
-      hud?.showBubble(`${emoji} ${text}`);
+    onSendEmote(emoji) {
+      mpClient?.sendEmote?.(emoji);
+      const label = EMOTE_LABELS[emoji] || '';
+      hud?.showBubble(label ? `${emoji} ${label}` : emoji);
+    },
+    onToggleNarration() {
+      const next = !gameState.getState().narrationMuted;
+      gameState.setOption('narrationMuted', next);
+      if (next) stopSpeaking();
+      else playSound('tap');
+      diegeticBanner?.refreshMuteState?.();
+    },
+    onLaunchFestivalNext() {
+      const card = gameState.getSessionFestival();
+      const nextSubj = getNextUnstampedSubject(card) || 'math';
+      startFestivalStation(nextSubj, { teleport: true });
     },
     getGuideGoal: () => currentGuideGoal,
     isGuideVisible: () => controller.isGuideVisible(),
@@ -1495,21 +1814,7 @@ function bootstrap() {
     onCycleGuide: cycleGuideTarget,
     onLaunchGuideGoal: launchCurrentGuideGoal,
     onSelectSubject(subjectId, biomeId) {
-      const b = BIOMES.find((item) => item.id === biomeId);
-      if (b && !gameState.isBiomeUnlocked(b.id)) {
-        openQuestWithBriefing({
-          biomeId: b.id,
-          subject: subjectId,
-          title: `Unlock ${b.emoji} ${b.name}`,
-        });
-        return;
-      }
-      const s = gameState.getState();
-      openQuestWithBriefing({
-        biomeId: b?.id,
-        subject: subjectId,
-        title: `Grade ${s.gradeMode} ${subjectId === 'word' ? 'Reading' : subjectId.charAt(0).toUpperCase() + subjectId.slice(1)} Quest`,
-      });
+      startFestivalStation(subjectId, { teleport: true, biomeOverrideId: biomeId || null });
     },
     onJump() {
       controller.triggerJump();
@@ -1944,8 +2249,9 @@ function bootstrap() {
       updateInputState();
       if (pendingRoomRestore && mpClient) {
         const target = pendingRoomRestore.room;
+        const role = getRestoredRole(target);
         pendingRoomRestore = null;
-        mpClient.connect(target);
+        mpClient.connect(target, role);
         hud?.showToast(`🌈 Joining ${target === 'ISLAND' ? 'Public Island' : `Room ${target}`}…`);
       }
       if (!gameState.getState().story?.introSeen) {
@@ -2009,11 +2315,19 @@ function bootstrap() {
     onPeerState(id, pose) {
       remotePlayers.applyPeerState(id, pose);
     },
-    onPeerEmote(id, emoji, text) {
-      remotePlayers.showEmote(id, emoji, text);
+    onPeerEmote(id, emoji) {
+      remotePlayers.showEmote(id, emoji);
     },
     onPeerPowerBurst(id) {
       remotePlayers.triggerPeerPowerBurst(id);
+    },
+    onCoopState(coop) {
+      showScoutBeacon(coop?.activePing || null, coop?.activePingExpiresAt || 0);
+      helperPad?.setActiveTheme?.(coop?.activeThemeId || null);
+      hud?.render();
+    },
+    onPeerVote(_id, voteId) {
+      spawnFloatingVoteSticker(voteId);
     },
     onPeerLeave(id) {
       const list = remotePlayers.getPeersList();
@@ -2024,7 +2338,9 @@ function bootstrap() {
       }
       if (multiplayerDialog?.open) multiplayerModal?.render();
     },
-    onStatusChange() {
+    onStatusChange(status) {
+      const showHelper = Boolean(status?.state === 'online' && status?.room !== 'ISLAND' && status?.role === 'helper');
+      helperPad?.setVisible?.(showHelper);
       hud?.render();
       if (multiplayerDialog?.open) multiplayerModal?.render();
     },
@@ -2033,15 +2349,17 @@ function bootstrap() {
   multiplayerModal = initMultiplayerModal(multiplayerDialog, {
     getStatus: () => mpClient.getStatus(),
     getRemotePeers: () => remotePlayers.getPeersList(),
-    onJoinRoom(code) {
+    onJoinRoom(code, role = 'explorer') {
       pendingRoomRestore = null;
-      const clean = mpClient.connect(code);
+      const clean = mpClient.connect(code, role);
       hud?.showToast(`🌈 Joining ${clean === 'ISLAND' ? 'Public Island' : `Room ${clean}`}…`);
     },
     onLeaveRoom() {
       pendingRoomRestore = null;
       mpClient.disconnect();
       remotePlayers.clearAll();
+      showScoutBeacon(null);
+      helperPad?.setVisible?.(false);
       hud?.showToast('🦄 Switched back to Solo mode.');
     },
     onTeleportToPeer(peer) {
@@ -2049,9 +2367,10 @@ function bootstrap() {
       controller.teleportTo(peer.x + 1.6, peer.z + 1.2);
       hud?.showBubble(`✨ Teleported next to ${peer.name}!`);
     },
-    onSendEmote(emoji, text) {
-      mpClient.sendEmote(emoji, text);
-      hud?.showBubble(`${emoji} ${text}`);
+    onSendEmote(emoji) {
+      mpClient.sendEmote(emoji);
+      const label = EMOTE_LABELS[emoji] || '';
+      hud?.showBubble(label ? `${emoji} ${label}` : emoji);
     },
     onNotify(msg) {
       hud?.showToast(msg);
@@ -2062,12 +2381,13 @@ function bootstrap() {
     },
   });
 
-  // Auto-restore room from URL ?room=CODE, sessionStorage, or localStorage once onboarding is complete
+  // Auto-restore room & role from URL ?room=CODE, sessionStorage, or localStorage once onboarding is complete
   if (pendingRoomRestore && gameState.getState().onboardingComplete) {
     const target = pendingRoomRestore.room;
     const src = pendingRoomRestore.source;
+    const role = getRestoredRole(target);
     pendingRoomRestore = null;
-    mpClient.connect(target);
+    mpClient.connect(target, role);
     const verb = src === 'url' ? 'Joining' : 'Reconnecting to';
     hud?.showToast(`🌈 ${verb} ${target === 'ISLAND' ? 'Public Island' : `Room ${target}`}…`);
   }
@@ -2079,6 +2399,11 @@ function bootstrap() {
     }
     if (reason === 'option:worldSeason') {
       sceneManager.setSeason(state.worldSeason);
+    }
+    if (reason === 'festival-complete') {
+      playSound('levelup');
+      controller.triggerPowerUpCelebration();
+      hud?.showToast('🎉 Festival Day Complete! +40 Bonus Gems!');
     }
     if (hud && !hudRoot.hidden && reason !== 'care-decay') {
       hud.render();
@@ -2122,7 +2447,8 @@ function bootstrap() {
     }
     lastTime = now;
 
-    if (!isPaused) {
+    const ctxLostNow = Boolean(sceneManager?.isContextLost?.());
+    if (!isPaused && !ctxLostNow) {
       elapsed += dt;
       if (gameState.getState().onboardingComplete && !anyModalOpen()) {
         careDecayAccum += dt;
@@ -2135,12 +2461,38 @@ function bootstrap() {
       }
     }
 
+    if (ctxLostNow) return;
+
     cutsceneDirector?.update(isPaused ? 0 : dt, elapsed);
     const ctrl = controller.update(isPaused ? 0 : dt, elapsed);
     lastLocalCtrlState = ctrl;
     if (!isPaused) {
       remotePlayers?.update(dt, elapsed);
       mpClient?.tick(dt);
+      obbyGates?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, ctrl.isRiding, controller.applyImpulse);
+      cluePedestals?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, controller.applyImpulse);
+
+      if (scoutBeaconMesh.visible) {
+        if (activeBeaconExpiresAt && Date.now() > activeBeaconExpiresAt) {
+          scoutBeaconMesh.visible = false;
+        } else {
+          const pulse = 1 + Math.sin(elapsed * 5.0) * 0.14;
+          scoutBeaconMesh.scale.setScalar(pulse);
+        }
+      }
+
+      for (let i = floatingVotes.length - 1; i >= 0; i--) {
+        const fv = floatingVotes[i];
+        fv.life -= dt;
+        fv.sprite.position.y += dt * 0.85;
+        fv.mat.opacity = Math.max(0, fv.life / fv.maxLife);
+        if (fv.life <= 0) {
+          sceneManager.scene.remove(fv.sprite);
+          fv.tex.dispose();
+          fv.mat.dispose();
+          floatingVotes.splice(i, 1);
+        }
+      }
     }
     if (!isPaused && isRiding && ctrl.movedDelta > 0 && !anyModalOpen()) {
       rideDistAccum += ctrl.movedDelta;
@@ -2283,6 +2635,11 @@ function bootstrap() {
     sceneManager,
     controller,
     miniGames,
+    obbyGates,
+    cluePedestals,
+    diegeticBanner,
+    helperPad,
+    startFestivalStation,
     minigamesModal,
     storyModal,
     cutsceneDirector,

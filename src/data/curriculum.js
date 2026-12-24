@@ -190,6 +190,72 @@ export function getRandomQuest(subject = 'math', grade = 2, topicId = null, topi
   };
 }
 
+export const PEDESTAL_TOPIC_IDS = new Set([
+  'ela_stories',
+  'soc_citizenship',
+  'soc_indigenous_cultures',
+  'phe_feelings_mindset',
+]);
+
+export const META_OPTION_RE = /all of the above|both .* and|none of the above/i;
+
+/**
+ * Determine whether a BC curriculum quest should play on kinetic 3D arches
+ * ('kinetic') or on a stationary in-world Clue Pedestal ('pedestal').
+ * Must run BEFORE option trimming so routing is deterministic across runs.
+ */
+export function classifyPresentationMode(quest) {
+  if (!quest || typeof quest !== 'object') return 'kinetic';
+  if (PEDESTAL_TOPIC_IDS.has(quest.topicId)) return 'pedestal';
+  if (quest.story && String(quest.story).trim().length > 0) return 'pedestal';
+  if (String(quest.prompt || '').length > 78) return 'pedestal';
+  const opts = Array.isArray(quest.options) ? quest.options : [];
+  for (let i = 0; i < opts.length; i++) {
+    const label = String(opts[i] ?? '');
+    if (label.length > 16 || META_OPTION_RE.test(label)) return 'pedestal';
+  }
+  return 'kinetic';
+}
+
+function shuffleCopy(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Prepare a quest for diegetic 3D presentation without mutating quest.options or quest.prompt.
+ * - Preserves all options on items with <= maxChoices options or containing META_OPTION_RE.
+ * - Trims 4+ option non-meta items to quest.answer + (maxChoices - 1) shuffled distractors.
+ */
+export function prepareDiegeticQuest(quest, maxChoices = 3) {
+  const mode = classifyPresentationMode(quest);
+  const rawOpts = Array.isArray(quest?.options) ? quest.options : [];
+  const hasMeta = rawOpts.some((opt) => META_OPTION_RE.test(String(opt ?? '')));
+  const cap = Math.max(2, Math.round(Number(maxChoices) || 3));
+
+  let displayOptions;
+  if (hasMeta || rawOpts.length <= cap) {
+    displayOptions = shuffleCopy(rawOpts);
+  } else {
+    const ansStr = String(quest.answer ?? '').trim().toLowerCase();
+    const answerOpt = rawOpts.find((opt) => String(opt ?? '').trim().toLowerCase() === ansStr) ?? quest.answer;
+    const distractors = shuffleCopy(
+      rawOpts.filter((opt) => String(opt ?? '').trim().toLowerCase() !== ansStr)
+    ).slice(0, cap - 1);
+    displayOptions = shuffleCopy([answerOpt, ...distractors]);
+  }
+
+  return {
+    ...quest,
+    mode,
+    displayOptions,
+  };
+}
+
 export const PARENT_DATA = {
   proficiencyScale: [
     { level: 'Emerging', icon: '🌱', meaning: 'Initial understanding — just meeting a concept and needing hands-on support.', sayAtHome: '“Your brain is growing a new pathway here! Let’s try it with blocks or drawings.”' },

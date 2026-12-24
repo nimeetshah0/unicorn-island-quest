@@ -127,7 +127,7 @@ function createSoftParticleTexture() {
 /**
  * Create the WebGL2 PBR scene manager for Unicorn Island 3D.
  */
-export function createSceneManager(hostEl) {
+export function createSceneManager(hostEl, { onContextLost: onCtxLostCb, onContextRestored: onCtxRestoredCb } = {}) {
   const device = getDeviceProfile();
   const width = hostEl?.clientWidth || window.innerWidth;
   const height = hostEl?.clientHeight || window.innerHeight;
@@ -145,13 +145,43 @@ export function createSceneManager(hostEl) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   let contextLost = false;
+  let envTex = null;
+  let softSprite = null;
+
+  function buildEnvironment() {
+    if (envTex) {
+      try {
+        envTex.dispose();
+      } catch {
+        // ignore stale handle on lost context
+      }
+    }
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const rawEnvTex = createAlpineEnvironmentTexture(renderer, device);
+    envTex = pmremGenerator.fromEquirectangular(rawEnvTex).texture;
+    rawEnvTex.dispose();
+    pmremGenerator.dispose();
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.78;
+  }
+
   const onContextLost = (e) => {
     e.preventDefault();
     contextLost = true;
+    onCtxLostCb?.();
   };
   const onContextRestored = () => {
     contextLost = false;
+    try {
+      buildEnvironment();
+      if (softSprite) softSprite.needsUpdate = true;
+      renderer.shadowMap.needsUpdate = true;
+    } catch {
+      // let caller fall back to reload if GPU refuses restore
+    }
     resize();
+    onCtxRestoredCb?.();
   };
   renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
   renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
@@ -164,14 +194,7 @@ export function createSceneManager(hostEl) {
   scene.fog = new THREE.FogExp2(0xa4cceb, 0.0014);
 
   // Custom procedural equirectangular Alpine Sky HDR environment lighting
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  pmremGenerator.compileEquirectangularShader();
-  const rawEnvTex = createAlpineEnvironmentTexture(renderer, device);
-  const envTex = pmremGenerator.fromEquirectangular(rawEnvTex).texture;
-  rawEnvTex.dispose();
-  pmremGenerator.dispose();
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.78;
+  buildEnvironment();
 
   const camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 760);
   camera.position.set(0, 6.5, 13.5);
@@ -223,7 +246,7 @@ export function createSceneManager(hostEl) {
   }
   const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-  const softSprite = createSoftParticleTexture();
+  softSprite = createSoftParticleTexture();
   const snowMat = new THREE.PointsMaterial({
     color: 0xffffff,
     map: softSprite,
@@ -513,6 +536,7 @@ export function createSceneManager(hostEl) {
     spawnBurst,
     spawnMagicPowerWave,
     renderFrame,
+    isContextLost: () => contextLost,
     resize,
     dispose,
   };

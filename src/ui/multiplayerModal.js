@@ -5,6 +5,7 @@
 
 import { getState } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
+import { EMOTE_LABELS } from '../data/coopPresets.js';
 
 const FUN_CODES = ['STAR', 'PONY', 'MOON', 'LILY', 'RUBY', 'GOLD', 'ROSE', 'SNOW', 'WAVE', 'DAWN'];
 
@@ -34,6 +35,7 @@ function el(tag, attrs = {}, children = []) {
 export function initMultiplayerModal(dialogEl, callbacks = {}) {
   const bodyEl = dialogEl?.querySelector('#multiplayer-dialog-body') || dialogEl;
   let draftCode = '';
+  let selectedRole = 'explorer';
 
   dialogEl?.addEventListener('close', () => {
     dialogEl.returnValue = '';
@@ -88,7 +90,7 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
       });
       publicBtn.addEventListener('click', () => {
         playSound('go');
-        callbacks.onJoinRoom?.('ISLAND');
+        callbacks.onJoinRoom?.('ISLAND', 'explorer');
         render();
       });
       content.push(publicBtn);
@@ -96,15 +98,50 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
       const codeInput = el('input', {
         type: 'text',
         className: 'ui-input',
-        placeholder: 'e.g. STAR or OTTER',
+        placeholder: 'e.g. STAR42',
         maxlength: '16',
         'aria-label': 'Private room code',
         value: draftCode,
         style: { flex: '1', textTransform: 'uppercase', minHeight: '48px' },
       });
+
+      const explorerRoleBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm mp-role-btn',
+        'aria-pressed': String(selectedRole === 'explorer'),
+        text: '🦄 Explorer',
+      });
+      const helperRoleBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm mp-role-btn',
+        'aria-pressed': String(selectedRole === 'helper'),
+        text: '🧭 Adult Helper',
+      });
+
+      const syncRoleButtons = () => {
+        const isPublicCode = (codeInput.value || draftCode).toUpperCase() === 'ISLAND';
+        if (isPublicCode && selectedRole === 'helper') selectedRole = 'explorer';
+        helperRoleBtn.disabled = isPublicCode;
+        explorerRoleBtn.setAttribute('aria-pressed', String(selectedRole === 'explorer'));
+        helperRoleBtn.setAttribute('aria-pressed', String(selectedRole === 'helper'));
+      };
+
+      explorerRoleBtn.addEventListener('click', () => {
+        playSound('tap');
+        selectedRole = 'explorer';
+        syncRoleButtons();
+      });
+      helperRoleBtn.addEventListener('click', () => {
+        if (helperRoleBtn.disabled) return;
+        playSound('tap');
+        selectedRole = 'helper';
+        syncRoleButtons();
+      });
+
       codeInput.addEventListener('input', () => {
         draftCode = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
         codeInput.value = draftCode;
+        syncRoleButtons();
       });
 
       const randomBtn = el('button', {
@@ -117,6 +154,7 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
         playSound('tap');
         draftCode = randomRoomCode();
         codeInput.value = draftCode;
+        syncRoleButtons();
       });
 
       const joinPrivateBtn = el('button', {
@@ -129,14 +167,17 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
         playSound('go');
         const chosen = (codeInput.value || draftCode || randomRoomCode()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
         draftCode = chosen;
-        callbacks.onJoinRoom?.(chosen);
+        const roleToUse = chosen === 'ISLAND' ? 'explorer' : selectedRole;
+        callbacks.onJoinRoom?.(chosen, roleToUse);
         render();
       });
+      syncRoleButtons();
 
       content.push(
         el('div', { className: 'parent-card', style: { gap: '10px' } }, [
           el('div', { style: { fontWeight: '800', fontSize: '0.96rem' }, text: '🔒 Private Family Room' }),
           el('div', { className: 'mp-room-row' }, [codeInput, randomBtn]),
+          el('div', { className: 'mp-role-row', role: 'group', 'aria-label': 'Room role' }, [explorerRoleBtn, helperRoleBtn]),
           joinPrivateBtn,
         ])
       );
@@ -202,13 +243,7 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
         );
       }
 
-      const emotes = [
-        { emoji: '👋', text: 'Hi!' },
-        { emoji: '🦄', text: 'Follow me!' },
-        { emoji: '🌸', text: 'Pick flowers!' },
-        { emoji: '🏁', text: 'Race me!' },
-        { emoji: '✨', text: 'Magic!' },
-      ];
+      const emotes = Object.entries(EMOTE_LABELS).map(([emoji, text]) => ({ emoji, text }));
       const emoteRow = el('div', { className: 'hud-pill-row', style: { gap: '8px' } }, emotes.map((em) => {
         const b = el('button', {
           type: 'button',
@@ -218,7 +253,7 @@ export function initMultiplayerModal(dialogEl, callbacks = {}) {
         });
         b.addEventListener('click', () => {
           playSound('coin');
-          callbacks.onSendEmote?.(em.emoji, em.text);
+          callbacks.onSendEmote?.(em.emoji);
         });
         return b;
       }));

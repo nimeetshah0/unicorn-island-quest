@@ -336,7 +336,8 @@ export function stopSpeaking() {
 }
 
 export function playVoiceClip(clipId, fallbackText = '', { onStart, onEnd, onBlocked } = {}) {
-  if (getState()?.muted) {
+  const s = getState();
+  if (s?.muted || s?.narrationMuted) {
     onEnd?.();
     return false;
   }
@@ -408,7 +409,8 @@ export function playVoiceClip(clipId, fallbackText = '', { onStart, onEnd, onBlo
 }
 
 export function speakText(text, { onStart, onEnd } = {}) {
-  if (!canSpeak() || !text || getState()?.muted) {
+  const s = getState();
+  if (!canSpeak() || !text || s?.muted || s?.narrationMuted) {
     onEnd?.();
     return false;
   }

@@ -603,6 +603,9 @@ export function createWorldController(opts = {}) {
   // Fluid inertia, banking, terrain pitch, coyote-time, jump buffer & smooth camera state
   let velX = 0;
   let velZ = 0;
+  let recoilTimer = 0;
+  let recoilVx = 0;
+  let recoilVz = 0;
   let turnBank = 0;
   let slopePitch = 0;
   let landingDip = 0;
@@ -1051,6 +1054,23 @@ export function createWorldController(opts = {}) {
     }
   }
 
+  function applyImpulse(vx, vz) {
+    if (movementLocked || studioMode || sleepingAtCamp) return false;
+    const rawX = Number(vx);
+    const rawZ = Number(vz);
+    if (!Number.isFinite(rawX) || !Number.isFinite(rawZ)) return false;
+    const mag = Math.hypot(rawX, rawZ);
+    if (mag < 0.01) return false;
+    const maxMag = 6.0;
+    const scale = mag > maxMag ? maxMag / mag : 1;
+    recoilVx = rawX * scale;
+    recoilVz = rawZ * scale;
+    recoilTimer = 0.28;
+    velX = recoilVx;
+    velZ = recoilVz;
+    return true;
+  }
+
   function triggerSuperJump(velY = 12.2) {
     isGrounded = false;
     velocityY = Math.max(velocityY, Number(velY) || 12.2);
@@ -1375,7 +1395,14 @@ export function createWorldController(opts = {}) {
     const velAlpha = 1 - Math.exp(-velRate * clampedDt);
     velX += (targetVelX - velX) * velAlpha;
     velZ += (targetVelZ - velZ) * velAlpha;
-    if (!isMoving && Math.hypot(velX, velZ) < 0.035) {
+    if (recoilTimer > 0) {
+      recoilTimer = Math.max(0, recoilTimer - clampedDt);
+      const decay = Math.exp(-3.4 * clampedDt);
+      recoilVx *= decay;
+      recoilVz *= decay;
+      velX = recoilVx;
+      velZ = recoilVz;
+    } else if (!isMoving && Math.hypot(velX, velZ) < 0.035) {
       velX = 0;
       velZ = 0;
     }
@@ -2076,6 +2103,7 @@ export function createWorldController(opts = {}) {
     faceGuideTarget,
     facePoint,
     setSpeedBoost,
+    applyImpulse,
     triggerSuperJump,
     resolveCollisions,
     teleportTo,
