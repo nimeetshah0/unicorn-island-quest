@@ -5,10 +5,124 @@
    ===================================================================== */
 
 const DEFAULT_RELAY_URL = 'wss://unicorn-island-mp.nimeetshah.workers.dev/ws';
+const SESSION_ROOM_KEY = 'unicorn_island_active_room';
+const LOCAL_ROOM_KEY = 'unicorn_island_last_room';
+const CLIENT_ID_KEY = 'unicorn_island_mp_client_id';
 
 export function normalizeRoomCode(raw) {
   const cleaned = String(raw || 'ISLAND').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
   return cleaned.length >= 2 ? cleaned : 'ISLAND';
+}
+
+function sanitizeClientId(raw) {
+  const s = String(raw || '').trim();
+  return /^[a-zA-Z0-9_-]{4,24}$/.test(s) ? s : null;
+}
+
+export function getOrCreateClientId() {
+  if (typeof window === 'undefined') {
+    return 'srv000000001';
+  }
+  try {
+    const existing = sanitizeClientId(window.sessionStorage?.getItem(CLIENT_ID_KEY));
+    if (existing) return existing;
+  } catch {
+    // ignore storage access errors
+  }
+  let generated = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      generated = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    }
+  } catch {
+    // ignore
+  }
+  if (!generated) {
+    generated = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.slice(0, 12);
+  }
+  try {
+    window.sessionStorage?.setItem(CLIENT_ID_KEY, generated);
+  } catch {
+    // ignore storage access errors
+  }
+  return generated;
+}
+
+export function syncRoomToUrl(roomCodeOrNull) {
+  if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    if (roomCodeOrNull) {
+      url.searchParams.set('room', normalizeRoomCode(roomCodeOrNull));
+    } else {
+      url.searchParams.delete('room');
+    }
+    window.history.replaceState(window.history.state, '', url.toString());
+  } catch {
+    // ignore
+  }
+}
+
+export function persistActiveRoom(roomCode) {
+  const clean = normalizeRoomCode(roomCode);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(SESSION_ROOM_KEY, clean);
+    } catch {
+      // ignore
+    }
+    try {
+      window.localStorage?.setItem(LOCAL_ROOM_KEY, clean);
+    } catch {
+      // ignore
+    }
+    syncRoomToUrl(clean);
+  }
+  return clean;
+}
+
+export function clearPersistedRoom() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.removeItem(SESSION_ROOM_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    window.localStorage?.removeItem(LOCAL_ROOM_KEY);
+  } catch {
+    // ignore
+  }
+  syncRoomToUrl(null);
+}
+
+export function getRestoredRoom() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawUrl = new URLSearchParams(window.location?.search || '').get('room');
+    if (rawUrl && String(rawUrl).trim()) {
+      return { room: normalizeRoomCode(rawUrl), source: 'url' };
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const rawSession = window.sessionStorage?.getItem(SESSION_ROOM_KEY);
+    if (rawSession && String(rawSession).trim()) {
+      return { room: normalizeRoomCode(rawSession), source: 'session' };
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const rawLocal = window.localStorage?.getItem(LOCAL_ROOM_KEY);
+    if (rawLocal && String(rawLocal).trim()) {
+      return { room: normalizeRoomCode(rawLocal), source: 'local' };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 function resolveRelayUrl() {
@@ -34,12 +148,14 @@ export function createMultiplayerClient({
   onStatusChange,
 } = {}) {
   const relayBase = resolveRelayUrl();
+  const clientId = getOrCreateClientId();
 
   let ws = null;
   let state = 'offline'; // 'offline' | 'connecting' | 'online'
   let room = null;
   let selfId = null;
   let wantsConnected = false;
+  let isUnloading = false;
   let reconnectTimer = null;
   let reconnectAttempt = 0;
   let pingTimer = null;
@@ -47,6 +163,33 @@ export function createMultiplayerClient({
   let lastHeartbeatMs = 0;
   let lastSentPose = null;
   const peersMap = new Map();
+
+  function handleUnload() {
+    isUnloading = true;
+    clearTimers();
+    if (ws) {
+      try {
+        ws.close(1000, 'page_unload');
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function handlePageShow(ev) {
+    if (ev?.persisted) {
+      isUnloading = false;
+      if (wantsConnected && room && (!ws || ws.readyState !== WebSocket.OPEN)) {
+        openSocket(room);
+      }
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    window.addEventListener('pageshow', handlePageShow);
+  }
 
   function getStatus() {
     return {
@@ -88,6 +231,7 @@ export function createMultiplayerClient({
     const pose = getLocalPose?.() || {};
     sendJson({
       type: 'hello',
+      clientId,
       name: profile.name || 'Explorer',
       unicornName: profile.unicornName || 'Starlight',
       bondLevel: profile.bondLevel || 1,
@@ -132,7 +276,9 @@ export function createMultiplayerClient({
     emitStatus();
 
     const sep = relayBase.includes('?') ? '&' : '?';
-    const socket = new WebSocket(`${relayBase}${sep}room=${encodeURIComponent(targetRoom)}`);
+    const socket = new WebSocket(
+      `${relayBase}${sep}room=${encodeURIComponent(targetRoom)}&clientId=${encodeURIComponent(clientId)}`
+    );
     ws = socket;
 
     socket.addEventListener('open', () => {
@@ -198,6 +344,7 @@ export function createMultiplayerClient({
         window.clearInterval(pingTimer);
         pingTimer = null;
       }
+      if (isUnloading) return;
       clearPeersAndNotify();
       if (wantsConnected) {
         state = 'connecting';
@@ -217,8 +364,9 @@ export function createMultiplayerClient({
   }
 
   function connect(roomCode = 'ISLAND') {
-    const clean = normalizeRoomCode(roomCode);
+    const clean = persistActiveRoom(roomCode);
     wantsConnected = true;
+    isUnloading = false;
     reconnectAttempt = 0;
     openSocket(clean);
     return clean;
@@ -226,7 +374,9 @@ export function createMultiplayerClient({
 
   function disconnect() {
     wantsConnected = false;
+    isUnloading = false;
     reconnectAttempt = 0;
+    clearPersistedRoom();
     clearTimers();
     if (ws) {
       const old = ws;

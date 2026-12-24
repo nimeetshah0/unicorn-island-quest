@@ -13,7 +13,7 @@ import { createKidAvatar } from './entities/kidAvatar.js';
 import { createUnicornPet } from './entities/unicornPet.js';
 import { createWorldController } from './entities/controller.js';
 import { createRemotePlayersManager } from './entities/remotePlayers.js';
-import { createMultiplayerClient, normalizeRoomCode } from './net/multiplayerClient.js';
+import { createMultiplayerClient, getRestoredRoom } from './net/multiplayerClient.js';
 import { initMultiplayerModal } from './ui/multiplayerModal.js';
 import { initOnboardingStudio } from './ui/onboardingStudio.js';
 import { initHud } from './ui/hud.js';
@@ -1907,6 +1907,8 @@ function bootstrap() {
     },
   });
 
+  let pendingRoomRestore = getRestoredRoom();
+
   onboarding = initOnboardingStudio(onboardingRoot, {
     onAppearanceChange() {
       syncEntitiesFromState();
@@ -1925,6 +1927,12 @@ function bootstrap() {
       const uName = gameState.getState().unicornName || 'Starlight';
       hud.showBubble(`🌈 Welcome to Unicorn Island, ${pName} & ${uName}!`);
       updateInputState();
+      if (pendingRoomRestore && mpClient) {
+        const target = pendingRoomRestore.room;
+        pendingRoomRestore = null;
+        mpClient.connect(target);
+        hud?.showToast(`🌈 Joining ${target === 'ISLAND' ? 'Public Island' : `Room ${target}`}…`);
+      }
       if (!gameState.getState().story?.introSeen) {
         gameState.markStoryIntroSeen();
         cutsceneDirector.playIntro(gameState.getState(), () => {
@@ -2011,10 +2019,12 @@ function bootstrap() {
     getStatus: () => mpClient.getStatus(),
     getRemotePeers: () => remotePlayers.getPeersList(),
     onJoinRoom(code) {
+      pendingRoomRestore = null;
       const clean = mpClient.connect(code);
       hud?.showToast(`🌈 Joining ${clean === 'ISLAND' ? 'Public Island' : `Room ${clean}`}…`);
     },
     onLeaveRoom() {
+      pendingRoomRestore = null;
       mpClient.disconnect();
       remotePlayers.clearAll();
       hud?.showToast('🦄 Switched back to Solo mode.');
@@ -2037,18 +2047,14 @@ function bootstrap() {
     },
   });
 
-  // Auto-join room from ?room=CODE invite link once onboarding is complete
-  const inviteRoomParam = (() => {
-    try {
-      const raw = new URLSearchParams(window.location.search).get('room');
-      return raw ? normalizeRoomCode(raw) : null;
-    } catch {
-      return null;
-    }
-  })();
-  if (inviteRoomParam && gameState.getState().onboardingComplete) {
-    mpClient.connect(inviteRoomParam);
-    hud?.showToast(`🌈 Joining ${inviteRoomParam === 'ISLAND' ? 'Public Island' : `Room ${inviteRoomParam}`}…`);
+  // Auto-restore room from URL ?room=CODE, sessionStorage, or localStorage once onboarding is complete
+  if (pendingRoomRestore && gameState.getState().onboardingComplete) {
+    const target = pendingRoomRestore.room;
+    const src = pendingRoomRestore.source;
+    pendingRoomRestore = null;
+    mpClient.connect(target);
+    const verb = src === 'url' ? 'Joining' : 'Reconnecting to';
+    hud?.showToast(`🌈 ${verb} ${target === 'ISLAND' ? 'Public Island' : `Room ${target}`}…`);
   }
 
   // Subscribe UI to state updates

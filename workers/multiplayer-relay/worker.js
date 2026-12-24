@@ -23,6 +23,11 @@ function sanitizeRoom(raw) {
   return cleaned.length >= 2 ? cleaned : 'ISLAND';
 }
 
+function sanitizeClientId(raw) {
+  const s = String(raw || '').trim();
+  return /^[a-zA-Z0-9_-]{4,24}$/.test(s) ? s : null;
+}
+
 function sanitizeText(raw, fallback = 'Explorer', maxLen = 16) {
   const s = String(raw || '')
     .replace(/[\u0000-\u001F\u007F<>]/g, '')
@@ -90,17 +95,40 @@ export class IslandRoom extends DurableObject {
 
     const url = new URL(request.url);
     const room = sanitizeRoom(url.searchParams.get('room'));
+    const selfId = sanitizeClientId(url.searchParams.get('clientId')) || crypto.randomUUID().slice(0, 8);
     const existing = this.ctx.getWebSockets();
-    if (existing.length >= MAX_PEERS_PER_ROOM) {
+    const sameIdSockets = [];
+    const otherActiveSockets = [];
+    for (const sock of existing) {
+      const att = sock.deserializeAttachment();
+      if (att?.replaced) continue;
+      if (att?.id === selfId) {
+        sameIdSockets.push(sock);
+      } else {
+        otherActiveSockets.push(sock);
+      }
+    }
+    if (otherActiveSockets.length >= MAX_PEERS_PER_ROOM) {
       return new Response(JSON.stringify({ error: 'room_full' }), {
         status: 429,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
       });
     }
 
+    const replacedExisting = sameIdSockets.some((sock) => Boolean(sock.deserializeAttachment()?.peer));
+    for (const oldSock of sameIdSockets) {
+      const oldAtt = oldSock.deserializeAttachment() || { id: selfId, room, peer: null };
+      oldAtt.replaced = true;
+      oldSock.serializeAttachment(oldAtt);
+      try {
+        oldSock.close(1000, 'replaced');
+      } catch {
+        // ignore closed socket
+      }
+    }
+
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    const selfId = crypto.randomUUID().slice(0, 8);
 
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({
@@ -108,13 +136,15 @@ export class IslandRoom extends DurableObject {
       room,
       peer: null,
       lastSeen: Date.now(),
+      replaced: false,
+      wasReplaced: replacedExisting,
     });
 
     const now = Date.now();
     const peers = [];
-    for (const sock of existing) {
+    for (const sock of otherActiveSockets) {
       const att = sock.deserializeAttachment();
-      if (!att?.peer || now - (att.lastSeen || 0) > STALE_PEER_MS) continue;
+      if (!att?.peer || att.replaced || att.id === selfId || now - (att.lastSeen || 0) > STALE_PEER_MS) continue;
       peers.push(att.peer);
     }
 
@@ -160,7 +190,8 @@ export class IslandRoom extends DurableObject {
     }
 
     if (msg.type === 'hello') {
-      const isNew = !att.peer;
+      const isNew = !att.peer && !att.wasReplaced;
+      att.wasReplaced = false;
       const pose = msg.pose ? sanitizePose(msg.pose) : (att.peer?.pose || sanitizePose({}));
       const peer = {
         id: att.id,
@@ -201,9 +232,19 @@ export class IslandRoom extends DurableObject {
     }
   }
 
+  hasOtherActiveSocket(ws, id) {
+    if (!id) return false;
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === ws) continue;
+      const otherAtt = sock.deserializeAttachment();
+      if (otherAtt?.id === id && !otherAtt?.replaced) return true;
+    }
+    return false;
+  }
+
   async webSocketClose(ws, code, reason) {
     const att = ws.deserializeAttachment();
-    if (att?.id) {
+    if (att?.id && !att.replaced && !this.hasOtherActiveSocket(ws, att.id)) {
       this.broadcast(ws, { type: 'peer_leave', id: att.id });
     }
     try {
@@ -219,7 +260,7 @@ export class IslandRoom extends DurableObject {
 
   async webSocketError(ws) {
     const att = ws.deserializeAttachment();
-    if (att?.id) {
+    if (att?.id && !att.replaced && !this.hasOtherActiveSocket(ws, att.id)) {
       this.broadcast(ws, { type: 'peer_leave', id: att.id });
     }
   }
