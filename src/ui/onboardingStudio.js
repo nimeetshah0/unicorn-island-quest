@@ -184,6 +184,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       state.appearance.avatar.skinTone,
       (item) => {
         setAppearance('avatar', { skinTone: item.id });
+        callbacks.onFocusChange?.('avatar_face');
         callbacks.onAppearanceChange?.();
       }
     );
@@ -195,6 +196,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       state.appearance.avatar.hairStyle,
       (item) => {
         setAppearance('avatar', { hairStyle: item.id });
+        callbacks.onFocusChange?.('avatar_hair');
         callbacks.onAppearanceChange?.();
       }
     );
@@ -206,6 +208,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       state.appearance.avatar.hairColor,
       (item) => {
         setAppearance('avatar', { hairColor: item.id });
+        callbacks.onFocusChange?.('avatar_hair');
         callbacks.onAppearanceChange?.();
       }
     );
@@ -217,6 +220,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       state.appearance.avatar.outfit,
       (item) => {
         setAppearance('avatar', { outfit: item.id });
+        callbacks.onFocusChange?.('avatar_outfit');
         callbacks.onAppearanceChange?.();
       }
     );
@@ -230,11 +234,28 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
     nextBtn.addEventListener('click', () => {
       playSound('success');
       step = 2;
+      callbacks.onFocusChange?.('unicorn_overview');
       render();
     });
 
+    const turnBtn1 = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '40px', padding: '0 10px', fontSize: '0.82rem', flexShrink: '0' },
+      title: 'Turn around to see all angles',
+      'aria-label': 'Turn around to see all angles',
+      text: '🔄 Turn',
+    });
+    turnBtn1.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onRotateSubject?.();
+    });
+
     return [
-      el('h1', { tabindex: '-1', text: '✨ Create You!' }),
+      el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } }, [
+        el('h1', { tabindex: '-1', text: '✨ Create You!' }),
+        turnBtn1,
+      ]),
       el('p', {
         style: { margin: '0', color: 'var(--ink-muted)', fontSize: '0.94rem', lineHeight: '1.4' },
         text: 'Design your island explorer! Watch your 3D avatar update right beside you.',
@@ -291,6 +312,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       state.appearance.unicorn.coat,
       (item) => {
         setAppearance('unicorn', { coat: item.id });
+        callbacks.onFocusChange?.('unicorn_overview');
         callbacks.onAppearanceChange?.();
       }
     );
@@ -302,6 +324,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       state.appearance.unicorn.mane,
       (item) => {
         setAppearance('unicorn', { mane: item.id });
+        callbacks.onFocusChange?.('unicorn_mane');
         callbacks.onAppearanceChange?.();
       }
     );
@@ -314,7 +337,21 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
     backBtn.addEventListener('click', () => {
       playSound('tap');
       step = 1;
+      callbacks.onFocusChange?.('avatar_overview');
       render();
+    });
+
+    const turnBtn2 = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '40px', padding: '0 10px', fontSize: '0.82rem', flexShrink: '0' },
+      title: 'Turn around to see all angles',
+      'aria-label': 'Turn around to see all angles',
+      text: '🔄 Turn',
+    });
+    turnBtn2.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onRotateSubject?.();
     });
 
     const nextBtn = el('button', {
@@ -326,11 +363,15 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
     nextBtn.addEventListener('click', () => {
       playSound('success');
       step = 3;
+      callbacks.onFocusChange?.('default');
       render();
     });
 
     return [
-      el('h1', { tabindex: '-1', text: '🦄 Meet Your Unicorn!' }),
+      el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } }, [
+        el('h1', { tabindex: '-1', text: '🦄 Meet Your Unicorn!' }),
+        turnBtn2,
+      ]),
       el('p', {
         style: { margin: '0', color: 'var(--ink-muted)', fontSize: '0.94rem', lineHeight: '1.4' },
         text: 'Pick a magical starter look — you can unlock deluxe Wings, Rainbow Manes & Tiaras as you play!',
@@ -387,6 +428,7 @@ export function initOnboardingStudio(rootEl, callbacks = {}) {
       playSound('tap');
       stopSpeaking();
       step = 2;
+      callbacks.onFocusChange?.('unicorn_overview');
       render();
     });
 

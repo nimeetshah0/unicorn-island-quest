@@ -1568,6 +1568,9 @@ function bootstrap() {
         unicorn.setState('follow');
       }
     },
+    onRotateSubject() {
+      controller.rotateStudioSubject(Math.PI / 2);
+    },
     onAppearanceChange() {
       const pos = controller.getPlayerPos();
       sceneManager.spawnBurst({ x: pos.x + 0.5, y: pos.y + 1.2, z: pos.z }, 0xf472b6, 12);
@@ -1588,6 +1591,7 @@ function bootstrap() {
       controller.setStudioFocus('default');
       if (gameState.getState().onboardingComplete) {
         controller.setStudioCamera(false);
+        hudRoot.hidden = false;
       }
       updateInputState();
       hud.render();
@@ -1595,9 +1599,10 @@ function bootstrap() {
   });
 
   const origCustomizerOpen = customizer.open;
-  customizer.open = (tab = 'avatar') => {
+  customizer.open = (tab = 'avatar', opts) => {
+    hudRoot.hidden = true;
     controller.setStudioCamera(true);
-    origCustomizerOpen(tab);
+    origCustomizerOpen(tab, opts);
     updateInputState();
   };
 
@@ -1915,10 +1920,20 @@ function bootstrap() {
       const pos = controller.getPlayerPos();
       sceneManager.spawnBurst({ x: pos.x + 0.5, y: pos.y + 1.15, z: pos.z }, 0xfde047, 10);
     },
+    onFocusChange(focusKey) {
+      controller.setStudioFocus(focusKey);
+      if (String(focusKey).startsWith('unicorn') && !unicorn.isParkedInStall?.()) {
+        unicorn.setState('follow');
+      }
+    },
+    onRotateSubject() {
+      controller.rotateStudioSubject(Math.PI / 2);
+    },
     onOpenParent() {
       parent.open();
     },
     onFinish() {
+      controller.setStudioFocus('default');
       controller.setStudioCamera(false);
       hudRoot.hidden = false;
       hud.render();

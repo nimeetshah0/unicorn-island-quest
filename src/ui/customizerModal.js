@@ -64,28 +64,33 @@ const UNICORN_SECTIONS = [
   { key: 'tattoo', label: 'Magic Tattoo ✨', items: UNICORN_TATTOOS },
 ];
 
-function getFocusKey(target, fieldKey, itemId) {
+export function getFocusKey(target, fieldKey, itemId) {
   if (target === 'avatar') {
-    if (fieldKey === 'skinTone' || fieldKey === 'hairStyle' || fieldKey === 'hairColor') return 'avatar_head';
+    if (fieldKey === 'skinTone') return 'avatar_face';
+    if (fieldKey === 'hairStyle' || fieldKey === 'hairColor') return 'avatar_hair';
+    if (fieldKey === 'outfit') return 'avatar_outfit';
     if (fieldKey === 'accessory') {
       if (itemId === 'crystalCape' || itemId === 'fairyWings') return 'avatar_back';
+      if (itemId === 'coolSunglasses') return 'avatar_face';
       if (
         itemId === 'knitBeanie' ||
         itemId === 'starlightCrown' ||
         itemId === 'flowerGarland' ||
         itemId === 'strawSunHat' ||
-        itemId === 'coolSunglasses' ||
         itemId === 'rainbowVisor'
-      ) return 'avatar_head';
+      ) return 'avatar_headwear';
     }
     return 'avatar_overview';
   }
-  if (fieldKey === 'horn') return 'unicorn_horn';
+  if (fieldKey === 'coat') return 'unicorn_overview';
   if (fieldKey === 'mane') return 'unicorn_mane';
+  if (fieldKey === 'horn') return 'unicorn_horn';
   if (fieldKey === 'tattoo') return 'unicorn_tattoo';
   if (fieldKey === 'accessory') {
+    if (itemId === 'cozyScarf') return 'unicorn_neck';
+    if (itemId === 'pegasusWings') return 'unicorn_wings';
+    if (itemId === 'rainbowSaddle') return 'unicorn_saddle';
     if (itemId === 'flowerCrown' || itemId === 'royalTiara') return 'unicorn_horn';
-    if (itemId === 'pegasusWings') return 'unicorn_mane';
     if (itemId === 'starlightAnklets') return 'unicorn_hooves';
   }
   return 'unicorn_overview';
@@ -317,9 +322,23 @@ export function initCustomizerModal(dialogEl, callbacks = {}) {
       close();
     });
 
+    const turnBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      style: { minHeight: '40px', padding: '0 10px', fontSize: '0.82rem' },
+      title: 'Turn around to see all angles',
+      'aria-label': 'Turn around to see all angles',
+      text: '🔄 Turn',
+    });
+    turnBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onRotateSubject?.();
+    });
+
     const header = el('div', { className: 'dialog-header' }, [
       el('h2', { id: 'customizer-dialog-title', text: '🎨 Island Wardrobe' }),
       el('div', { className: 'hud-pill-row' }, [
+        turnBtn,
         el('span', { className: 'hud-badge', text: `✨ ${state.gems}` }),
         closeBtn,
       ]),

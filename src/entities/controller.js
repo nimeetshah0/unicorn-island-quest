@@ -170,6 +170,7 @@ export function createWorldController(opts = {}) {
   let mountCallbacks = null;
   let studioMode = false;
   let studioFocus = 'default';
+  let studioYawOffset = 0;
   let cutsceneCamPos = null;
   let cutsceneLookAt = null;
   let cutsceneSnap = false;
@@ -1098,6 +1099,11 @@ export function createWorldController(opts = {}) {
 
   function setStudioFocus(focusKey = 'default') {
     studioFocus = focusKey || 'default';
+    studioYawOffset = 0;
+  }
+
+  function rotateStudioSubject(deltaRad = Math.PI / 2) {
+    studioYawOffset += deltaRad;
   }
 
   function setCutsceneCamera(posVec, lookVec, snap = false) {
@@ -1137,10 +1143,12 @@ export function createWorldController(opts = {}) {
       slopePitch = 0;
       landingDip = 0;
       // Face the player warmly toward the +Z portrait camera immediately on entering studio mode
+      studioYawOffset = 0;
       playerYaw = STUDIO_PLAYER_YAW;
       if (avatar?.group) avatar.group.rotation.y = playerYaw;
     } else if (wasStudio) {
       studioFocus = 'default';
+      studioYawOffset = 0;
       // Snap cleanly into classic Roblox 3rd-person over-the-back view facing the cabin & island
       playerYaw = Math.PI;
       camYaw = DEFAULT_CAM_YAW;
@@ -1477,8 +1485,8 @@ export function createWorldController(opts = {}) {
       const yawRate = isRiding ? (6.2 + 3.2 * (1 - Math.min(1, speedRatio))) : 12.5;
       playerYaw = lerpAngle(playerYaw, targetYaw, 1 - Math.exp(-yawRate * clampedDt));
     } else if (studioMode && studioFocus === 'default') {
-      // Rotate playerYaw directly toward +Z 3/4 portrait so we always see the player's smiling face
-      playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW, 1 - Math.exp(-8 * clampedDt));
+      // Rotate playerYaw directly toward +Z 3/4 portrait (plus any manual Turn offset)
+      playerYaw = lerpAngle(playerYaw, STUDIO_PLAYER_YAW + studioYawOffset, 1 - Math.exp(-8 * clampedDt));
     }
 
     // Subtle organic banking / lean into turns & terrain slope pitch
@@ -1645,17 +1653,24 @@ export function createWorldController(opts = {}) {
       } else if (studioMode) {
         const aspect = camera.aspect || 1.6;
         const isNarrow = aspect < 1.2;
-        const rightShiftFactor = isNarrow ? 0.27 : 0.23;
+        const rightShiftFactor = aspect < 0.85 ? 0.0 : (isNarrow ? 0.25 : 0.23);
 
         const STUDIO_PRESETS = {
-          avatar_overview: { who: 'avatar', dist: 3.15, targetY: 0.78, camLift: 0.26, avatarYaw: 0.22 },
-          avatar_head: { who: 'avatar', dist: 2.05, targetY: 1.18, camLift: 0.16, avatarYaw: 0.38 },
-          avatar_back: { who: 'avatar', dist: 2.45, targetY: 0.92, camLift: 0.24, avatarYaw: Math.PI - 0.48 },
-          unicorn_overview: { who: 'unicorn', dist: 3.1, targetY: 0.90, camLift: 0.26, starYaw: 0.85 },
-          unicorn_horn: { who: 'unicorn', dist: 2.05, targetY: 1.36, camLift: 0.22, starYaw: 0.55, fwd: 0.44 },
-          unicorn_mane: { who: 'unicorn', dist: 2.65, targetY: 1.05, camLift: 0.24, starYaw: 1.15 },
-          unicorn_tattoo: { who: 'unicorn', dist: 2.55, targetY: 0.90, camLift: 0.14, starYaw: 1.52, fwd: 0.0 },
-          unicorn_hooves: { who: 'unicorn', dist: 2.3, targetY: 0.42, camLift: 0.18, starYaw: 1.12 },
+          avatar_overview: { who: 'avatar', dist: 3.05, targetY: 0.78, camLift: 0.22, avatarYaw: 0.24 },
+          avatar_face: { who: 'avatar', dist: 1.90, targetY: 1.19, camLift: 0.08, avatarYaw: 0.18 },
+          avatar_head: { who: 'avatar', dist: 1.90, targetY: 1.19, camLift: 0.08, avatarYaw: 0.18 },
+          avatar_hair: { who: 'avatar', dist: 2.02, targetY: 1.15, camLift: 0.16, avatarYaw: Math.PI - 0.52 },
+          avatar_headwear: { who: 'avatar', dist: 2.00, targetY: 1.28, camLift: 0.16, avatarYaw: 0.30 },
+          avatar_outfit: { who: 'avatar', dist: 2.95, targetY: 0.74, camLift: 0.18, avatarYaw: 0.28 },
+          avatar_back: { who: 'avatar', dist: 2.40, targetY: 0.88, camLift: 0.20, avatarYaw: Math.PI - 0.45 },
+          unicorn_overview: { who: 'unicorn', dist: 3.05, targetY: 0.90, camLift: 0.24, starYaw: -0.95 },
+          unicorn_mane: { who: 'unicorn', dist: 2.50, targetY: 1.06, camLift: 0.20, starYaw: -1.32 },
+          unicorn_horn: { who: 'unicorn', dist: 1.95, targetY: 1.44, camLift: 0.16, starYaw: 0.58, fwd: 0.46 },
+          unicorn_neck: { who: 'unicorn', dist: 2.15, targetY: 1.12, camLift: 0.14, starYaw: 0.46, fwd: 0.28 },
+          unicorn_wings: { who: 'unicorn', dist: 2.65, targetY: 1.08, camLift: 0.44, starYaw: Math.PI - 0.88, fwd: -0.04 },
+          unicorn_saddle: { who: 'unicorn', dist: 2.40, targetY: 0.98, camLift: 0.48, starYaw: -1.30, fwd: 0.0 },
+          unicorn_tattoo: { who: 'unicorn', dist: 2.45, targetY: 0.90, camLift: 0.12, starYaw: 1.54, fwd: 0.0 },
+          unicorn_hooves: { who: 'unicorn', dist: 2.15, targetY: 0.36, camLift: 0.12, starYaw: 1.22 },
         };
         const preset = STUDIO_PRESETS[studioFocus];
 
@@ -1672,7 +1687,7 @@ export function createWorldController(opts = {}) {
           const isUnicornFocus = preset.who === 'unicorn' && unicorn?.group;
           const basePos = isUnicornFocus ? unicorn.group.position : playerPos;
           if (isUnicornFocus) {
-            const targetStarYaw = preset.starYaw ?? 0.85;
+            const targetStarYaw = (preset.starYaw ?? -0.95) + studioYawOffset;
             if (isRiding) {
               playerYaw = lerpAngle(playerYaw, targetStarYaw, clampedDt * 7.5);
               unicorn.group.rotation.y = playerYaw;
@@ -1680,7 +1695,7 @@ export function createWorldController(opts = {}) {
               unicorn.group.rotation.y = lerpAngle(unicorn.group.rotation.y, targetStarYaw, clampedDt * 7.5);
             }
           } else {
-            const targetAvYaw = preset.avatarYaw ?? STUDIO_PLAYER_YAW;
+            const targetAvYaw = (preset.avatarYaw ?? STUDIO_PLAYER_YAW) + studioYawOffset;
             playerYaw = lerpAngle(playerYaw, targetAvYaw, clampedDt * 7.5);
             if (avatar?.group) avatar.group.rotation.y = playerYaw;
             if (unicorn?.group && !isRiding) {
@@ -2045,6 +2060,7 @@ export function createWorldController(opts = {}) {
     update,
     setStudioCamera,
     setStudioFocus,
+    rotateStudioSubject,
     setCutsceneCamera,
     clearCutsceneCamera,
     setRiding,
