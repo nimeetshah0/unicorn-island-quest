@@ -18,6 +18,8 @@ import {
 } from './state/festivalLoop.js';
 import { createObbyGates } from './world/obbyGates.js';
 import { createCluePedestals } from './world/cluePedestals.js';
+import { createStableSlots } from './world/stableSlots.js';
+import { createRunwayShow, RUNWAY_CENTER, RUNWAY_ENTRANCE } from './world/runwayShow.js';
 import { initDiegeticPromptBanner } from './ui/diegeticPromptBanner.js';
 import { initHelperPad } from './ui/helperPad.js';
 import { createSceneManager } from './world/sceneManager.js';
@@ -267,7 +269,10 @@ function bootstrap() {
 
   let activeFestivalMeta = null;
   let activeBeaconExpiresAt = 0;
+  let poseTimer = 0;
+  let runwayShow = null;
   const floatingVotes = [];
+  const cometStickerTimers = [];
 
   // Lightweight 3D Scout Beacon ring for adult helper coop_ping
   const beaconGeo = new THREE.RingGeometry(1.1, 1.55, 28);
@@ -321,6 +326,25 @@ function bootstrap() {
     hud?.showToast(`${sticker.emoji} Judge Stamp: ${sticker.label}`);
   }
 
+  // 2b. Distance-Culled Frozen 3D Stable Slots (Slice 2)
+  const stableSlots = createStableSlots(sceneManager.scene, sceneManager.biomes.stableInfo);
+  stableSlots.syncFromState(initialState.parkedStables);
+
+  function notifyAdoptedUnicorns(adoptedList) {
+    if (!Array.isArray(adoptedList) || adoptedList.length === 0) return;
+    stableSlots.syncFromState(gameState.getState().parkedStables);
+    for (const u of adoptedList) {
+      if (!u) continue;
+      hud?.showToast(`🦄 New Herd Friend! ${u.name} moved into Stall #${(u.stallIndex ?? 0) + 1}!`);
+    }
+  }
+
+  function clearCometStickerTimers() {
+    while (cometStickerTimers.length > 0) {
+      window.clearTimeout(cometStickerTimers.pop());
+    }
+  }
+
   diegeticBanner = initDiegeticPromptBanner(diegeticBannerRoot, {
     isNarrationMuted: () => Boolean(gameState.getState().muted || gameState.getState().narrationMuted),
     onSpeak(text) {
@@ -329,6 +353,8 @@ function bootstrap() {
     onExit() {
       obbyGates?.clear?.();
       cluePedestals?.clear?.();
+      runwayShow?.stop?.();
+      clearCometStickerTimers();
       activeFestivalMeta = null;
       stopSpeaking();
     },
@@ -356,9 +382,12 @@ function bootstrap() {
     const label = subj ? `${subj.emoji} ${subj.label}` : 'BC Quest';
     const msg = res.festivalJustCompleted
       ? `🎉 Festival Day 6/6 Complete! +${res.gemsEarned} ✨ Gems!`
-      : `✅ ${label} stamped! +${res.gemsEarned} ✨ Gems`;
+      : (meta?.awardFestivalStamp ? `✅ ${label} stamped! +${res.gemsEarned} ✨ Gems` : `✅ ${label} complete! +${res.gemsEarned} ✨ Gems`);
     hud?.showToast(msg);
     hud?.showBubble(res.why || msg);
+    if (res.adoptedUnicorns?.length) {
+      notifyAdoptedUnicorns(res.adoptedUnicorns);
+    }
     hud?.render();
     updateGuideTarget();
   }
@@ -394,7 +423,99 @@ function bootstrap() {
     },
   });
 
-  function startFestivalStation(subjectId, { teleport = false, biomeOverrideId = null } = {}) {
+  runwayShow = createRunwayShow(sceneManager.scene, {
+    getTerrainHeight: sceneManager.getTerrainHeight,
+    spawnBurst: sceneManager.spawnBurst,
+    onBeatHit({ hitCount, total, label, theme }) {
+      playSound('coin');
+      diegeticBanner?.showRunwayStatus?.({
+        theme,
+        hitCount,
+        total,
+        nextCue: hitCount < total ? `Nice! Next beat: ${label}` : 'Final Arts/PHE question!',
+      });
+    },
+    onRunwayWalkComplete({ theme, finishAnchor }) {
+      playSound('levelup');
+      controller.triggerMagicBurst();
+      const mp = mpClient?.getStatus?.() || { state: 'offline', peers: [] };
+      const helperPresent = Boolean(
+        mp.state === 'online' &&
+        (mp.role === 'helper' || (Array.isArray(mp.peers) && mp.peers.some((p) => p?.role === 'helper')))
+      );
+      if (!helperPresent) {
+        clearCometStickerTimers();
+        ['star', 'heart', 'crown'].forEach((vid, idx) => {
+          const tid = window.setTimeout(() => spawnFloatingVoteSticker(vid), idx * 350);
+          cometStickerTimers.push(tid);
+        });
+      }
+      const s = gameState.getState();
+      const rawQuest = getRandomQuest('artsPhe', s.gradeMode, null, s.topicStats, gameState.getSeenPrompts());
+      const prepared = prepareDiegeticQuest(rawQuest, 3);
+      const anchor = finishAnchor || { x: RUNWAY_CENTER.x, z: RUNWAY_CENTER.z + 2, yaw: 0 };
+      const challengeId = `runway_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const meta = {
+        subject: 'artsPhe',
+        biomeId: null,
+        anchor,
+        challengeId,
+        awardFestivalStamp: true,
+        fromRunway: true,
+      };
+      activeFestivalMeta = meta;
+      obbyGates.clear();
+      cluePedestals.clear();
+      cluePedestals.setStations([{ id: 'artsPhe_runway', subject: 'artsPhe', biomeId: null, x: anchor.x, z: anchor.z, yaw: 0 }]);
+      if (prepared.mode === 'kinetic') {
+        const archAnchors = computeArchAnchors(anchor, 4.2);
+        obbyGates.mountForQuest(prepared, archAnchors, meta);
+        diegeticBanner.show(prepared, { mode: 'kinetic' });
+      } else {
+        cluePedestals.activateQuest('artsPhe_runway', prepared, meta);
+        diegeticBanner.show(prepared, { mode: 'pedestal', storyText: prepared.story || '' });
+      }
+      hud?.showToast(`${theme?.emoji || '✨'} Runway complete! Answer 1 Arts/PHE prompt for your stamp!`);
+    },
+  });
+
+  function startRunwayFinale({ themeId = null, teleport = false } = {}) {
+    obbyGates.clear();
+    cluePedestals.clear();
+    clearCometStickerTimers();
+    activeFestivalMeta = null;
+    stopSpeaking();
+    const effectiveTheme = themeId || mpClient?.getStatus?.()?.coopState?.activeThemeId || null;
+    const info = runwayShow.start(effectiveTheme);
+    if (!info) return null;
+    if (teleport) {
+      controller.teleportTo(RUNWAY_ENTRANCE.x, RUNWAY_ENTRANCE.z);
+      controller.facePoint(RUNWAY_CENTER.x, RUNWAY_CENTER.z + 6);
+    }
+    diegeticBanner.showRunwayStatus({
+      theme: info.theme,
+      hitCount: 0,
+      total: 3,
+      nextCue: 'Cross all 3 glowing runway pads!',
+    });
+    controller.setGuideTarget({
+      x: RUNWAY_CENTER.x,
+      z: RUNWAY_CENTER.z,
+      label: `${info.theme.emoji} Runway Finale`,
+      cardText: `${info.theme.emoji} ${info.theme.label} Runway!`,
+    });
+    controller.summonGuide({ persistent: false });
+    playSound('go');
+    hud?.showToast(`${info.theme.emoji} Theme: ${info.theme.label}! Trot, Jump & Pose down the runway!`);
+    return info;
+  }
+
+  function startFestivalStation(subjectId, { teleport = false, biomeOverrideId = null, freeRoamGlade = false } = {}) {
+    if (subjectId === 'artsPhe' && !freeRoamGlade) {
+      return startRunwayFinale({ teleport });
+    }
+    runwayShow?.stop?.();
+    clearCometStickerTimers();
     const s = gameState.getState();
     const rawQuest = getRandomQuest(subjectId, s.gradeMode, null, s.topicStats, gameState.getSeenPrompts());
     const prepared = prepareDiegeticQuest(rawQuest, 3);
@@ -405,7 +526,7 @@ function bootstrap() {
       biomeId: biomeOverrideId || (anchor.inClearing ? null : anchor.biomeId),
       anchor,
       challengeId,
-      awardFestivalStamp: true,
+      awardFestivalStamp: !freeRoamGlade,
     };
     activeFestivalMeta = meta;
     obbyGates.clear();
@@ -456,6 +577,9 @@ function bootstrap() {
       mpClient?.sendRunwayVote?.(voteId);
     },
     getTargetCoords(targetKind, laneIdx) {
+      if (targetKind === 'runway') {
+        return { x: RUNWAY_CENTER.x, z: RUNWAY_CENTER.z, laneIdx: null };
+      }
       if (targetKind === 'gate' && laneIdx !== null) {
         const archPos = obbyGates?.getArchWorldPos?.(laneIdx) || cluePedestals?.getPadWorldPos?.(laneIdx);
         if (archPos) return { x: archPos.x, z: archPos.z, laneIdx };
@@ -1205,9 +1329,41 @@ function bootstrap() {
     }
 
     const insideNow = isInsideStable();
-    if (insideNow) {
+    const nearbyParked = stableSlots.getNearbyParkedStall(avatar.group.position, 2.4);
+
+    function handleSwapUnicorn(targetId) {
+      if (isRiding) {
+        isRiding = false;
+        controller.setRiding(false);
+        hud?.setRidingState(false);
+        touchControls?.setMounting?.(false);
+        touchControls?.setRiding(false);
+        touchControls?.setGlideHint(false);
+      }
+      if (unicorn.isParkedInStall?.()) {
+        unicorn.callFromStall?.();
+        touchControls?.setParked?.(false);
+      }
+      const res = gameState.swapActiveUnicorn(targetId);
+      if (!res.ok) {
+        playSound('retry');
+        hud?.showToast('Could not swap unicorn right now — please try again.');
+        return;
+      }
+      syncEntitiesFromState();
+      stableSlots.syncFromState(gameState.getState().parkedStables);
+      playSound('levelup');
+      const p = avatar.group.position;
+      sceneManager.spawnBurst({ x: p.x, y: p.y + 1.0, z: p.z }, 0xfde047, 18);
+      hud?.showToast(`🦄 Now riding ${res.unicornName}!`);
+      hud?.showBubble(`🦄 Hello ${res.unicornName}!`);
+      hud?.render();
+      lastNearbyId = '';
+    }
+
+    if (insideNow || nearbyParked) {
       const parked = Boolean(unicorn.isParkedInStall?.());
-      const stateKey = `__inside_stable__:${parked ? '1' : '0'}:${it?.kind || ''}`;
+      const stateKey = `__inside_stable__:${insideNow ? '1' : '0'}:${parked ? '1' : '0'}:${it?.kind || ''}:${nearbyParked?.id || ''}`;
       if (lastNearbyId === stateKey) return;
       lastNearbyId = stateKey;
       proximityRoot.textContent = '';
@@ -1215,41 +1371,72 @@ function bootstrap() {
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center;';
 
-      const parkBtn = document.createElement('button');
-      parkBtn.type = 'button';
-      parkBtn.className = 'proximity-btn';
-      parkBtn.textContent = parked ? '🦄 Call Unicorn' : '🦄 Park in Stall';
-      parkBtn.addEventListener('click', () => {
-        if (unicorn.isParkedInStall?.()) {
-          callUnicornFromStable();
-        } else {
-          parkUnicornInStable();
-        }
-        lastNearbyId = '';
-      });
+      if (nearbyParked) {
+        const swapBtn = document.createElement('button');
+        swapBtn.type = 'button';
+        swapBtn.className = 'proximity-btn';
+        swapBtn.textContent = `🦄 Ride ${nearbyParked.name} (Stall #${nearbyParked.stallNum})`;
+        swapBtn.addEventListener('click', () => {
+          handleSwapUnicorn(nearbyParked.id);
+        });
+        row.appendChild(swapBtn);
+      }
 
-      if (it?.kind === 'stableFeed' || it?.kind === 'stableBrush') {
-        const careBtn = document.createElement('button');
-        careBtn.type = 'button';
-        careBtn.className = 'proximity-btn';
-        careBtn.textContent = it.kind === 'stableFeed' ? '🍎 Feed Unicorn in Stable!' : '🪮 Brush Unicorn in Stable!';
-        careBtn.addEventListener('click', () => {
-          playSound('tap');
-          activateInteractable(it);
+      if (insideNow) {
+        const parkBtn = document.createElement('button');
+        parkBtn.type = 'button';
+        parkBtn.className = 'proximity-btn';
+        parkBtn.textContent = parked ? '🦄 Call Unicorn' : '🦄 Park in Stall';
+        parkBtn.addEventListener('click', () => {
+          if (unicorn.isParkedInStall?.()) {
+            callUnicornFromStable();
+          } else {
+            parkUnicornInStable();
+          }
+          lastNearbyId = '';
         });
-        row.append(careBtn, parkBtn);
-      } else {
-        const sleepBtn = document.createElement('button');
-        sleepBtn.type = 'button';
-        sleepBtn.className = 'proximity-btn';
-        sleepBtn.textContent = '😴 Sleep (Stall + Camp)';
-        sleepBtn.addEventListener('click', () => {
-          handleCare('rest');
-        });
-        row.append(parkBtn, sleepBtn);
+
+        if (it?.kind === 'stableFeed' || it?.kind === 'stableBrush') {
+          const careBtn = document.createElement('button');
+          careBtn.type = 'button';
+          careBtn.className = 'proximity-btn';
+          careBtn.textContent = it.kind === 'stableFeed' ? '🍎 Feed Unicorn in Stable!' : '🪮 Brush Unicorn in Stable!';
+          careBtn.addEventListener('click', () => {
+            playSound('tap');
+            activateInteractable(it);
+          });
+          row.append(careBtn, parkBtn);
+        } else {
+          const sleepBtn = document.createElement('button');
+          sleepBtn.type = 'button';
+          sleepBtn.className = 'proximity-btn';
+          sleepBtn.textContent = '😴 Sleep (Stall + Camp)';
+          sleepBtn.addEventListener('click', () => {
+            handleCare('rest');
+          });
+          row.append(parkBtn, sleepBtn);
+        }
       }
 
       proximityRoot.appendChild(row);
+      proximityRoot.hidden = false;
+      return;
+    }
+
+    const nearRunway = !it && !runwayShow.isActive() && runwayShow.isNearEntrance(avatar.group.position, 3.2);
+    if (nearRunway) {
+      if (lastNearbyId === '__runway_entrance__') return;
+      lastNearbyId = '__runway_entrance__';
+      proximityRoot.textContent = '';
+      const rBtn = document.createElement('button');
+      rBtn.type = 'button';
+      rBtn.className = 'proximity-btn';
+      rBtn.textContent = '✨ Start Runway Finale!';
+      rBtn.addEventListener('click', () => {
+        playSound('tap');
+        startRunwayFinale({ teleport: false });
+      });
+      proximityRoot.appendChild(rBtn);
       proximityRoot.hidden = false;
       return;
     }
@@ -1406,10 +1593,19 @@ function bootstrap() {
 
   function findBestStall() {
     const stalls = sceneManager.biomes.stableInfo?.stalls || [];
+    if (!stalls.length) return null;
+    const s = gameState.getState();
+    const occupied = new Set((s.parkedStables || []).map((p) => p.stallIndex));
+    const preferredIdx = s.activeStallIndex;
+    if (stalls[preferredIdx] && !occupied.has(preferredIdx)) {
+      return stalls[preferredIdx];
+    }
+    const freeStalls = stalls.filter((st) => !occupied.has(st.index));
+    const pool = freeStalls.length ? freeStalls : stalls;
     const pos = unicorn.group.position;
-    let bestStall = stalls[0] || null;
+    let bestStall = pool[0] || null;
     let bestDist = Infinity;
-    for (const st of stalls) {
+    for (const st of pool) {
       const d = Math.hypot(pos.x - st.x, pos.z - st.z);
       if (d < bestDist) {
         bestDist = d;
@@ -1766,6 +1962,7 @@ function bootstrap() {
       controller.setStickVector(nx, ny);
     },
     onJump() {
+      poseTimer = 0.6;
       playSound('hop');
       controller.triggerJump();
     },
@@ -1814,12 +2011,17 @@ function bootstrap() {
     onCycleGuide: cycleGuideTarget,
     onLaunchGuideGoal: launchCurrentGuideGoal,
     onSelectSubject(subjectId, biomeId) {
-      startFestivalStation(subjectId, { teleport: true, biomeOverrideId: biomeId || null });
+      startFestivalStation(subjectId, {
+        teleport: true,
+        biomeOverrideId: biomeId || null,
+      });
     },
     onJump() {
+      poseTimer = 0.6;
       controller.triggerJump();
     },
     onMagic() {
+      poseTimer = 0.6;
       controller.triggerMagicBurst();
       hud.showBubble('🌈 Rainbow Magic Burst!');
     },
@@ -2403,7 +2605,11 @@ function bootstrap() {
     if (reason === 'festival-complete') {
       playSound('levelup');
       controller.triggerPowerUpCelebration();
+      stableSlots.syncFromState(state.parkedStables);
       hud?.showToast('🎉 Festival Day Complete! +40 Bonus Gems!');
+    }
+    if (reason === 'unicorn-swap' || reason === 'unicorn-adopted' || reason === 'reset') {
+      stableSlots.syncFromState(state.parkedStables);
     }
     if (hud && !hudRoot.hidden && reason !== 'care-decay') {
       hud.render();
@@ -2471,6 +2677,13 @@ function bootstrap() {
       mpClient?.tick(dt);
       obbyGates?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, ctrl.isRiding, controller.applyImpulse);
       cluePedestals?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, controller.applyImpulse);
+      stableSlots.update(ctrl.studioMode ? null : ctrl.playerPos);
+      if (poseTimer > 0) poseTimer = Math.max(0, poseTimer - dt);
+      runwayShow?.update(dt, ctrl.studioMode ? null : ctrl.playerPos, {
+        moving: ctrl.isMoving,
+        grounded: ctrl.isGrounded,
+        posing: poseTimer > 0,
+      });
 
       if (scoutBeaconMesh.visible) {
         if (activeBeaconExpiresAt && Date.now() > activeBeaconExpiresAt) {
@@ -2637,6 +2850,9 @@ function bootstrap() {
     miniGames,
     obbyGates,
     cluePedestals,
+    stableSlots,
+    runwayShow,
+    startRunwayFinale,
     diegeticBanner,
     helperPad,
     startFestivalStation,

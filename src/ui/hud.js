@@ -333,11 +333,14 @@ export function initHud(rootEl, callbacks = {}) {
     const topBar = el('div', { className: 'hud-top' }, [topLeft, topRight]);
 
     // ── Middle-Top Cluster: Care Mini-Bars + Quest Compass Pill ───────
+    const activeUniName = state.unicornName || 'Starlight';
+    const parkedCount = Array.isArray(state.parkedStables) ? state.parkedStables.length : 0;
+    const herdBadge = parkedCount > 0 ? ` (${1 + parkedCount}/5)` : '';
     const careHead = el('div', {
       className: `care-panel-head${bond.careReady ? ' is-ready' : ''}`,
       text: bond.nextLevel
-        ? (bond.careReady ? '✨ Care Ready! (4/4)' : `🦄 Care for Lv Up · ${bond.careDoneCount}/${bond.careTotal}`)
-        : '🦄 Starlight Care',
+        ? (bond.careReady ? `✨ ${activeUniName} Ready! (4/4)${herdBadge}` : `🦄 ${activeUniName} Care · ${bond.careDoneCount}/${bond.careTotal}${herdBadge}`)
+        : `🦄 ${activeUniName} Care${herdBadge}`,
     });
     const carePanel = el('div', { className: 'hud-panel care-bar-group', 'aria-label': 'Unicorn care meters' }, [
       careHead,

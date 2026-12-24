@@ -27,6 +27,7 @@ function el(tag, attrs = {}, children = []) {
 
 export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationMuted } = {}) {
   let currentQuest = null;
+  let currentRunway = null;
   let currentMode = 'kinetic';
   let currentHint = '';
   let currentStory = '';
@@ -34,8 +35,44 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
   function render() {
     if (!hostEl) return;
     hostEl.textContent = '';
-    if (!currentQuest) {
+    if (!currentQuest && !currentRunway) {
       hostEl.hidden = true;
+      return;
+    }
+
+    if (currentRunway && !currentQuest) {
+      const { theme, hitCount = 0, total = 3, nextCue = 'Trot, Jump & Pose!' } = currentRunway;
+      const themePill = el('span', {
+        className: 'diegetic-subj-pill',
+        text: `${theme?.emoji || '✨'} ${theme?.label || 'Runway Show'}`,
+      });
+      const beatPill = el('span', {
+        className: 'diegetic-mode-pill',
+        text: `Beats ${hitCount}/${total}`,
+      });
+      const exitBtn = el('button', {
+        type: 'button',
+        className: 'ui-btn ui-btn-sm diegetic-action-btn',
+        'aria-label': 'Exit runway show',
+        text: '✕ Exit',
+      });
+      exitBtn.addEventListener('click', () => {
+        clear();
+        onExit?.();
+      });
+      const headerRow = el('div', { className: 'diegetic-header' }, [
+        themePill,
+        beatPill,
+        el('div', { className: 'diegetic-prompt-text', text: nextCue }),
+        el('div', { className: 'diegetic-controls' }, [exitBtn]),
+      ]);
+      const card = el(
+        'div',
+        { className: 'diegetic-banner-card', role: 'region', 'aria-label': 'Runway Finale' },
+        [headerRow]
+      );
+      hostEl.appendChild(card);
+      hostEl.hidden = false;
       return;
     }
 
@@ -120,10 +157,19 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
   }
 
   function show(quest, { mode = 'kinetic', hintText = '', storyText = '' } = {}) {
+    currentRunway = null;
     currentQuest = quest || null;
     currentMode = mode || quest?.mode || 'kinetic';
     currentHint = hintText || '';
     currentStory = storyText || quest?.story || '';
+    render();
+  }
+
+  function showRunwayStatus({ theme, hitCount = 0, total = 3, nextCue = 'Trot, Jump & Pose!' } = {}) {
+    currentQuest = null;
+    currentHint = '';
+    currentStory = '';
+    currentRunway = { theme, hitCount, total, nextCue };
     render();
   }
 
@@ -134,11 +180,12 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
   }
 
   function refreshMuteState() {
-    if (currentQuest) render();
+    if (currentQuest || currentRunway) render();
   }
 
   function clear() {
     currentQuest = null;
+    currentRunway = null;
     currentHint = '';
     currentStory = '';
     if (hostEl) {
@@ -149,9 +196,10 @@ export function initDiegeticPromptBanner(hostEl, { onExit, onSpeak, isNarrationM
 
   return {
     show,
+    showRunwayStatus,
     showHint,
     refreshMuteState,
     clear,
-    isVisible: () => Boolean(currentQuest && hostEl && !hostEl.hidden),
+    isVisible: () => Boolean((currentQuest || currentRunway) && hostEl && !hostEl.hidden),
   };
 }

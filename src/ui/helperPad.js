@@ -82,12 +82,13 @@ export function initHelperPad(hostEl, { onSelectTheme, onSendPing, onSendVote, g
       return btn;
     });
 
-    // 2. Scout Beacons (Slice 1: station + lanes A/B/C; runway deferred to Slice 2)
+    // 2. Scout Beacons (station, lanes A/B/C, and runway)
     const pingBtns = [
       { label: '📍 Here', kind: 'station', lane: null },
       { label: '🅰️ Lane A', kind: 'gate', lane: 0 },
       { label: '🅱️ Lane B', kind: 'gate', lane: 1 },
       { label: '🅲 Lane C', kind: 'gate', lane: 2 },
+      { label: '✨ Runway', kind: 'runway', lane: null },
     ].map((p) => {
       const btn = el('button', {
         type: 'button',

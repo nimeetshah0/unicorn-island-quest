@@ -285,7 +285,7 @@ Builds a `12 m × 4 m` glowing runway strip and spotlight arch centered at `{ x:
 ### Performance & Older-iPadOS Safari Budgets (`?ipadSafe=1` / `lowPowerTier`)
 *   **Asset budget:** Zero new Blender `.glb` files or high-resolution texture packs; reuse the 5 cached GLB assets (`public/models/*.glb`). All new 3D modules must use `createSafePBRMaterial()` (`src/utils/device.js`) so `MeshPhysicalMaterial` is never instantiated on `lowPowerTier`.
 *   **Draw-call & texture pooling:** `obbyGates.js` and `cluePedestals.js` relocate one pooled 3-arch / 3-pad assembly and reuse 3 `CanvasTexture` instances, avoiding per-prompt GPU texture allocations in those modules and capping per-station overhead at `<= 6` draw calls.
-*   **Stable culling budget (Slice 2):** Parked unicorns incur `0` draw calls outside the 20–24 m hysteresis boundary and run `0` shadow passes and `0` per-frame limb animations inside the barn.
+*   **Stable culling budget (Slice 2):** Parked unicorns incur `0` draw calls outside the 10–13 m hysteresis boundary and run `0` shadow passes and `0` per-frame limb animations inside the barn.
 *   **WebGL context loss recovery (`src/world/sceneManager.js` + `src/main.js`):** On `webglcontextlost`, pause animation, flush `localStorage`, and show a non-blocking `"✨ Restoring Island Magic…"` overlay with a 4-second timer revealing a 1-tap `"Resume Island"` reload fallback (appending `?ipadSafe=1` if not already set). On `webglcontextrestored`, dispose stale `envTex`, construct a fresh `THREE.PMREMGenerator(renderer)`, regenerate `rawEnvTex` and `envTex`, dispose the temporary generator/raw texture, reassign `scene.environment`, set `renderer.shadowMap.needsUpdate = true` and `softSprite.needsUpdate = true`, resize, and invoke `onContextRestored()` to mark pooled `CanvasTexture`s dirty.
 
 ### Backward Compatibility, Rollout & Rollback
@@ -443,7 +443,7 @@ Changes are split into **Slice 1** (shipped and verified end-to-end first) and *
 *   **Proposed Changes**:
     *   Mount inside `#helper-pad-root`; visible only when connected in a private room with `role === 'helper'`.
     *   Export `initHelperPad(hostEl, { onSelectTheme, onSendPing, onSendVote, getTargetCoords })` returning `{ setVisible(bool), setActiveTheme(themeId) }`.
-    *   `getTargetCoords(targetKind)` maps `'gate'` / `'pedestal'` to the active station anchor + lane offset (`0 | 1 | 2`), `'station'` to the adult's current `{ x, z }`, and `'runway'` to `{ x: 0, z: 12, laneIdx: null }`.
+    *   `getTargetCoords(targetKind)` maps `'gate'` / `'pedestal'` to the active station anchor + lane offset (`0 | 1 | 2`), `'station'` to the adult's current `{ x, z }`, and `'runway'` to `{ x: -10, z: 16, laneIdx: null }`.
     *   Controls: 6 preset theme buttons, 4 Scout Beacon buttons, 3 preset sticker buttons (`🌟`, `💖`, `👑`). Zero free-text inputs.
 
 ##### 17. `src/world/sceneManager.js` (Modify)
@@ -492,16 +492,16 @@ Changes are split into **Slice 1** (shipped and verified end-to-end first) and *
 *   **Proposed Changes**:
     *   Consume existing `sceneManager.biomes.stableInfo` (`center`, `stalls`) directly with zero edits to `src/world/biomes.js`.
     *   Export `createStableSlots(scene, stableInfo)` returning `{ syncFromState(parkedStables), update(playerPos), getNearbyParkedStall(playerPos, radius = 2.4), dispose() }`.
-    *   Load shared geometry via `loadGLB('/models/unicorn.glb')` (`geometry.userData.sharedAsset = true`) with `createSafePBRMaterial()`, `castShadow = false`, `receiveShadow = false`, zero particle emitters, and zero per-frame limb/mane/tail updates.
-    *   Distance-culling hysteresis: show when `distSq <= 400` (`20 m`), hide when `distSq >= 576` (`24 m`).
+    *   Reuse `createUnicornPet(entry.appearance, 1)` (preserving the `'./models/unicorn.glb'` cache key and full accessories/tattoos), disabling `castShadow = false` and `receiveShadow = false` both immediately and after GLB hydration, with zero particle emitters and zero per-frame `update()` calls.
+    *   Distance-culling hysteresis: show when `distSq <= 100` (`10 m`), hide when `distSq >= 169` (`13 m`) so Sanctuary Plaza `(0, 0)` (10.76 m away) stays culled outside the barn.
 
 ##### 22. `src/world/runwayShow.js` (Create)
 *   **Type / Scope**: Sanctuary Plaza Dress-to-Impress Runway Finale
 *   **Proposed Changes**:
-    *   Build a `14 m × 4.2 m` runway strip + spotlight arch at `{ x: 0, z: 12 }` using procedural primitives and `createSafePBRMaterial()` (zero new Blender GLBs).
-    *   Export `createRunwayShow(scene, { center: { x: 0, z: 12 }, length: 14, width: 4.2 })` returning `{ start(themeId), update(dt, playerPos, playerAnim), stop(), dispose() }`.
-    *   Use `activeThemeId` from `coopState` when set, or roll from `ALLOWED_THEMES` in solo mode (with `Comet` as judge).
-    *   Place 3 beat markers at `(0, 8)`, `(0, 12)`, `(0, 16)` (`radius = 1.8 m`) satisfied by crossing with trot (`moving`), jump (`!grounded`), or pose (`celebrate` / jump). Completion calls `recordFestivalStamp('artsPhe')`, plays celebration sparkles and preset stickers, and checks the next `adoptUnicorn` milestone. Replaces Rainbow Wellness Glade as the primary daily `artsPhe` stamp station.
+    *   Build a `12 m × 4 m` runway strip + spotlight arch at `{ x: -10, z: 16 }` using procedural primitives and `createSafePBRMaterial()` (zero new Blender GLBs).
+    *   Export `createRunwayShow(scene, { center: { x: -10, z: 16 }, length: 12, width: 4.0 })` returning `{ start(themeId), update(dt, playerPos, playerState), stop(), isActive(), isNearEntrance(playerPos, radius), getCenter(), getActiveTheme(), getProgress(), dispose() }`.
+    *   Use `activeThemeId` from `coopState` when set, or roll from `THEME_DEFS` in solo mode (with `Comet` as judge).
+    *   Place 3 beat markers at `(-10, 12)`, `(-10, 16)`, `(-10, 20)` (`radius = 1.8 m`) satisfied by crossing with trot (`moving`), jump (`!grounded`), or pose (`celebrate` / jump). Completion pairs with 1 `artsPhe` prompt recorded via `completeDiegeticChallenge(..., { awardFestivalStamp: true })`, plays celebration sparkles and preset stickers, and checks the next `adoptUnicorn` milestone. Replaces Rainbow Wellness Glade as the primary daily `artsPhe` stamp station.
 
 ##### 23. `src/main.js` (Modify — Slice 2) & `tests/stableSwap.test.mjs` (Create)
 *   **Type / Scope**: Wiring & Slice 2 Unit Tests

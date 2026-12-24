@@ -14,11 +14,88 @@ import {
 } from './festivalLoop.js';
 
 const STORAGE_KEY = 'unicorn_academy_3d_v1';
+const MAX_PARKED_STABLES = 4;
+
+const DEFAULT_UNICORN_APPEARANCE = {
+  coat: 'snowWhite',
+  mane: 'rosePink',
+  horn: 'classicGold',
+  accessory: 'cozyScarf',
+  tattoo: 'none',
+};
+
+const DEFAULT_CARE = {
+  hunger: 75,
+  energy: 75,
+  sparkle: 75,
+  happiness: 75,
+};
+
+const DEFAULT_ADOPTED_CARE = {
+  hunger: 85,
+  energy: 85,
+  sparkle: 85,
+  happiness: 90,
+};
+
+export const MILESTONE_UNICORNS = [
+  {
+    day: 1,
+    id: 'uni_maple',
+    name: 'Maple',
+    appearance: {
+      coat: 'warmCream',
+      mane: 'honeyGold',
+      horn: 'classicGold',
+      accessory: 'flowerCrown',
+      tattoo: 'mapleLeaf',
+    },
+  },
+  {
+    day: 3,
+    id: 'uni_aurora',
+    name: 'Aurora',
+    appearance: {
+      coat: 'glacierBlue',
+      mane: 'northernLights',
+      horn: 'crystalSpiral',
+      accessory: 'cozyScarf',
+      tattoo: 'crystalSnowflake',
+    },
+  },
+  {
+    day: 6,
+    id: 'uni_clover',
+    name: 'Clover',
+    appearance: {
+      coat: 'softBlush',
+      mane: 'berrySwirl',
+      horn: 'rainbowGem',
+      accessory: 'rainbowSaddle',
+      tattoo: 'rainbowHeart',
+    },
+  },
+  {
+    day: 10,
+    id: 'uni_comet_jr',
+    name: 'Comet Jr.',
+    appearance: {
+      coat: 'starlightGalaxy',
+      mane: 'crystalSilver',
+      horn: 'starlightHalo',
+      accessory: 'pegasusWings',
+      tattoo: 'auroraButterfly',
+    },
+  },
+];
 
 function createDefaultState() {
   return {
     playerName: getNextExplorerName(),
     hasCustomPlayerName: false,
+    activeUnicornId: 'uni_1',
+    activeStallIndex: 0,
+    parkedStables: [],
     unicornName: 'Starlight',
     onboardingComplete: false,
     tutorialComplete: false,
@@ -62,12 +139,7 @@ function createDefaultState() {
       seenBriefings: [],
       clearedShrines: [],
     },
-    care: {
-      hunger: 75,
-      energy: 75,
-      sparkle: 75,
-      happiness: 75,
-    },
+    care: { ...DEFAULT_CARE },
     careChecklist: {
       feed: false,
       brush: false,
@@ -82,19 +154,64 @@ function createDefaultState() {
         outfit: 'cozyTeal',
         accessory: 'knitBeanie',
       },
-      unicorn: {
-        coat: 'snowWhite',
-        mane: 'rosePink',
-        horn: 'classicGold',
-        accessory: 'cozyScarf',
-        tattoo: 'none',
-      },
+      unicorn: { ...DEFAULT_UNICORN_APPEARANCE },
     },
     unlockedItems: getAllCatalogItems()
       .filter((item) => item.unlockedByDefault)
       .map((item) => item.id),
     unlockedBiomes: ['sanctuary', 'meadow'],
   };
+}
+
+function sanitizeUnicornName(val, fallback = 'Unicorn') {
+  const clean = typeof val === 'string' ? val.trim() : '';
+  return clean ? clean.slice(0, 24) : fallback;
+}
+
+function clampStallIndex(val, fallback = 0) {
+  if (val === null || val === undefined || val === '' || typeof val === 'boolean') return fallback;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(MAX_PARKED_STABLES, Math.round(n)));
+}
+
+function normalizeBondLevel(val) {
+  const rawBondLvl = Number(val);
+  return Number.isFinite(rawBondLvl) && rawBondLvl >= 1
+    ? Math.max(1, Math.min(BOND_LEVELS.length, Math.round(rawBondLvl)))
+    : 1;
+}
+
+function normalizeCare(careObj, fallback = DEFAULT_CARE) {
+  const src = careObj && typeof careObj === 'object' ? careObj : {};
+  return {
+    hunger: clamp100(src.hunger ?? fallback.hunger),
+    energy: clamp100(src.energy ?? fallback.energy),
+    sparkle: clamp100(src.sparkle ?? fallback.sparkle),
+    happiness: clamp100(src.happiness ?? fallback.happiness),
+  };
+}
+
+function normalizeCareChecklist(listObj) {
+  const src = listObj && typeof listObj === 'object' ? listObj : {};
+  return {
+    feed: Boolean(src.feed),
+    brush: Boolean(src.brush),
+    pet: Boolean(src.pet),
+    rest: Boolean(src.rest),
+  };
+}
+
+function normalizeUnicornAppearance(appObj, fallback = DEFAULT_UNICORN_APPEARANCE) {
+  const src = appObj && typeof appObj === 'object' && !Array.isArray(appObj) ? appObj : {};
+  return { ...fallback, ...src };
+}
+
+function findLowestUnusedStall(usedSet) {
+  for (let i = 0; i <= MAX_PARKED_STABLES; i += 1) {
+    if (!usedSet.has(i)) return i;
+  }
+  return -1;
 }
 
 function mergeWithDefaults(parsed) {
@@ -110,11 +227,45 @@ function mergeWithDefaults(parsed) {
     ...(Array.isArray(parsed.unlockedBiomes) ? parsed.unlockedBiomes : []),
   ]);
 
-  const rawBondLvl = Number(parsed.bondLevel);
-  const safeBondLevel =
-    Number.isFinite(rawBondLvl) && rawBondLvl >= 1
-      ? Math.max(1, Math.min(BOND_LEVELS.length, Math.round(rawBondLvl)))
-      : 1;
+  const safeBondLevel = normalizeBondLevel(parsed.bondLevel);
+
+  const rawActiveId = typeof parsed.activeUnicornId === 'string' ? parsed.activeUnicornId.trim() : '';
+  const activeUnicornId = rawActiveId || 'uni_1';
+  const activeStallIndex = clampStallIndex(parsed.activeStallIndex, 0);
+
+  const usedIds = new Set([activeUnicornId]);
+  const usedStalls = new Set([activeStallIndex]);
+  const parkedStables = [];
+  if (Array.isArray(parsed.parkedStables)) {
+    for (const entry of parsed.parkedStables) {
+      if (parkedStables.length >= MAX_PARKED_STABLES) break;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+      if (!id || usedIds.has(id)) continue;
+
+      const rawStall = entry.stallIndex;
+      let stallIndex =
+        typeof rawStall === 'number' && Number.isInteger(rawStall) && rawStall >= 0 && rawStall <= MAX_PARKED_STABLES
+          ? rawStall
+          : -1;
+      if (stallIndex === -1 || usedStalls.has(stallIndex)) {
+        stallIndex = findLowestUnusedStall(usedStalls);
+      }
+      if (stallIndex === -1) continue;
+
+      usedIds.add(id);
+      usedStalls.add(stallIndex);
+      parkedStables.push({
+        id,
+        stallIndex,
+        name: sanitizeUnicornName(entry.name, 'Unicorn'),
+        appearance: normalizeUnicornAppearance(entry.appearance, def.appearance.unicorn),
+        care: normalizeCare(entry.care, def.care),
+        careChecklist: normalizeCareChecklist(entry.careChecklist),
+        bondLevel: normalizeBondLevel(entry.bondLevel),
+      });
+    }
+  }
 
   const hasExplicitTutorial = typeof parsed.tutorialComplete === 'boolean';
   const safeTutorialComplete = hasExplicitTutorial
@@ -134,6 +285,10 @@ function mergeWithDefaults(parsed) {
     ...parsed,
     playerName: resolvedPlayerName,
     hasCustomPlayerName: hasCustom,
+    activeUnicornId,
+    activeStallIndex,
+    parkedStables,
+    unicornName: sanitizeUnicornName(parsed.unicornName, def.unicornName),
     bondLevel: safeBondLevel,
     tutorialComplete: safeTutorialComplete,
     worldSeason: parsed.worldSeason === 'sunny' ? 'sunny' : 'winter',
@@ -214,6 +369,15 @@ function loadState() {
 let _state = loadState();
 const _listeners = new Set();
 
+export function normalizeState(parsed) {
+  return mergeWithDefaults(parsed);
+}
+
+export function reloadFromStorage() {
+  _state = loadState();
+  return _state;
+}
+
 export function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(_state));
@@ -224,8 +388,7 @@ export function persist() {
   }
 }
 
-function notify(reason = 'update') {
-  persist();
+function emit(reason = 'update') {
   for (const fn of _listeners) {
     try {
       fn(_state, reason);
@@ -233,6 +396,11 @@ function notify(reason = 'update') {
       console.error('State subscriber error:', err);
     }
   }
+}
+
+function notify(reason = 'update') {
+  persist();
+  emit(reason);
 }
 
 export function getState() {
@@ -546,6 +714,142 @@ export function setOption(key, val) {
   return true;
 }
 
+export function adoptUnicorn(spec) {
+  const id = spec && typeof spec === 'object' && typeof spec.id === 'string' ? spec.id.trim() : '';
+  if (!id) return { ok: false, reason: 'invalid' };
+  if (!Array.isArray(_state.parkedStables)) _state.parkedStables = [];
+  if (id === _state.activeUnicornId || _state.parkedStables.some((u) => u.id === id)) {
+    return { ok: false, reason: 'duplicate' };
+  }
+  if (_state.parkedStables.length >= MAX_PARKED_STABLES) {
+    return { ok: false, reason: 'full' };
+  }
+  const usedStalls = new Set([
+    _state.activeStallIndex,
+    ..._state.parkedStables.map((u) => u.stallIndex),
+  ]);
+  const stallIndex = findLowestUnusedStall(usedStalls);
+  if (stallIndex === -1) {
+    return { ok: false, reason: 'full' };
+  }
+
+  const record = {
+    id,
+    stallIndex,
+    name: sanitizeUnicornName(spec.name, 'Unicorn'),
+    appearance: normalizeUnicornAppearance(spec.appearance, DEFAULT_UNICORN_APPEARANCE),
+    care: { ...DEFAULT_ADOPTED_CARE },
+    careChecklist: { feed: false, brush: false, pet: false, rest: false },
+    bondLevel: 1,
+  };
+
+  const snapshotParked = _state.parkedStables.map((u) => ({
+    ...u,
+    appearance: { ...u.appearance },
+    care: { ...u.care },
+    careChecklist: { ...u.careChecklist },
+  }));
+  _state.parkedStables.push(record);
+  if (!persist()) {
+    _state.parkedStables = snapshotParked;
+    return { ok: false, reason: 'persist_failed' };
+  }
+  emit('unicorn-adopted');
+  return { ok: true, unicorn: record };
+}
+
+export function swapActiveUnicorn(targetId) {
+  if (targetId === _state.activeUnicornId) {
+    return { ok: false, reason: 'already_active' };
+  }
+  if (!Array.isArray(_state.parkedStables)) {
+    return { ok: false, reason: 'missing' };
+  }
+  const idx = _state.parkedStables.findIndex((u) => u.id === targetId);
+  if (idx === -1) {
+    return { ok: false, reason: 'missing' };
+  }
+
+  const snapshot = {
+    activeUnicornId: _state.activeUnicornId,
+    activeStallIndex: _state.activeStallIndex,
+    unicornName: _state.unicornName,
+    unicornAppearance: { ..._state.appearance.unicorn },
+    care: { ..._state.care },
+    careChecklist: { ..._state.careChecklist },
+    bondLevel: _state.bondLevel,
+    bondXp: _state.bondXp,
+    parkedStables: _state.parkedStables.map((u) => ({
+      ...u,
+      appearance: { ...u.appearance },
+      care: { ...u.care },
+      careChecklist: { ...u.careChecklist },
+    })),
+  };
+
+  const target = _state.parkedStables[idx];
+  const outgoing = {
+    id: snapshot.activeUnicornId,
+    stallIndex: snapshot.activeStallIndex,
+    name: snapshot.unicornName,
+    appearance: { ...snapshot.unicornAppearance },
+    care: { ...snapshot.care },
+    careChecklist: { ...snapshot.careChecklist },
+    bondLevel: normalizeBondLevel(snapshot.bondLevel),
+  };
+  const incomingBondLevel = normalizeBondLevel(target.bondLevel);
+
+  _state.activeUnicornId = target.id;
+  _state.activeStallIndex = target.stallIndex;
+  _state.unicornName = sanitizeUnicornName(target.name, 'Unicorn');
+  _state.appearance.unicorn = normalizeUnicornAppearance(target.appearance, DEFAULT_UNICORN_APPEARANCE);
+  _state.care = normalizeCare(target.care, DEFAULT_CARE);
+  _state.careChecklist = normalizeCareChecklist(target.careChecklist);
+  _state.bondLevel = incomingBondLevel;
+  _state.bondXp = Math.max(0, incomingBondLevel - 1);
+  _state.parkedStables[idx] = outgoing;
+
+  if (!persist()) {
+    _state.activeUnicornId = snapshot.activeUnicornId;
+    _state.activeStallIndex = snapshot.activeStallIndex;
+    _state.unicornName = snapshot.unicornName;
+    _state.appearance.unicorn = snapshot.unicornAppearance;
+    _state.care = snapshot.care;
+    _state.careChecklist = snapshot.careChecklist;
+    _state.bondLevel = snapshot.bondLevel;
+    _state.bondXp = snapshot.bondXp;
+    _state.parkedStables = snapshot.parkedStables;
+    return { ok: false, reason: 'persist_failed' };
+  }
+
+  emit('unicorn-swap');
+  return {
+    ok: true,
+    activeUnicornId: _state.activeUnicornId,
+    activeStallIndex: _state.activeStallIndex,
+    unicornName: _state.unicornName,
+  };
+}
+
+export function checkMilestoneUnicorns() {
+  const daysCompleted = Math.max(0, Math.round(Number(_state.festivalDaysCompleted) || 0));
+  const adoptedUnicorns = [];
+  for (const entry of MILESTONE_UNICORNS) {
+    if (entry.day > daysCompleted) continue;
+    const owned =
+      _state.activeUnicornId === entry.id ||
+      (Array.isArray(_state.parkedStables) && _state.parkedStables.some((u) => u.id === entry.id));
+    if (owned) continue;
+    const res = adoptUnicorn(entry);
+    if (res.ok) {
+      adoptedUnicorns.push(res.unicorn);
+    } else if (res.reason === 'full') {
+      break;
+    }
+  }
+  return adoptedUnicorns;
+}
+
 const _completedChallenges = new Set();
 const MAX_COMPLETED_CHALLENGES = 64;
 
@@ -566,12 +870,14 @@ export function recordFestivalStamp(subject, now = new Date()) {
       newlyStamped: false,
       festivalJustCompleted: false,
       bonusGems: 0,
+      adoptedUnicorns: [],
     };
   }
   const newlyStamped = !card.stamps[subject];
   card.stamps[subject] = true;
   let festivalJustCompleted = false;
   let bonusGems = 0;
+  let adoptedUnicorns = [];
 
   if (isFestivalComplete(card) && !card.bonusClaimed) {
     card.bonusClaimed = true;
@@ -580,6 +886,7 @@ export function recordFestivalStamp(subject, now = new Date()) {
     _state.gems += bonusGems;
     festivalJustCompleted = true;
     notify('festival-complete');
+    adoptedUnicorns = checkMilestoneUnicorns();
   } else if (newlyStamped) {
     notify('festival-stamp');
   }
@@ -589,6 +896,7 @@ export function recordFestivalStamp(subject, now = new Date()) {
     newlyStamped,
     festivalJustCompleted,
     bonusGems,
+    adoptedUnicorns,
   };
 }
 
@@ -607,7 +915,7 @@ export function completeDiegeticChallenge({
   awardFestivalStamp = false,
 } = {}) {
   if (!quest || typeof quest !== 'object') {
-    return { duplicate: true, festivalCard: getSessionFestival(), festivalJustCompleted: false };
+    return { duplicate: true, festivalCard: getSessionFestival(), festivalJustCompleted: false, adoptedUnicorns: [] };
   }
   if (challengeId !== null && challengeId !== undefined) {
     const cid = String(challengeId);
@@ -617,6 +925,7 @@ export function completeDiegeticChallenge({
         festivalCard: getSessionFestival(),
         festivalJustCompleted: false,
         newlyStamped: false,
+        adoptedUnicorns: [],
       };
     }
     _completedChallenges.add(cid);
@@ -670,6 +979,7 @@ export function completeDiegeticChallenge({
     festivalCard: stampRes?.festivalCard || getSessionFestival(),
     festivalJustCompleted: Boolean(stampRes?.festivalJustCompleted),
     newlyStamped: Boolean(stampRes?.newlyStamped),
+    adoptedUnicorns: stampRes?.adoptedUnicorns || [],
   };
 }
 
